@@ -73,6 +73,9 @@ public partial class MainWindow
             using var data = SKData.CreateCopy(jpeg);
             using var codec = SKCodec.Create(data);
             if (codec is null) return null;
+            // The JPEG header is agent-controlled too: refuse oversized images before allocating pixels.
+            if (codec.Info.Width <= 0 || codec.Info.Height <= 0 ||
+                codec.Info.Width > MaxRemoteDimension || codec.Info.Height > MaxRemoteDimension) return null;
             var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
             var pixels = new byte[info.RowBytes * info.Height];
             var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
@@ -89,9 +92,13 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Largest remote desktop edge accepted from an agent (16K); bigger frames are dropped.</summary>
+    private const int MaxRemoteDimension = 16384;
+
     private void ApplyScreenUpdate(ScreenUpdate u)
     {
-        if (u.Width <= 0 || u.Height <= 0) return;
+        // Width/Height come from the agent: never allocate an arbitrarily large canvas for them.
+        if (u.Width <= 0 || u.Height <= 0 || u.Width > MaxRemoteDimension || u.Height > MaxRemoteDimension) return;
 
         if (u.Regions.Count > 0)
         {

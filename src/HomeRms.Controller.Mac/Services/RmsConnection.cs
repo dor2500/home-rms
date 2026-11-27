@@ -9,7 +9,7 @@ using HomeRms.Shared.Security;
 
 namespace HomeRms.Controller.Mac.Services;
 
-/// <summary>A mutual-TLS gRPC connection to one Windows agent.</summary>
+/// <summary>A mutual-TLS gRPC connection to one Windows or Linux agent.</summary>
 public sealed class RmsConnection : IDisposable
 {
     private readonly GrpcChannel _channel;
@@ -23,7 +23,9 @@ public sealed class RmsConnection : IDisposable
         Host = host;
         Port = port;
 
-        var clientCert = DevCertificates.Load(RmsPaths.CertDir, DevCertificates.ControllerFileName, RmsPaths.CertPassword);
+        // Per-install controller identity (private key generated locally, never shipped). The shared
+        // homerms-controller.pfx is embedded in every binary, so pinning it would authenticate anyone.
+        var clientCert = ControllerIdentity.GetOrCreateUniqueControllerCert();
         var ca = DevCertificates.LoadCaPublicOnly(RmsPaths.CertDir, RmsPaths.CertPassword);
 
         var handler = new SocketsHttpHandler

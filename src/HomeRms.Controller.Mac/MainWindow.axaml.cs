@@ -602,13 +602,14 @@ public partial class MainWindow : Window
 
     private async Task DiscoverLanAgentsAsync()
     {
+        var changed = false;
         try
         {
             using var udp = new UdpClient { EnableBroadcast = true };
             var probe = Encoding.UTF8.GetBytes("HOMERMS_DISCOVER_V1");
             await udp.SendAsync(probe, probe.Length, new IPEndPoint(IPAddress.Broadcast, 7443));
 
-            var changed = false;
+            var replies = 0;
             using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(450));
             while (!cts.IsCancellationRequested)
             {
@@ -617,40 +618,37 @@ public partial class MainWindow : Window
                 var parts = text.Split('|');
                 if (parts.Length < 3 || parts[0] != "HOMERMS_AGENT_V1") continue;
 
-                var machineName = parts[1];
-                if (!int.TryParse(parts[2], out var port)) port = 7443;
+                var machineName = parts[1].Length <= 64 ? parts[1] : parts[1][..64];
+                if (!int.TryParse(parts[2], out var port) || port is < 1 or > 65535) port = 7443;
+                if (++replies > 64) break; // a LAN flood must not fill the saved list
                 var ip = packet.RemoteEndPoint.Address.ToString();
 
-                var existing = _machines.FirstOrDefault(m =>
-                    (string.Equals(m.Host, ip, StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(m.Name, machineName, StringComparison.OrdinalIgnoreCase)) &&
-                    m.Port == port);
-
-                if (existing is null)
+                // Discovery replies are unauthenticated UDP: never let one rewrite the Host of a saved
+                // entry (anyone on the LAN could answer with a known machine name and redirect it).
+                // A reply from a new address is only ever added as a separate "Discovered" entry.
+                var known = _machines.Any(m =>
+                    string.Equals(m.Host, ip, StringComparison.OrdinalIgnoreCase) && m.Port == port);
+                if (!known)
                 {
+                    var nameTaken = _machines.Any(m => string.Equals(m.Name, machineName, StringComparison.OrdinalIgnoreCase));
                     _machines.Add(new MachineProfile
                     {
-                        Name = machineName,
+                        Name = nameTaken ? $"{machineName} ({ip})" : machineName,
                         Host = ip,
                         Port = port,
                         StatusLabel = "Discovered"
                     });
                     changed = true;
                 }
-                else if (existing.Host != ip && !string.Equals(existing.Host, "localhost", StringComparison.OrdinalIgnoreCase))
-                {
-                    existing.Host = ip;
-                    changed = true;
-                }
             }
-
-            if (changed)
-                MachineStore.Save(_machines);
         }
         catch
         {
             // Expected timeout when UDP listen window closes
         }
+        // Saved after the receive window closes (the timeout ends the loop with an exception).
+        if (changed)
+            MachineStore.Save(_machines);
     }
 
     // ---------------- Connection ----------------
@@ -728,6 +726,12 @@ public partial class MainWindow : Window
             _conn = null;
             SetBadge("Connection Failed", Color.FromArgb(31, 244, 63, 94), Color.FromRgb(251, 113, 133));
             StatusText.Text = "Could not connect: " + Short(ex);
+            if (ex is RpcException { StatusCode: StatusCode.PermissionDenied })
+            {
+                // Lets the agent owner pre-pin this controller (HomeRmsAgent --pin <fingerprint>).
+                try { StatusText.Text += "  •  This controller's SHA-256: " + ControllerIdentity.GetSha256Fingerprint(ControllerIdentity.GetOrCreateUniqueControllerCert()); }
+                catch { /* identity unavailable: keep the plain error */ }
+            }
             return false;
         }
         finally
@@ -1042,6 +1046,11 @@ public partial class MainWindow : Window
                     Dispatcher.UIThread.Post(() =>
                     {
                         try { ApplyScreenUpdate(update); }
+                        catch (Exception ex)
+                        {
+                            // A bad frame (allocation failure, malformed region) must not crash the UI thread.
+                            StreamStatus.Text = "Frame skipped: " + Short(ex);
+                        }
                         finally { Interlocked.Decrement(ref _uiQueued); }
                     }, DispatcherPriority.Render);
                 }
