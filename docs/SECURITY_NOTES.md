@@ -100,8 +100,8 @@ The pin store (`trusted-controllers.json`) and the agent 2FA secret live in the 
 `%LOCALAPPDATA%\HomeRMS`. The boot-time SYSTEM instance therefore has its own, separate store under
 `C:\Windows\System32\config\systemprofile\AppData\Local\HomeRMS`, and runs in session 0 where nobody
 can see its consent prompts (they now auto-deny after 60 s instead of hanging). Pair that instance
-with 2FA (`PairWith2Fa`), or install with `--pin <fingerprint>` from an elevated prompt so both
-stores hold the pin. Moving both stores to an admin-only `%ProgramData%` location was not done here:
+with 2FA (`PairWith2Fa`); `--pin <fingerprint>` only writes the store of the account that runs it.
+Moving both stores to an admin-only `%ProgramData%` location was not done here:
 the unelevated (non-admin install) agent must still be able to read and write its pins, a
 misconfigured ACL would make the store unreadable (fail closed, locking the user out) or, worse,
 look empty, and the 2FA secret path is owned by `TotpHelper`; it needs a migration designed together
