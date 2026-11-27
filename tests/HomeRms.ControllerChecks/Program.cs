@@ -91,6 +91,25 @@ try
     Check(decoded == "DOMAIN\\o'brien|" + hostile, "user name and password with quotes / '@ / $ / backticks / newlines round-trip unchanged"
         + (decoded == "DOMAIN\\o'brien|" + hostile ? "" : $" -> got: {credOut.Trim()}"));
 
+    // The real WinRM runner: script (with credentials) on stdin, not the command line.
+    var (credOk, viaStdin, _) = await AgentlessService.RunLocalPowerShellAsync(prelude, CancellationToken.None, 30000);
+    Check(credOk && TryDecode(viaStdin.Trim()) == "DOMAIN\\o'brien|" + hostile, "WinRM runner: credential prelude sent on stdin round-trips unchanged");
+    var (exitOk, exitOut, _) = await AgentlessService.RunLocalPowerShellAsync("Write-Output 'x ✓'\nexit 3", CancellationToken.None, 30000);
+    Check(!exitOk && exitOut.Trim() == "x ✓", "WinRM runner: multi-line script, UTF-8 output and 'exit 3' -> failure");
+    var (failOk, _, failErr) = await AgentlessService.RunLocalPowerShellAsync("Get-Item 'C:\\definitely-missing-homerms'", CancellationToken.None, 30000);
+    Check(!failOk && failErr.Contains("definitely-missing-homerms"), "WinRM runner: failing last statement -> not ok, error on stderr");
+    var (_, bigOut, _) = await AgentlessService.RunLocalPowerShellAsync("[Console]::Out.Write('y' * 5MB)", CancellationToken.None, 60000);
+    Check(bigOut.Length <= AgentlessService.MaxOutputChars + 40 && bigOut.EndsWith("[output truncated]"), $"WinRM runner: output capped ({bigOut.Length:N0} chars kept)");
+
+    // RDP credentials via CredWrite / CredDelete (session-only test entry, removed again).
+    const string credTarget = "TERMSRV/homerms-selftest.invalid";
+    var credWritten = AgentlessService.RdpCredentials.Write(credTarget, "selftest", hostile);
+    var (_, listed, _) = await AgentlessService.RunLocalPowerShellAsync("cmdkey /list:" + credTarget, CancellationToken.None, 15000);
+    var credDeleted = AgentlessService.RdpCredentials.Delete(credTarget);
+    var (_, listedAfter, _) = await AgentlessService.RunLocalPowerShellAsync("cmdkey /list:" + credTarget, CancellationToken.None, 15000);
+    Check(credWritten && listed.Contains("Target: TERMSRV/homerms-selftest.invalid") && credDeleted && !listedAfter.Contains("Target:") && AgentlessService.RdpCredentials.Delete(credTarget),
+        "RDP credential written with CredWrite (no cmdkey /pass: command line) and reliably deleted");
+
     // ---------------- 3. Script Library wrappers execute ----------------
     Console.WriteLine("[checks] Script Library wrappers");
     // The body holds its own here-string with an indented '@ line, which forces the Base64 fallback.
