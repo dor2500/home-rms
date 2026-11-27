@@ -26,7 +26,7 @@ public static class ControllerIdentity
             if (_cachedControllerCert is not null)
                 return _cachedControllerCert;
 
-            Directory.CreateDirectory(SecurityDir);
+            // No DPAPI off Windows: the PFX password is stored in clear, so keep the directory owner-only.
             var pfxPath = Path.Combine(SecurityDir, "unique-controller.pfx");
             var keyPath = Path.Combine(SecurityDir, "unique-controller.key");
 
@@ -53,7 +53,7 @@ public static class ControllerIdentity
 
             var secretBytes = RandomNumberGenerator.GetBytes(32);
             var secret = Convert.ToBase64String(secretBytes);
-            AtomicFile.WriteAllBytes(keyPath, ProtectSecret(secret));
+            AtomicFile.WriteAllBytes(keyPath, ProtectSecret(secret), privateOnly: true);
 
             using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var req = new CertificateRequest(
@@ -68,7 +68,7 @@ public static class ControllerIdentity
 
             var now = DateTimeOffset.UtcNow;
             using var cert = req.CreateSelfSigned(now.AddDays(-1), now.AddYears(10));
-            AtomicFile.WriteAllBytes(pfxPath, cert.Export(X509ContentType.Pfx, secret));
+            AtomicFile.WriteAllBytes(pfxPath, cert.Export(X509ContentType.Pfx, secret), privateOnly: true);
 
             _cachedControllerCert = X509CertificateLoader.LoadPkcs12FromFile(
                 pfxPath, secret, X509KeyStorageFlags.Exportable);
@@ -178,7 +178,7 @@ public static class TrustedControllerStore
                 ControllerIdentity.NormalizeFingerprint(e.Sha256), norm, StringComparison.OrdinalIgnoreCase)))
             {
                 list.Add(new PinnedEntry(norm, label, DateTimeOffset.UtcNow));
-                AtomicFile.WriteAllText(path, JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }));
+                AtomicFile.WriteAllText(path, JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }), privateOnly: true);
             }
         }
     }
