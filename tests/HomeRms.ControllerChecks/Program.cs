@@ -55,6 +55,11 @@ try
     foreach (var unknown in new[] { false, true })
     foreach (var silent in new[] { false, true })
         scripts[$"update-all winget upgrade --all unknown={unknown} silent={silent}"] = UpgradeAllScripts.BuildWingetUpgradeAllScript(unknown, silent);
+    var applyScript = ControllerUpdater.BuildApplyScript(4242, @"C:\ProgramData\HomeRMS-ControllerUpdate\x'y\HomeRmsController_2.5.1.exe",
+        @"C:\Program Files\o'brien\HomeRmsController.exe", new string('a', 64) + "';calc;'", new Version(2, 5, 1));
+    scripts["controller update apply script (quotes in paths, junk in hash)"] = applyScript;
+    Check(applyScript.IndexOf("Get-FileHash", StringComparison.Ordinal) < applyScript.IndexOf("Copy-Item", StringComparison.Ordinal)
+          && !applyScript.Contains("calc"), "controller update: staged exe is re-hashed before the copy; hash is hex-only");
     scripts["winrm wrapper (update-all body)"] = AgentlessService.BuildWinRmWrapper("u", "p", "pc", UpgradeAllScripts.BuildWingetUpgradeAllScript(true, true));
 
     scripts["winget-install pinned version (WinRM)"] =
