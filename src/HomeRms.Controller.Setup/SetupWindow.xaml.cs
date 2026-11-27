@@ -44,7 +44,7 @@ public partial class SetupWindow : Window
 
             Progress.Value = 100;
             StatusLabel.Text = "Installation complete!";
-            StatusLabel.Foreground = System.Windows.Media.Brushes.LightGreen;
+            StatusLabel.Foreground = (System.Windows.Media.Brush)FindResource("SuccessBrush");
 
             if (LaunchAfterCheck.IsChecked == true && File.Exists(exePath))
                 Process.Start(new ProcessStartInfo { FileName = exePath, UseShellExecute = true });
@@ -55,7 +55,7 @@ public partial class SetupWindow : Window
         {
             Progress.Value = 0;
             StatusLabel.Text = "Install failed: " + ex.Message;
-            StatusLabel.Foreground = System.Windows.Media.Brushes.IndianRed;
+            StatusLabel.Foreground = (System.Windows.Media.Brush)FindResource("DangerBrush");
             InstallBtn.IsEnabled = true;
         }
     }

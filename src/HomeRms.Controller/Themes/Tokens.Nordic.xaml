@@ -149,4 +149,12 @@
         <GradientStop Color="{StaticResource DeployHeroStartColor}" Offset="0"/>
         <GradientStop Color="{StaticResource DeployHeroEndColor}" Offset="1"/>
     </LinearGradientBrush>
+
+    <!-- Obsidian & Lime shell additions (floating rail, pressed accent, glows) -->
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#5E81AC" Opacity="0.85"/>
+    <SolidColorBrush x:Key="RailBrush" Color="#292F3B"/>
+    <SolidColorBrush x:Key="SeriesVioletBrush" Color="#8FBCBB"/>
+    <DropShadowEffect x:Key="AccentGlow" BlurRadius="14" ShadowDepth="0" Opacity="0.45" Color="#5E81AC"/>
+    <DropShadowEffect x:Key="AccentGlowSoft" BlurRadius="8" ShadowDepth="0" Opacity="0.6" Color="#88C0D0"/>
+    <DropShadowEffect x:Key="ShadowRail" BlurRadius="24" ShadowDepth="4" Direction="270" Opacity="0.35" Color="#000000"/>
 </ResourceDictionary>
