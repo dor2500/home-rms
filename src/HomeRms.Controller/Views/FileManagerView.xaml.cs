@@ -246,14 +246,77 @@ public partial class FileManagerView : UserControl
             overwrite = answer == MessageBoxResult.Yes;
         }
 
-        var jobs = new List<Task>();
+        // 1. Walk the selection first (depth-capped, links skipped) so the total size is known before anything
+        //    is written locally.
+        var plan = new DownloadPlan();
         foreach (var it in items)
         {
-            try { await QueueDownloadAsync(remote, it.FullPath, it.Name, it.IsDir, localDir, overwrite, jobs); }
+            try { await PlanDownloadAsync(remote, it.FullPath, it.Name, it.IsDir, size: 0, localDir, depth: 0, plan); }
             catch (Exception ex) { LocalPane.ShowError($"Download of {it.Name} failed: {AgentErrors.Describe(ex)}"); }
+        }
+
+        // 2. Large downloads need a confirmation.
+        if (NeedsDownloadConfirmation(plan.TotalBytes, plan.Files.Count))
+        {
+            var answer = MessageBox.Show(Window.GetWindow(this)!,
+                $"This download contains {plan.Files.Count:N0} file(s), {FileRow.FormatSize(plan.TotalBytes)} in total, into {localDir}.{plan.Notes()}\n\nContinue?",
+                "Home RMS — Large Download", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes) return;
+        }
+        else if (plan.Notes() is { Length: > 0 } notes)
+        {
+            _ctx.Log("FILES", "Download: " + notes.Trim().Replace("\n", " "));
+        }
+
+        // 3. Create the folders and queue the files.
+        var jobs = new List<Task>();
+        foreach (var dir in plan.Directories)
+        {
+            try { Directory.CreateDirectory(dir); }
+            catch (Exception ex) { LocalPane.ShowError($"Could not create {dir}: {ex.Message}"); }
+        }
+        foreach (var (remotePath, name, dest) in plan.Files)
+        {
+            var item = new TransferItem { IsUpload = false, Name = name, SourcePath = remotePath, DestinationPath = dest };
+            _transfers.Insert(0, item);
+            if (File.Exists(dest) && !overwrite)
+            {
+                item.IsActive = false;
+                item.Status = "Skipped (already exists)";
+                continue;
+            }
+            jobs.Add(RunTransferAsync(item, ct => DownloadFileAsync(remote, item, ct)));
         }
         await Task.WhenAll(jobs);
         if (LocalPane.CurrentPath == localDir) await LocalPane.RefreshAsync();
+    }
+
+    /// <summary>Folders deeper than this below a selected folder are not downloaded (guards against link loops / runaway trees).</summary>
+    public const int MaxDownloadDepth = 32;
+    /// <summary>Downloads above this size or file count ask for confirmation first.</summary>
+    public const long DownloadConfirmBytes = 2L << 30; // 2 GB
+    public const int DownloadConfirmFiles = 5000;
+
+    public static bool NeedsDownloadConfirmation(long totalBytes, int fileCount) =>
+        totalBytes >= DownloadConfirmBytes || fileCount >= DownloadConfirmFiles;
+
+    private sealed class DownloadPlan
+    {
+        public List<string> Directories { get; } = new();
+        public List<(string RemotePath, string Name, string Dest)> Files { get; } = new();
+        public long TotalBytes { get; set; }
+        public int SkippedLinks { get; set; }
+        public int DepthCapped { get; set; }
+        public int TruncatedFolders { get; set; }
+
+        public string Notes()
+        {
+            var sb = new System.Text.StringBuilder();
+            if (SkippedLinks > 0) sb.Append($"\n• {SkippedLinks} link(s) / junction(s) skipped.");
+            if (DepthCapped > 0) sb.Append($"\n• {DepthCapped} folder(s) deeper than {MaxDownloadDepth} levels skipped.");
+            if (TruncatedFolders > 0) sb.Append($"\n• {TruncatedFolders} folder(s) list more than 10,000 entries; only the first 10,000 are included.");
+            return sb.ToString();
+        }
     }
 
     /// <summary>
@@ -271,27 +334,27 @@ public partial class FileManagerView : UserControl
             : safe;
     }
 
-    private async Task QueueDownloadAsync(RemoteFileSource remote, string remotePath, string name, bool isDir, string localDir, bool overwrite, List<Task> jobs)
+    private static async Task PlanDownloadAsync(RemoteFileSource remote, string remotePath, string name, bool isDir, long size,
+        string localDir, int depth, DownloadPlan plan)
     {
         var dest = Path.Combine(localDir, LocalSafeName(name));
-        if (isDir)
+        if (!isDir)
         {
-            Directory.CreateDirectory(dest);
-            var listing = await remote.ListAsync(remotePath, CancellationToken.None);
-            foreach (var e in listing.Entries)
-                await QueueDownloadAsync(remote, e.FullPath, e.Name, e.IsDir, dest, overwrite, jobs);
+            plan.Files.Add((remotePath, name, dest));
+            plan.TotalBytes += Math.Max(0, size);
             return;
         }
 
-        var item = new TransferItem { IsUpload = false, Name = name, SourcePath = remotePath, DestinationPath = dest };
-        _transfers.Insert(0, item);
-        if (File.Exists(dest) && !overwrite)
+        if (depth >= MaxDownloadDepth) { plan.DepthCapped++; return; }
+        plan.Directories.Add(dest);
+        var listing = await remote.ListAsync(remotePath, CancellationToken.None);
+        if (listing.Truncated) plan.TruncatedFolders++;
+        foreach (var e in listing.Entries)
         {
-            item.IsActive = false;
-            item.Status = "Skipped (already exists)";
-            return;
+            // Symlinks / junctions can point back up the tree (endless recursion) or outside it.
+            if (e.IsLink) { plan.SkippedLinks++; continue; }
+            await PlanDownloadAsync(remote, e.FullPath, e.Name, e.IsDir, e.Size, dest, depth + 1, plan);
         }
-        jobs.Add(RunTransferAsync(item, ct => DownloadFileAsync(remote, item, ct)));
     }
 
     private async Task DownloadFileAsync(RemoteFileSource remote, TransferItem item, CancellationToken ct)

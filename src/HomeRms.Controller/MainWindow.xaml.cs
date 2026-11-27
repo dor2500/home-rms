@@ -100,6 +100,7 @@ public partial class MainWindow : Window
         InitializeFeatureViews();
         InitializeEndpointLocator(); // MainWindow.Locator.cs: follow endpoints whose IP changes
         InitializeShell(); // MainWindow.Shell.cs: live console, sidebar state, nav badges, transitions
+        InitializeRemoteInput(); // MainWindow.RemoteInput.cs: release held keys on focus loss, "Keys" menu
         UpdateDynamicTabVisibility(SelectedMachine);
 
         AddActivity("mTLS", "Central Hub & Operations Console initialized. Mutual-TLS X.509 PKI ready.");
@@ -635,18 +636,70 @@ public partial class MainWindow : Window
     private DateTime _lastActivityUtc = DateTime.UtcNow;
     private System.Windows.Threading.DispatcherTimer? _inactivityTimer;
 
+    private int _autoLockMinutes = Util.AutoLockSetting.DefaultMinutes; // 0 = off
+    private long _lastActivityTick;
+
     private void StartInactivityTimer()
     {
+        _autoLockMinutes = Util.AutoLockSetting.Load();
+        BuildAutoLockSettingRow();
+
+        // Mouse presses arrive through the XAML PreviewMouseDown hook; keys through OnWindowPreviewKeyDown.
+        PreviewMouseMove += (_, _) => { if (IsActive) MarkActivity(); };
+        PreviewMouseWheel += (_, _) => MarkActivity();
+        PreviewTouchDown += (_, _) => MarkActivity();
+
         _inactivityTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _inactivityTimer.Tick += (_, _) =>
         {
-            if (!IsConsoleLocked &&
-                DateTime.UtcNow - _lastActivityUtc >= TimeSpan.FromMinutes(15))
+            var minutes = _autoLockMinutes;
+            if (minutes > 0 && !IsConsoleLocked &&
+                DateTime.UtcNow - _lastActivityUtc >= TimeSpan.FromMinutes(minutes))
             {
-                ShowLockOverlay("Locked after 15 minutes of inactivity.");
+                ShowLockOverlay($"Locked after {Util.AutoLockSetting.Label(minutes)} of inactivity.");
             }
         };
         _inactivityTimer.Start();
+    }
+
+    /// <summary>Records operator activity, at most once a second (mouse moves fire very often).</summary>
+    private void MarkActivity()
+    {
+        var now = Environment.TickCount64;
+        if (now - _lastActivityTick < 1000) return;
+        _lastActivityTick = now;
+        _lastActivityUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Adds an "Auto-lock after inactivity" choice below "Remember device (days)" in the security settings,
+    /// built in code (no XAML change). Saved to %AppData%\HomeRMS\auto-lock.json.
+    /// </summary>
+    private void BuildAutoLockSettingRow()
+    {
+        if (RememberDaysBox?.Parent is not Panel row || row.Parent is not Panel column) return;
+
+        var combo = new ComboBox { Width = 120, ToolTip = "Lock the console after this long without mouse or keyboard activity" };
+        foreach (var m in Util.AutoLockSetting.Choices)
+            combo.Items.Add(new ComboBoxItem { Content = Util.AutoLockSetting.Label(m), Tag = m });
+        combo.SelectedIndex = Math.Max(0, Util.AutoLockSetting.Choices.ToList().IndexOf(_autoLockMinutes));
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedItem is not ComboBoxItem { Tag: int minutes } || minutes == _autoLockMinutes) return;
+            _autoLockMinutes = minutes;
+            _lastActivityUtc = DateTime.UtcNow;
+            Util.AutoLockSetting.Save(minutes);
+            AddActivity("SECURITY", minutes == 0
+                ? "Console auto-lock turned off."
+                : $"Console auto-lock set to {Util.AutoLockSetting.Label(minutes)} of inactivity.");
+        };
+
+        var label = new TextBlock { Text = "Auto-lock after inactivity", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        if (TryFindResource("MetaText") is Style meta) label.Style = meta;
+        var newRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        newRow.Children.Add(label);
+        newRow.Children.Add(combo);
+        column.Children.Insert(column.Children.IndexOf(row) + 1, newRow);
     }
 
     private void OnDashboardActivity(object sender, MouseButtonEventArgs e) => _lastActivityUtc = DateTime.UtcNow;
@@ -735,6 +788,7 @@ public partial class MainWindow : Window
         }
         else
         {
+            ReleaseHeldRemoteInput(); // leaving full screen: nothing may stay pressed remotely
             WindowStyle = WindowStyle.SingleBorderWindow;
             ResizeMode = ResizeMode.CanResize;
             WindowState = _prevWindowState == WindowState.Minimized ? WindowState.Normal : _prevWindowState;
@@ -916,72 +970,81 @@ public partial class MainWindow : Window
     /// <summary>Probes one endpoint and updates its card state (agents: a GetAgentInfo round trip).</summary>
     private async Task ProbeOneAsync(MachineProfile m)
     {
-                if (m == _connectedProfile && _conn is not null)
-                {
-                    m.IsOnline = true;
-                    m.IsConnected = true;
-                    m.StatusLabel = "Connected";
-                    return;
-                }
+        if (m == _connectedProfile && _conn is not null)
+        {
+            m.IsOnline = true;
+            m.IsConnected = true;
+            m.StatusLabel = "Connected";
+            return;
+        }
 
-                if (m.IsAgentless)
-                {
-                    var res = await _agentless.ProbeAsync(m);
-                    m.IsOnline = res.Ok;
-                    m.IsConnected = false;
-                    m.StatusLabel = res.Ok ? "WinRM Ready" : "Offline";
-                    m.LatencyMs = res.LatencyMs;
-                    m.CpuPercent = res.Cpu;
-                    m.RamPercent = res.Ram;
-                    m.OsName = res.Os;
-                    m.UserAndOs = $"{res.User} • Agentless";
-                    _alerts.EvaluateSample(m.DisplayTitle, m.Host, res.Ok, res.Cpu, res.Ram);
-                    return;
-                }
+        // Agentless (WinRM) and SSH appliances have no telemetry stream: their probe is the only source of
+        // CPU / RAM, so it evaluates the load alerts too.
+        if (m.IsAgentless)
+        {
+            var res = await _agentless.ProbeAsync(m);
+            m.IsOnline = res.Ok;
+            m.IsConnected = false;
+            m.StatusLabel = res.Ok ? "WinRM Ready" : "Offline";
+            m.LatencyMs = res.LatencyMs;
+            m.CpuPercent = res.Cpu;
+            m.RamPercent = res.Ram;
+            m.OsName = res.Os;
+            m.UserAndOs = $"{res.User} • Agentless";
+            _alerts.EvaluateSample(m.DisplayTitle, m.Host, res.Ok, res.Cpu, res.Ram);
+            return;
+        }
 
-                if (m.IsAppliance)
-                {
-                    var res = await _ssh.ProbeAsync(m);
-                    m.IsOnline = res.Online;
-                    m.IsConnected = false;
-                    m.StatusLabel = res.StatusText;
-                    m.LatencyMs = res.LatencyMs;
-                    m.CpuPercent = res.CpuPercent;
-                    m.RamPercent = res.RamPercent;
-                    m.UserAndOs = res.ServicesSummary;
-                    _alerts.EvaluateSample(m.DisplayTitle, m.Host, res.Online, res.CpuPercent, res.RamPercent);
-                    return;
-                }
+        if (m.IsAppliance)
+        {
+            var res = await _ssh.ProbeAsync(m);
+            m.IsOnline = res.Online;
+            m.IsConnected = false;
+            m.StatusLabel = res.StatusText;
+            m.LatencyMs = res.LatencyMs;
+            m.CpuPercent = res.CpuPercent;
+            m.RamPercent = res.RamPercent;
+            m.UserAndOs = res.ServicesSummary;
+            _alerts.EvaluateSample(m.DisplayTitle, m.Host, res.Online, res.CpuPercent, res.RamPercent);
+            return;
+        }
 
-                try
-                {
-                    var sw = Stopwatch.StartNew();
-                    using var temp = new RmsConnection(m.DialHost, m.Port);
-                    var info = await temp.Client.GetAgentInfoAsync(
-                        new Empty(), deadline: DateTime.UtcNow.AddSeconds(2.5));
-                    sw.Stop();
-                    m.IsOnline = true;
-                    m.IsConnected = false;
-                    m.StatusLabel = "Online";
-                    m.LatencyMs = (int)Math.Max(1, sw.ElapsedMilliseconds);
-                    m.OsName = info.OsVersion;
-                    m.UserAndOs = $"{info.LoggedInUser} • {info.PrimaryScreenWidth}×{info.PrimaryScreenHeight}";
-                    RecordAgentContact(m, temp, info); // computer name, IP reached, certificate, last seen (MainWindow.Locator.cs)
-                    // Real CPU / RAM / disk values come from the live telemetry stream (TelemetryHub);
-                    // the probe only tracks reachability for the offline alert.
-                    _alerts.EvaluateSample(m.DisplayTitle, m.Host, true, m.CpuPercent, m.RamPercent);
-                }
-                catch (Exception ex)
-                {
-                    // Offline is the expected outcome for a powered-off endpoint; the reason goes to the card tooltip only.
-                    Debug.WriteLine($"Probe of {m.DisplayTitle} ({m.DialHost}:{m.Port}) failed: {Short(ex)}");
-                    m.IsOnline = false;
-                    m.IsConnected = false;
-                    m.StatusLabel = "Offline";
-                    m.LatencyMs = 0;
-                    _alerts.EvaluateSample(m.DisplayTitle, m.Host, false, 0, 0);
-                }
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            // The shared pool's channel (same one TelemetryHub / feature views use): no new TLS channel per probe.
+            var conn = _pool.Get(m);
+            var info = await conn.Client.GetAgentInfoAsync(
+                new Empty(), deadline: DateTime.UtcNow.AddSeconds(2.5));
+            sw.Stop();
+            m.IsOnline = true;
+            m.IsConnected = false;
+            m.StatusLabel = "Online";
+            m.LatencyMs = (int)Math.Max(1, sw.ElapsedMilliseconds);
+            m.OsName = info.OsVersion;
+            m.UserAndOs = $"{info.LoggedInUser} • {info.PrimaryScreenWidth}×{info.PrimaryScreenHeight}";
+            RecordAgentContact(m, conn, info); // computer name, IP reached, certificate, last seen (MainWindow.Locator.cs)
+            ReportReachability(m, online: true);
+        }
+        catch (Exception ex)
+        {
+            // Offline is the expected outcome for a powered-off endpoint; the reason goes to the card tooltip only.
+            Debug.WriteLine($"Probe of {m.DisplayTitle} ({m.DialHost}:{m.Port}) failed: {Short(ex)}");
+            m.IsOnline = false;
+            m.IsConnected = false;
+            m.StatusLabel = "Offline";
+            m.LatencyMs = 0;
+            ReportReachability(m, online: false);
+        }
     }
+
+    /// <summary>
+    /// Agent probes only report reachability (the offline alert). CPU / RAM / disk alerts for agents come from
+    /// the live telemetry stream (TelemetryHub); re-evaluating the card's last values here would raise
+    /// duplicate alerts from stale numbers, so the load figures passed are 0 (below every threshold).
+    /// </summary>
+    private void ReportReachability(MachineProfile m, bool online) =>
+        _alerts.EvaluateSample(m.DisplayTitle, m.Host, online, cpuPercent: 0, ramPercent: 0);
 
     // ---------------- Connection & Card Quick Actions ----------------
     private async void OnCardConnectClick(object sender, RoutedEventArgs e)
@@ -1102,13 +1165,15 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(host)) host = "localhost";
         var port = target?.Port ?? (int.TryParse(PortBox.Text, out var p) ? p : 7443);
 
+        RmsConnection? conn = null;
+        MachineProfile? markedProfile = null; // profile this attempt marked as connected (rolled back on failure)
         try
         {
             StatusText.Text = $"Establishing Mutual-TLS handshake with {host}:{port}…";
             SetBadge("Connecting…", Tone.Caution);
 
             var sw = Stopwatch.StartNew();
-            var conn = new RmsConnection(host, port);
+            conn = new RmsConnection(host, port);
             try
             {
                 try
@@ -1157,8 +1222,13 @@ public partial class MainWindow : Window
             }
             sw.Stop();
             _conn = conn;
-            _frameWidth = _agentInfo.PrimaryScreenWidth;
-            _frameHeight = _agentInfo.PrimaryScreenHeight;
+            _selectedMonitorIndex = 0; // a new endpoint starts on its first display, not "All-in-One"
+            // Headless agents may report 0x0: keep a usable size until the first frame arrives.
+            if (_agentInfo.PrimaryScreenWidth > 0 && _agentInfo.PrimaryScreenHeight > 0)
+            {
+                _frameWidth = _agentInfo.PrimaryScreenWidth;
+                _frameHeight = _agentInfo.PrimaryScreenHeight;
+            }
 
             var rtt = (int)Math.Max(1, sw.ElapsedMilliseconds);
 
@@ -1168,6 +1238,7 @@ public partial class MainWindow : Window
             {
                 if (RecordAgentContact(profile, conn, _agentInfo)) MachineStore.Save(_machines);
                 _connectedProfile = profile;
+                markedProfile = profile;
                 profile.IsOnline = true;
                 profile.IsConnected = true;
                 profile.StatusLabel = "Connected";
@@ -1195,7 +1266,18 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            _conn = null;
+            // Roll back whatever this attempt set up: the channel (GrpcChannel) is disposed, and a profile it
+            // already marked as connected goes back to a plain state, so the UI never shows "Connected"
+            // without a connection. A connection that is not ours (_conn set elsewhere) is left alone.
+            if (conn is not null && ReferenceEquals(_conn, conn)) _conn = null;
+            if (_conn is null) _agentInfo = null; // may already hold this attempt's GetAgentInfo answer
+            if (markedProfile is not null)
+            {
+                markedProfile.IsConnected = false;
+                markedProfile.StatusLabel = markedProfile.IsOnline ? "Online" : "Offline";
+                if (ReferenceEquals(_connectedProfile, markedProfile)) _connectedProfile = null;
+            }
+            try { conn?.Dispose(); } catch { /* already disposed (relocation path) */ }
             SetBadge("Connection failed", Tone.Critical);
             StatusText.Text = "Could not connect: " + Short(ex);
             AddActivity("ALERT", $"mTLS connection to {host}:{port} failed: {Short(ex)}");
@@ -1211,11 +1293,13 @@ public partial class MainWindow : Window
     {
         var prevName = _agentInfo?.MachineName ?? _connectedProfile?.DisplayTitle ?? "endpoint";
         StopStream();
+        CloseDetachedMonitor(); // its stream runs on the connection disposed below
         try { _shellCall?.Dispose(); } catch { }
         _shellCall = null;
         _conn?.Dispose();
         _conn = null;
         _agentInfo = null;
+        _selectedMonitorIndex = 0; // "All-in-One" does not carry over to the next endpoint
 
         if (_connectedProfile is not null)
         {
@@ -1509,6 +1593,7 @@ public partial class MainWindow : Window
 
     private async Task PumpShellOutputAsync(AsyncDuplexStreamingCall<ShellInput, ShellOutput> call)
     {
+        string? reason = null;
         try
         {
             await foreach (var msg in call.ResponseStream.ReadAllAsync())
@@ -1521,9 +1606,30 @@ public partial class MainWindow : Window
                 });
             }
         }
-        catch (Exception ex) when (ex is RpcException or ObjectDisposedException)
+        catch (Exception ex)
         {
-            Dispatcher.Invoke(() => ShellOutput.AppendText($"\r\n[shell stream closed: {Short(ex)}]\r\n"));
+            // Every failure is observed here (this task is never awaited).
+            reason = Short(ex);
+        }
+        finally
+        {
+            try
+            {
+                // When the stream ends (remote shell exited, agent restarted, network drop) forget the call so the
+                // next command opens a new shell instead of writing into a dead stream. Disconnect() may already
+                // have replaced / disposed it: then there is nothing to do or report.
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!ReferenceEquals(_shellCall, call)) return;
+                    _shellCall = null;
+                    try { call.Dispose(); } catch { /* already torn down */ }
+                    ShellOutput.AppendText(reason is null
+                        ? "\r\n[session ended]\r\n"
+                        : $"\r\n[shell stream closed: {reason}]\r\n[session ended]\r\n");
+                    ShellOutput.ScrollToEnd();
+                });
+            }
+            catch { /* window closing: the dispatcher is gone */ }
         }
     }
 
@@ -1607,8 +1713,9 @@ public partial class MainWindow : Window
         ShellOutput.AppendText($"\r\nPS {_agentInfo?.MachineName}> {line}\r\n");
         ShellOutput.ScrollToEnd();
 
+        var shellCall = _shellCall;
         await _shellWriteLock.WaitAsync();
-        try { await _shellCall.RequestStream.WriteAsync(new ShellInput { Data = line }); }
+        try { await shellCall.RequestStream.WriteAsync(new ShellInput { Data = line }); }
         catch (Exception ex) { ShellOutput.AppendText($"[send failed: {Short(ex)}]\r\n"); }
         finally { _shellWriteLock.Release(); }
     }
@@ -1699,6 +1806,10 @@ public partial class MainWindow : Window
 
     private async void OnMonitorSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Picking a display in the combo leaves "All-in-One" (-1); the quick buttons set the index themselves.
+        if (MonitorCombo is null || MonitorCombo.SelectedIndex < 0) return; // list being refilled
+        _selectedMonitorIndex = MonitorCombo.SelectedIndex;
+        if (_suppressMonitorRestart) return;
         if (_streamCts is not null && _conn is not null)
             await RestartStreamAsync("Switching display…");
     }
@@ -1770,6 +1881,8 @@ public partial class MainWindow : Window
 
     private void StopInputStream()
     {
+        ReleaseHeldRemoteInput(immediate: true); // no key / button may stay pressed on the remote PC
+        _inputGate = Task.CompletedTask;          // steps still queued for this stream are dropped
         _inputChannel?.Writer.TryComplete();
         _inputChannel = null;
         var call = _inputCall;
@@ -1780,29 +1893,10 @@ public partial class MainWindow : Window
         UpdateRemoteCursor();
     }
 
-    private void QueueInput(InputEvent ev) => _inputChannel?.Writer.TryWrite(ev);
+    // QueueInput (ordered behind a pending clipboard sync) lives in MainWindow.RemoteInput.cs.
 
-    private bool TryMapToScreen(Point p, out int nx, out int ny)
-    {
-        nx = ny = 0;
-        var cw = ScreenImage.ActualWidth;
-        var ch = ScreenImage.ActualHeight;
-        if (cw <= 0 || ch <= 0) return false;
-
-        var scale = Math.Min(cw / _frameWidth, ch / _frameHeight);
-        var contentW = _frameWidth * scale;
-        var contentH = _frameHeight * scale;
-        var offX = (cw - contentW) / 2;
-        var offY = (ch - contentH) / 2;
-
-        var fx = (p.X - offX) / contentW;
-        var fy = (p.Y - offY) / contentH;
-        if (fx is < 0 or > 1 || fy is < 0 or > 1) return false;
-
-        nx = (int)(fx * 65535);
-        ny = (int)(fy * 65535);
-        return true;
-    }
+    private bool TryMapToScreen(Point p, out int nx, out int ny) =>
+        Util.RemoteScreenMath.TryMap(p.X, p.Y, ScreenImage.ActualWidth, ScreenImage.ActualHeight, _frameWidth, _frameHeight, out nx, out ny);
 
     private long _lastMoveTicks;
 
@@ -1858,27 +1952,32 @@ public partial class MainWindow : Window
         await _conn.Client.SetClipboardAsync(data, deadline: DateTime.UtcNow.AddSeconds(15));
     }
 
-    private async void OnScreenMouseDown(object sender, MouseButtonEventArgs e)
+    private void OnScreenMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (_inputCall is null) return;
         Keyboard.Focus(ScreenImage);
         ScreenImage.Focus();
 
-        // Sync local files/text to remote clipboard BEFORE right-click so Windows "Paste / הדבק" appears immediately
-        if (e.ChangedButton == MouseButton.Right)
-        {
-            try { await SyncLocalClipboardIfChangedAsync(); } catch { }
-        }
+        if (!TryMapToScreen(e.GetPosition(ScreenImage), out var x, out var y)) return;
+        ScreenImage.CaptureMouse(); // the matching MouseUp arrives even when released outside the view
+        var down = new InputEvent { Kind = InputEvent.Types.Kind.MouseDown, X = x, Y = y, Button = ButtonCode(e.ChangedButton) };
 
-        if (TryMapToScreen(e.GetPosition(ScreenImage), out var x, out var y))
-            QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.MouseDown, X = x, Y = y, Button = ButtonCode(e.ChangedButton) });
+        // Sync local files/text to the remote clipboard BEFORE the right-click lands so Windows "Paste / הדבק"
+        // appears immediately. The Down waits for the sync; every later event (the Up) queues behind it.
+        if (e.ChangedButton == MouseButton.Right) QueueInputAfterClipboardSync(down);
+        else QueueInput(down);
     }
 
     private void OnScreenMouseUp(object sender, MouseButtonEventArgs e)
     {
         if (_inputCall is null) return;
-        if (TryMapToScreen(e.GetPosition(ScreenImage), out var x, out var y))
-            QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.MouseUp, X = x, Y = y, Button = ButtonCode(e.ChangedButton) });
+        var button = ButtonCode(e.ChangedButton);
+        if (!TryMapToScreen(e.GetPosition(ScreenImage), out var x, out var y))
+            (x, y) = _heldInput.LastPosition; // released outside the picture: still release the remote button
+        QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.MouseUp, X = x, Y = y, Button = button });
+        if (Mouse.LeftButton == MouseButtonState.Released && Mouse.RightButton == MouseButtonState.Released &&
+            Mouse.MiddleButton == MouseButtonState.Released)
+            ScreenImage.ReleaseMouseCapture();
     }
 
     private void OnScreenTouchDown(object sender, TouchEventArgs e)
@@ -1911,8 +2010,9 @@ public partial class MainWindow : Window
         e.Handled = true;
         ScreenImage.ReleaseTouchCapture(e.TouchDevice);
         var pos = e.GetTouchPoint(ScreenImage).Position;
-        if (TryMapToScreen(pos, out var x, out var y))
-            QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.MouseUp, X = x, Y = y, Button = 0 });
+        if (!TryMapToScreen(pos, out var x, out var y))
+            (x, y) = _heldInput.LastPosition; // lifted outside the picture: still release the remote button
+        QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.MouseUp, X = x, Y = y, Button = 0 });
     }
 
     private void OnScreenMouseWheel(object sender, MouseWheelEventArgs e)
@@ -1933,20 +2033,20 @@ public partial class MainWindow : Window
         return KeyInterop.VirtualKeyFromKey(key);
     }
 
-    private async void OnScreenKeyDown(object sender, KeyEventArgs e)
+    private void OnScreenKeyDown(object sender, KeyEventArgs e)
     {
         if (_inputCall is null) return;
         e.Handled = true;
         var vk = ResolveVirtualKey(e);
         if (vk == 0) return;
 
-        // Auto-sync clipboard (files or text) on Ctrl+V before injecting V into the remote desktop
+        // Auto-sync clipboard (files or text) on Ctrl+V before injecting V into the remote desktop. The V down
+        // waits for the sync; the V / Ctrl ups that follow are queued behind it, so they can never overtake it.
+        var down = new InputEvent { Kind = InputEvent.Types.Kind.KeyDown, KeyCode = vk };
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && (e.Key == Key.V || vk == 0x56) && _conn is not null)
-        {
-            try { await SyncLocalClipboardIfChangedAsync(); } catch { }
-        }
-
-        QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.KeyDown, KeyCode = vk });
+            QueueInputAfterClipboardSync(down);
+        else
+            QueueInput(down);
 
         // Auto-sync clipboard on Ctrl+C after remote app copies selection
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && (e.Key == Key.C || vk == 0x43) && _conn is not null)
