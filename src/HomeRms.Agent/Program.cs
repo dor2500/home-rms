@@ -195,9 +195,13 @@ internal static class Program
     private static void InstallAgent(string[] args)
     {
         var silent = args.Any(a => a is "--silent" or "/S");
-        var installDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Programs", "HomeRMS", "Agent");
+        // Elevated: %ProgramFiles% (only administrators can modify it), because the SYSTEM boot task and
+        // the RL-HIGHEST logon task run this exe. Installing those tasks for an exe in the user-writable
+        // %LOCALAPPDATA% would let any unprivileged process replace it and run as SYSTEM.
+        var elevated = SystemOps.IsElevated();
+        var installDir = elevated
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HomeRMS", "Agent")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "HomeRMS", "Agent");
         var targetExe = Path.Combine(installDir, "HomeRmsAgent.exe");
 
         foreach (var p in Process.GetProcessesByName("HomeRmsAgent"))
@@ -217,7 +221,7 @@ internal static class Program
         var noAutoStart = args.Any(a => string.Equals(a, "--no-autostart", StringComparison.OrdinalIgnoreCase));
         if (!noAutoStart)
         {
-            if (SystemOps.IsElevated())
+            if (elevated && IsAdminOnlyInstallDir(installDir))
             {
                 RunCommand("schtasks.exe", $"/Create /TN \"HomeRmsAgent\" /TR \"\\\"{targetExe}\\\"\" /SC ONLOGON /RL HIGHEST /F");
                 RunCommand("schtasks.exe", $"/Create /TN \"HomeRmsAgentBoot\" /TR \"\\\"{targetExe}\\\"\" /SC ONSTART /RU SYSTEM /RL HIGHEST /F");
@@ -226,9 +230,20 @@ internal static class Program
             }
             else
             {
+                if (elevated)
+                {
+                    // Never leave an elevated / SYSTEM task pointing at a folder users can write to
+                    RunCommand("schtasks.exe", "/Delete /TN \"HomeRmsAgent\" /F");
+                    RunCommand("schtasks.exe", "/Delete /TN \"HomeRmsAgentBoot\" /F");
+                }
                 using var runKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
                 runKey.SetValue("HomeRmsAgent", $"\"{targetExe}\"");
             }
+        }
+        else if (elevated)
+        {
+            // An old install may have registered SYSTEM tasks for a user-writable copy
+            RunCommand("schtasks.exe", "/Delete /TN \"HomeRmsAgentBoot\" /F");
         }
 
         // Register in Apps & Features
@@ -252,6 +267,33 @@ internal static class Program
         if (!silent)
             MessageBox.Show($"Home RMS Agent installed to:\n{installDir}\n\nIt will start automatically with Windows and auto-update from GitHub.",
                 "Home RMS Agent — Installed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    /// <summary>True when unprivileged users cannot write to <paramref name="dir"/> (e.g. under %ProgramFiles%).</summary>
+    private static bool IsAdminOnlyInstallDir(string dir)
+    {
+        try
+        {
+            var sec = new DirectoryInfo(dir).GetAccessControl();
+            var users = new System.Security.Principal.SecurityIdentifier[]
+            {
+                new(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null),
+                new(System.Security.Principal.WellKnownSidType.AuthenticatedUserSid, null),
+                new(System.Security.Principal.WellKnownSidType.WorldSid, null),
+                new(System.Security.Principal.WellKnownSidType.InteractiveSid, null),
+            };
+            const System.Security.AccessControl.FileSystemRights write =
+                System.Security.AccessControl.FileSystemRights.WriteData | System.Security.AccessControl.FileSystemRights.AppendData |
+                System.Security.AccessControl.FileSystemRights.Delete | System.Security.AccessControl.FileSystemRights.DeleteSubdirectoriesAndFiles |
+                System.Security.AccessControl.FileSystemRights.ChangePermissions | System.Security.AccessControl.FileSystemRights.TakeOwnership;
+            foreach (System.Security.AccessControl.FileSystemAccessRule r in sec.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
+            {
+                if (r.AccessControlType != System.Security.AccessControl.AccessControlType.Allow) continue;
+                if (users.Contains(r.IdentityReference) && (r.FileSystemRights & write) != 0) return false;
+            }
+            return true;
+        }
+        catch { return false; }
     }
 
     private static void UninstallAgent()

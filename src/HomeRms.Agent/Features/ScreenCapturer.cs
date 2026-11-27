@@ -19,28 +19,28 @@ public sealed class ScreenCapturer : IDisposable
 
     public int MonitorIndex { get; set; }
 
-    public (int Width, int Height) PrimaryBounds
-    {
-        get
-        {
-            var screenDc = GetDC(IntPtr.Zero);
-            if (screenDc != IntPtr.Zero)
-            {
-                try
-                {
-                    var w = GetDeviceCaps(screenDc, DESKTOPHORZRES);
-                    var h = GetDeviceCaps(screenDc, DESKTOPVERTRES);
-                    if (w > 0 && h > 0) return (w, h);
-                }
-                finally
-                {
-                    ReleaseDC(IntPtr.Zero, screenDc);
-                }
-            }
+    public (int Width, int Height) PrimaryBounds => GetPrimaryBounds();
 
-            var b = System.Windows.Forms.Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1920, 1080);
-            return (b.Width <= 0 ? 1920 : b.Width, b.Height <= 0 ? 1080 : b.Height);
+    /// <summary>Physical size of the primary display (no capturer / encoder needed).</summary>
+    public static (int Width, int Height) GetPrimaryBounds()
+    {
+        var screenDc = GetDC(IntPtr.Zero);
+        if (screenDc != IntPtr.Zero)
+        {
+            try
+            {
+                var w = GetDeviceCaps(screenDc, DESKTOPHORZRES);
+                var h = GetDeviceCaps(screenDc, DESKTOPVERTRES);
+                if (w > 0 && h > 0) return (w, h);
+            }
+            finally
+            {
+                ReleaseDC(IntPtr.Zero, screenDc);
+            }
         }
+
+        var b = System.Windows.Forms.Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1920, 1080);
+        return (b.Width <= 0 ? 1920 : b.Width, b.Height <= 0 ? 1080 : b.Height);
     }
 
     public byte[] CaptureJpeg(int quality) => CaptureJpeg(quality, 0).Jpeg;
@@ -113,41 +113,9 @@ public sealed class ScreenCapturer : IDisposable
     {
         var screens = System.Windows.Forms.Screen.AllScreens;
         if (MonitorIndex == -1 && screens.Length > 1)
-        {
-            var vs = System.Windows.Forms.SystemInformation.VirtualScreen;
-            var allBmp = new Bitmap(vs.Width, vs.Height, PixelFormat.Format24bppRgb);
-            using (var g = Graphics.FromImage(allBmp))
-                g.CopyFromScreen(vs.Location, Point.Empty, vs.Size);
-            if (maxWidth > 0 && allBmp.Width > maxWidth)
-            {
-                var targetH = Math.Max(1, (int)Math.Round(allBmp.Height * (maxWidth / (double)allBmp.Width)));
-                var allScaled = new Bitmap(maxWidth, targetH, PixelFormat.Format24bppRgb);
-                using var sg = Graphics.FromImage(allScaled);
-                sg.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                sg.DrawImage(allBmp, 0, 0, maxWidth, targetH);
-                allBmp.Dispose();
-                return allScaled;
-            }
-            return allBmp;
-        }
+            return CaptureRegion(System.Windows.Forms.SystemInformation.VirtualScreen, maxWidth);
         if (MonitorIndex > 0 && MonitorIndex < screens.Length)
-        {
-            var b = screens[MonitorIndex].Bounds;
-            var secBmp = new Bitmap(b.Width, b.Height, PixelFormat.Format24bppRgb);
-            using (var g = Graphics.FromImage(secBmp))
-                g.CopyFromScreen(b.Location, Point.Empty, b.Size);
-            if (maxWidth > 0 && secBmp.Width > maxWidth)
-            {
-                var targetH = Math.Max(1, (int)Math.Round(secBmp.Height * (maxWidth / (double)secBmp.Width)));
-                var secScaled = new Bitmap(maxWidth, targetH, PixelFormat.Format24bppRgb);
-                using var sg = Graphics.FromImage(secScaled);
-                sg.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                sg.DrawImage(secBmp, 0, 0, maxWidth, targetH);
-                secBmp.Dispose();
-                return secScaled;
-            }
-            return secBmp;
-        }
+            return CaptureRegion(screens[MonitorIndex].Bounds, maxWidth);
 
         var (w, h) = PrimaryBounds;
         var bmp = new Bitmap(w, h, PixelFormat.Format24bppRgb);
@@ -168,7 +136,7 @@ public sealed class ScreenCapturer : IDisposable
             }
 
             if (captured)
-                TryDrawCursor(g);
+                TryDrawCursor(g, Point.Empty);
             else
                 DrawDesktopDiagnosticFrame(g, w, h);
         }
@@ -192,6 +160,54 @@ public sealed class ScreenCapturer : IDisposable
         }
         bmp.Dispose();
         return scaled;
+    }
+
+    /// <summary>
+    /// Secondary monitor / whole virtual desktop. CopyFromScreen throws while the desktop is locked or
+    /// a UAC prompt is up: show the diagnostic frame instead of ending the stream, and never leak a bitmap.
+    /// </summary>
+    private static Bitmap CaptureRegion(Rectangle b, int maxWidth)
+    {
+        var bmp = new Bitmap(Math.Max(1, b.Width), Math.Max(1, b.Height), PixelFormat.Format24bppRgb);
+        try
+        {
+            using (var g = Graphics.FromImage(bmp))
+            {
+                var captured = false;
+                try
+                {
+                    g.CopyFromScreen(b.Location, Point.Empty, b.Size, CopyPixelOperation.SourceCopy);
+                    captured = true;
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ExternalException or ArgumentException) { }
+
+                if (captured) TryDrawCursor(g, b.Location);
+                else DrawDesktopDiagnosticFrame(g, bmp.Width, bmp.Height);
+            }
+
+            if (maxWidth <= 0 || bmp.Width <= maxWidth) return bmp;
+
+            var targetH = Math.Max(1, (int)Math.Round(bmp.Height * (maxWidth / (double)bmp.Width)));
+            var scaled = new Bitmap(maxWidth, targetH, PixelFormat.Format24bppRgb);
+            try
+            {
+                using var sg = Graphics.FromImage(scaled);
+                sg.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                sg.DrawImage(bmp, 0, 0, maxWidth, targetH);
+            }
+            catch
+            {
+                scaled.Dispose();
+                throw;
+            }
+            bmp.Dispose();
+            return scaled;
+        }
+        catch
+        {
+            bmp.Dispose();
+            throw;
+        }
     }
 
     private static (byte[] Pixels, int Stride) CopyPixels(Bitmap bmp, ref byte[]? buffer)
@@ -255,16 +271,25 @@ public sealed class ScreenCapturer : IDisposable
         }
     }
 
-    private static void TryDrawCursor(Graphics g)
+    /// <summary>Draws the cursor at its real position: screen position minus the capture origin and the cursor hotspot.</summary>
+    private static void TryDrawCursor(Graphics g, Point origin)
     {
         try
         {
             var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
             if (!GetCursorInfo(ref ci) || ci.flags != CURSOR_SHOWING) return;
+            int hotX = 0, hotY = 0;
+            if (GetIconInfo(ci.hCursor, out var ii))
+            {
+                hotX = ii.xHotspot;
+                hotY = ii.yHotspot;
+                if (ii.hbmMask != IntPtr.Zero) DeleteObject(ii.hbmMask);
+                if (ii.hbmColor != IntPtr.Zero) DeleteObject(ii.hbmColor);
+            }
             var hdc = g.GetHdc();
             try
             {
-                DrawIcon(hdc, ci.ptScreenPos.x, ci.ptScreenPos.y, ci.hCursor);
+                DrawIcon(hdc, ci.ptScreenPos.x - origin.X - hotX, ci.ptScreenPos.y - origin.Y - hotY, ci.hCursor);
             }
             finally
             {
@@ -369,4 +394,20 @@ public sealed class ScreenCapturer : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool DrawIcon(IntPtr hDC, int x, int y, IntPtr hIcon);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ICONINFO
+    {
+        public bool fIcon;
+        public int xHotspot;
+        public int yHotspot;
+        public IntPtr hbmMask;
+        public IntPtr hbmColor;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetIconInfo(IntPtr hIcon, out ICONINFO piconinfo);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
 }

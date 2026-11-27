@@ -24,23 +24,28 @@ public sealed class RemoteManagementService(
     // outlive that call for SendInput (a separate call) to map clicks onto the same display.
     private static volatile int _activeMonitorIndex;
 
+    /// <summary>Display name (certificate CN, sanitized). Never use it for authorization decisions.</summary>
     private static string OperatorOf(ServerCallContext ctx)
     {
         var cert = ctx.GetHttpContext().Connection.ClientCertificate;
-        return cert?.GetNameInfo(X509NameType.SimpleName, forIssuer: false) ?? "unknown";
+        return ConsentCoordinator.SanitizeName(cert?.GetNameInfo(X509NameType.SimpleName, forIssuer: false));
     }
+
+    /// <summary>Authorization identity: SHA-256 fingerprint of the caller's client certificate.</summary>
+    private static string KeyOf(ServerCallContext ctx) => ControllerPairing.ControllerKeyOf(ctx);
 
     public override Task<AgentInfo> GetAgentInfo(Empty request, ServerCallContext context)
     {
         var op = OperatorOf(context);
 
-        // Unpinned caller while nothing is pinned yet: on-device consent (or 2FA) pins it.
-        // Every other RPC is refused by PinnedControllerInterceptor until this succeeds.
-        pairing.EnsurePairedViaConsent(context, consent.RequestGrant);
+        // Unpinned caller while nothing is pinned yet: a dedicated on-device pairing prompt (never
+        // auto-approved, no control grant) or 2FA pins it. Every other RPC is refused by
+        // PinnedControllerInterceptor until this succeeds.
+        pairing.EnsurePairedViaPrompt(context, consent.RequestPairing);
 
         log.Write($"[info] '{op}' connected and requested agent info");
-        using var cap = new ScreenCapturer();
-        var (w, h) = cap.PrimaryBounds;
+        // Probed often (discovery, reconnects): just ask GDI, don't build a capturer / JPEG encoder
+        var (w, h) = ScreenCapturer.GetPrimaryBounds();
         return Task.FromResult(new AgentInfo
         {
             MachineName = Environment.MachineName,
@@ -64,7 +69,8 @@ public sealed class RemoteManagementService(
         ScreenRequest request, IServerStreamWriter<ScreenFrame> responseStream, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        if (!consent.RequestGrant(op, "view your screen"))
+        var key = KeyOf(context);
+        if (!consent.RequestGrant(key, op, "view your screen", context.CancellationToken))
             throw new RpcException(new Status(StatusCode.PermissionDenied, "Screen sharing was declined on the device."));
 
         // Older controllers send only fps/quality; every newer field defaults to the original behaviour
@@ -75,7 +81,7 @@ public sealed class RemoteManagementService(
         var options = new TileOptions(quality, fullChroma, request.LosslessRefine, request.RefineDelayMs);
 
         _activeMonitorIndex = request.MonitorIndex;
-        using var _ = consent.BeginViewing(op);
+        using var _ = consent.BeginViewing(key, op);
         using var cap = new ScreenCapturer { MonitorIndex = request.MonitorIndex, FullChroma = fullChroma };
         if (request.RefineDelayMs > 0) cap.RefineAfterMs = Math.Clamp(request.RefineDelayMs, 30, 10_000);
         using var pacer = new FramePacer(fps);
@@ -89,14 +95,14 @@ public sealed class RemoteManagementService(
             {
                 log.Write($"[screen] '{op}': tiles, up to {fps} fps, q{quality}, {(fullChroma ? "4:4:4" : "4:2:0")}" +
                           $"{(options.LosslessRefine ? ", lossless refine" : "")}, refine after {(options.RefineDelayMs > 0 ? options.RefineDelayMs : TileStreamer.DefaultRefineDelayMs)} ms");
-                await StreamTilesAsync(op, tiles, cap, options, pacer, responseStream, context);
+                await StreamTilesAsync(op, key, tiles, cap, options, pacer, responseStream, context);
                 return;
             }
         }
 
         while (!context.CancellationToken.IsCancellationRequested)
         {
-            if (!consent.HasActiveGrant(op))
+            if (!consent.HasActiveGrant(key))
             {
                 log.Write($"[screen] grant for '{op}' expired/revoked — stopping stream");
                 break;
@@ -133,7 +139,7 @@ public sealed class RemoteManagementService(
     /// caps the rate (high-resolution timer, so 60–120 fps really are 60–120 fps).
     /// Falls back to full GDI frames while GPU capture is unavailable (UAC prompt, lock screen).
     /// </summary>
-    private async Task StreamTilesAsync(string op, TileStreamer tiles, ScreenCapturer cap, TileOptions options, FramePacer pacer,
+    private async Task StreamTilesAsync(string op, string key, TileStreamer tiles, ScreenCapturer cap, TileOptions options, FramePacer pacer,
         IServerStreamWriter<ScreenFrame> responseStream, ServerCallContext context)
     {
         long seq = 0;
@@ -143,7 +149,7 @@ public sealed class RemoteManagementService(
 
         while (!context.CancellationToken.IsCancellationRequested)
         {
-            if (!consent.HasActiveGrant(op))
+            if (!consent.HasActiveGrant(key))
             {
                 log.Write($"[screen] grant for '{op}' expired/revoked — stopping stream");
                 break;
@@ -190,17 +196,22 @@ public sealed class RemoteManagementService(
         IAsyncStreamReader<InputEvent> requestStream, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        if (!consent.HasActiveGrant(op))
-            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active control grant. Start screen sharing first."));
+        var key = KeyOf(context);
+        // Input is only injected while this controller's screen stream is open, i.e. while the red
+        // "being viewed" banner is on screen — a bare grant (or merely being paired) is not enough.
+        if (!consent.HasActiveGrant(key) || !consent.IsViewing(key))
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active viewing session. Start screen sharing first."));
 
-        long applied = 0;
+        long applied = 0, dropped = 0;
         await foreach (var ev in requestStream.ReadAllAsync(context.CancellationToken))
         {
-            if (!consent.HasActiveGrant(op)) break;
+            if (!consent.HasActiveGrant(key)) break;
+            // Between two streams (display / preset switch) no banner is shown: drop, don't inject
+            if (!consent.IsViewing(key)) { dropped++; continue; }
             InputInjector.Apply(ev, _activeMonitorIndex);
             applied++;
         }
-        log.Write($"[input] applied {applied} input events from '{op}'");
+        log.Write($"[input] applied {applied} input events from '{op}'{(dropped > 0 ? $" ({dropped} dropped outside a viewing session)" : "")}");
         return new InputAck { EventsApplied = applied };
     }
 
@@ -228,39 +239,77 @@ public sealed class RemoteManagementService(
         async Task Pump(StreamReader reader, bool isError)
         {
             var buffer = new char[4096];
-            int n;
-            while ((n = await reader.ReadAsync(buffer)) > 0)
+            try
             {
-                await writeLock.WaitAsync();
-                try { await responseStream.WriteAsync(new ShellOutput { Data = new string(buffer, 0, n), IsError = isError }); }
-                catch { break; }
-                finally { writeLock.Release(); }
+                int n;
+                while ((n = await reader.ReadAsync(buffer)) > 0)
+                {
+                    await writeLock.WaitAsync();
+                    try { await responseStream.WriteAsync(new ShellOutput { Data = new string(buffer, 0, n), IsError = isError }); }
+                    catch { break; }
+                    finally { writeLock.Release(); }
+                }
             }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { /* process killed */ }
         }
 
         proc.Start();
         var outTask = Pump(proc.StandardOutput, false);
         var errTask = Pump(proc.StandardError, true);
+        var stopped = false;
+        using var stopCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        // "Stop session" on the device ends every open shell (process and call)
+        using var revocation = consent.RegisterRevocable(() =>
+        {
+            stopped = true;
+            KillTree(proc);
+            try { stopCts.Cancel(); } catch (ObjectDisposedException) { }
+        });
 
         try
         {
-            await foreach (var input in requestStream.ReadAllAsync(context.CancellationToken))
+            try
             {
-                if (input.Close) break;
-                if (!string.IsNullOrEmpty(input.Data))
+                await foreach (var input in requestStream.ReadAllAsync(stopCts.Token))
                 {
-                    log.Write($"[shell] '{op}' > {input.Data.Trim()}");
-                    await proc.StandardInput.WriteLineAsync(input.Data);
-                    await proc.StandardInput.FlushAsync();
+                    if (input.Close) break;
+                    if (!string.IsNullOrEmpty(input.Data))
+                    {
+                        log.Write($"[shell] '{op}' > {input.Data.Trim()}");
+                        await proc.StandardInput.WriteLineAsync(input.Data);
+                        await proc.StandardInput.FlushAsync();
+                    }
                 }
+            }
+            catch (IOException) when (proc.HasExited) { /* shell exited (or was stopped) while input was pending */ }
+
+            // Close / end of stream: let what was sent finish (scripts that send Data + Close at once
+            // still get their output), then end. Kill only on timeout or cancellation.
+            try { proc.StandardInput.Close(); } catch { }
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+            timeout.CancelAfter(ShellDrainTimeout);
+            try { await proc.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException)
+            {
+                log.Write(context.CancellationToken.IsCancellationRequested
+                    ? $"[shell] '{op}' disconnected — stopping the shell"
+                    : $"[shell] '{op}': shell still running {ShellDrainTimeout.TotalSeconds:0} s after close — stopping it");
             }
         }
         catch (OperationCanceledException) { /* client disconnected */ }
+        finally
+        {
+            KillTree(proc);
+            try { await Task.WhenAll(outTask, errTask).WaitAsync(TimeSpan.FromSeconds(5)); } catch { }
+        }
+        log.Write(stopped ? $"[shell] remote shell of '{op}' was stopped on this computer" : $"[shell] '{op}' closed the remote shell");
+    }
 
-        try { proc.StandardInput.Close(); } catch { }
+    private static readonly TimeSpan ShellDrainTimeout = TimeSpan.FromSeconds(120);
+
+    private static void KillTree(Process proc)
+    {
         try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-        await Task.WhenAll(outTask, errTask);
-        log.Write($"[shell] '{op}' closed the remote shell");
     }
 
     private const long MaxDeployBytes = 512L * 1024 * 1024; // 512 MB limit against disk exhaustion
@@ -273,21 +322,34 @@ public sealed class RemoteManagementService(
         IAsyncStreamReader<PackageChunk> requestStream, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        // Use per-user LocalApplicationData instead of shared %TEMP% to prevent multi-user symlink/TOCTOU attacks
-        var deployDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "HomeRMS", "DeployStaging");
-        Directory.CreateDirectory(deployDir);
+        // Elevated agent: stage in an admin-only folder, otherwise unprivileged code could swap the
+        // package between upload and the elevated launch. Unelevated: the per-user folder (same
+        // privilege as the agent itself; never the shared %TEMP%).
+        string deployDir;
+        try
+        {
+            deployDir = SecureDirectory.IsElevated()
+                ? SecureDirectory.GetAdminOnlySubdirectory("DeployStaging")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HomeRMS", "DeployStaging");
+            Directory.CreateDirectory(deployDir);
+        }
+        catch (Exception ex)
+        {
+            log.Write($"[deploy] refused: no safe staging folder ({ex.Message})");
+            return new DeployResult { Success = false, ExitCode = -1, Output = $"No safe staging folder for the package: {ex.Message}" };
+        }
 
         string fileName = "installer.exe";
         string customArgs = "";
         int timeoutSec = 300;
         var tempPath = Path.Combine(deployDir, $"pkg_{Guid.NewGuid():N}.tmp");
         long totalBytes = 0;
+        FileStream? hold = null;
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
 
         try
         {
-            await using (var fs = File.Create(tempPath))
+            await using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 await foreach (var chunk in requestStream.ReadAllAsync(context.CancellationToken))
                 {
@@ -309,6 +371,7 @@ public sealed class RemoteManagementService(
                             throw new InvalidOperationException($"Package exceeds maximum allowed size ({MaxDeployBytes / (1024 * 1024)} MB).");
                         }
                         chunk.Data.WriteTo(fs);
+                        sha.AppendData(chunk.Data.Span);
                     }
                 }
             }
@@ -336,8 +399,16 @@ public sealed class RemoteManagementService(
             }
 
             var finalPath = Path.Combine(deployDir, $"{Guid.NewGuid():N}_{fileName}");
-            File.Move(tempPath, finalPath, overwrite: true);
+            File.Move(tempPath, finalPath, overwrite: false);
             tempPath = finalPath;
+
+            // Hold the package open (others may only read it — no write, no delete/rename) until the
+            // installer has exited, and make sure what is on disk is exactly what was uploaded.
+            var uploadedHash = sha.GetHashAndReset();
+            hold = new FileStream(finalPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var onDiskHash = await System.Security.Cryptography.SHA256.HashDataAsync(hold, context.CancellationToken);
+            if (!onDiskHash.AsSpan().SequenceEqual(uploadedHash))
+                throw new InvalidDataException("The staged package changed after upload — refusing to run it.");
 
             var (exeFile, finalArgs, displayCmd) = BuildSilentCommand(finalPath, fileName, customArgs);
             log.Write($"[deploy] '{op}' deploying '{fileName}' ({totalBytes / 1024} KB) -> {displayCmd}");
@@ -358,6 +429,7 @@ public sealed class RemoteManagementService(
             };
 
             proc.Start();
+            using var revocation = consent.RegisterRevocable(() => KillTree(proc)); // "Stop session" ends it
             var stdOutTask = proc.StandardOutput.ReadToEndAsync();
             var stdErrTask = proc.StandardError.ReadToEndAsync();
 
@@ -370,7 +442,7 @@ public sealed class RemoteManagementService(
             }
             catch (OperationCanceledException)
             {
-                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                KillTree(proc);
                 log.Write($"[deploy] '{fileName}' timed out after {timeoutSec}s");
                 return new DeployResult
                 {
@@ -412,6 +484,7 @@ public sealed class RemoteManagementService(
         }
         finally
         {
+            hold?.Dispose();
             try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
         }
     }
@@ -507,6 +580,9 @@ public sealed class RemoteManagementService(
     public override Task<ClipboardData> GetClipboard(Empty request, ServerCallContext context)
     {
         var op = OperatorOf(context);
+        // Reading the clipboard (passwords, files) needs the same on-device grant as live clipboard sync
+        if (!consent.HasActiveGrant(KeyOf(context)))
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active grant. Start screen sharing first."));
         var data = RunSta(() =>
         {
             var res = new ClipboardData();
@@ -595,17 +671,24 @@ public sealed class RemoteManagementService(
     public override async Task WatchClipboard(Empty request, IServerStreamWriter<ClipboardData> responseStream, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        if (!consent.HasActiveGrant(op))
-            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active grant. Start screen sharing first."));
+        var key = KeyOf(context);
+        if (!consent.HasActiveGrant(key) || !consent.IsViewing(key))
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active viewing session. Start screen sharing first."));
 
         log.Write($"[clipboard] live copy/paste sync started for '{op}'");
         var lastSeq = GetClipboardSequenceNumber();
         string? lastSent = null;
+        var lastViewing = Stopwatch.StartNew();
         try
         {
-            while (!context.CancellationToken.IsCancellationRequested && consent.HasActiveGrant(op))
+            while (!context.CancellationToken.IsCancellationRequested && consent.HasActiveGrant(key))
             {
                 await Task.Delay(250, context.CancellationToken);
+
+                // Only while the banner is up (short grace for a display / preset switch)
+                if (consent.IsViewing(key)) lastViewing.Restart();
+                else if (lastViewing.Elapsed > TimeSpan.FromSeconds(5)) break;
+                else continue;
 
                 var seq = GetClipboardSequenceNumber();
                 if (seq == lastSeq) continue;
@@ -691,16 +774,63 @@ public sealed class RemoteManagementService(
     public override Task<ClipboardAck> SetPrivacyMode(PrivacyModeRequest request, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        if (!consent.RequestGrant(op, request.Enabled ? "enable privacy mode (blank screen & lock input)" : "disable privacy mode"))
+        var key = KeyOf(context);
+        if (!request.Enabled)
+        {
+            // Turning the curtain OFF never needs a prompt
+            PrivacyCurtain.Disable();
+            log.Write($"[privacy] '{op}' set Privacy Mode = False");
+            return Task.FromResult(new ClipboardAck { Success = true });
+        }
+
+        if (!consent.RequestGrant(key, op, "enable privacy mode (blank screen & lock input)", context.CancellationToken))
             throw new RpcException(new Status(StatusCode.PermissionDenied, "Privacy mode was declined."));
 
-        if (request.Enabled)
-            PrivacyCurtain.Enable(request.BannerText);
-        else
-            PrivacyCurtain.Disable();
-
-        log.Write($"[privacy] '{op}' set Privacy Mode = {request.Enabled}");
+        var generation = PrivacyCurtain.Enable(PrivacyCurtain.BuildBannerText(op, request.BannerText), onLocalEscape: () =>
+        {
+            log.Write("[privacy] curtain removed with the local escape hotkey — stopping the session");
+            consent.RevokeAll();
+        });
+        StartCurtainWatchdog(key, op, generation);
+        log.Write($"[privacy] '{op}' set Privacy Mode = True");
         return Task.FromResult(new ClipboardAck { Success = true });
+    }
+
+    /// <summary>Grace for a curtain without an open viewing stream (enable before viewing, display switch).</summary>
+    private static readonly TimeSpan CurtainNoViewerGrace = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// The curtain lives only as long as the session: it is lifted on Stop session, when the grant
+    /// expires, and when the controller has had no viewing stream open for a short while (call ended /
+    /// controller disconnected).
+    /// </summary>
+    private void StartCurtainWatchdog(string key, string op, long generation)
+    {
+        var revocation = consent.RegisterRevocable(() =>
+        {
+            if (PrivacyCurtain.Generation == generation) PrivacyCurtain.Disable();
+        });
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var lastViewing = Stopwatch.StartNew();
+                while (PrivacyCurtain.Generation == generation)
+                {
+                    await Task.Delay(1000);
+                    if (PrivacyCurtain.Generation != generation) break;
+                    string? reason = null;
+                    if (!consent.HasActiveGrant(key)) reason = "the grant expired or was revoked";
+                    else if (consent.IsViewing(key)) lastViewing.Restart();
+                    else if (lastViewing.Elapsed > CurtainNoViewerGrace) reason = "the remote session ended";
+                    if (reason is null) continue;
+                    PrivacyCurtain.Disable();
+                    log.Write($"[privacy] curtain of '{op}' lifted: {reason}");
+                    break;
+                }
+            }
+            finally { revocation.Dispose(); }
+        });
     }
 
     public override async Task<SystemOpResult> SystemOp(SystemOpRequest request, ServerCallContext context)

@@ -452,7 +452,13 @@ public sealed class AgentUpdater : IDisposable
                 ?? throw new InvalidOperationException("Another Home RMS Agent instance on this PC is already installing the update.");
 
             var exePath = Environment.ProcessPath!;
-            var updateDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HomeRMS", "Update");
+            // Elevated: stage in an admin-only folder so nothing unprivileged can swap the files between
+            // "verified" and "run elevated". Unelevated (same rights as us) the per-user folder is fine;
+            // if the swap then needs UAC, the elevated script copies the binary into the admin-only
+            // folder itself and verifies it there before installing (see BuildSwapScript).
+            var updateDir = IsElevated()
+                ? SecureDirectory.GetAdminOnlySubdirectory("Update")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HomeRMS", "Update");
             Directory.CreateDirectory(updateDir);
             var stagedExe = Path.Combine(updateDir, $"HomeRmsAgent_{r.LatestTag}.exe");
 
@@ -468,32 +474,32 @@ public sealed class AgentUpdater : IDisposable
                 throw new InvalidDataException("The downloaded file is not a valid Windows executable — update aborted.");
 
             var actualHash = Convert.ToHexString(SHA256.HashData(bytes));
-            if (!string.IsNullOrWhiteSpace(r.ChecksumUrl))
-            {
-                var checksums = await http.GetStringAsync(r.ChecksumUrl, ct);
-                var expectedHash = checksums.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                    .FirstOrDefault(l => l.Contains(AssetName, StringComparison.OrdinalIgnoreCase))?
-                    .Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-                if (!string.IsNullOrWhiteSpace(expectedHash) && !string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"SHA-256 mismatch (expected {expectedHash}, got {actualHash}) — update aborted.");
-            }
-            else
-            {
-                _log.Write("[updater] release has no checksums.sha256; relying on the PE header check only");
-            }
+            if (string.IsNullOrWhiteSpace(r.ChecksumUrl))
+                throw new InvalidDataException("The release has no checksums.sha256 — update aborted.");
+            var checksums = await http.GetStringAsync(r.ChecksumUrl, ct);
+            var expectedHash = ParseExpectedHash(checksums, AssetName)
+                ?? throw new InvalidDataException($"checksums.sha256 has no entry for {AssetName} — update aborted.");
+            if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"SHA-256 mismatch (expected {expectedHash}, got {actualHash}) — update aborted.");
 
             await File.WriteAllBytesAsync(stagedExe, bytes, ct);
 
             SetState(AgentUpdateState.Applying, 100, $"Installing {r.LatestTag} and restarting the agent…");
-            var scriptPath = Path.Combine(updateDir, "apply-update.ps1");
-            await File.WriteAllTextAsync(scriptPath, BuildSwapScript(stagedExe, exePath, actualHash, Path.Combine(updateDir, "apply-update.log"),
-                relaunchUnelevated: needsAdmin), ct);
+            var swapElevated = needsAdmin || IsElevated();
+            var secureStage = swapElevated ? Path.Combine(SecureDirectory.AdminOnlyRoot, "Update") : updateDir;
+            // An elevated script never writes into a user-writable folder (link / junction tricks)
+            var script = BuildSwapScript(stagedExe, exePath, actualHash, Path.Combine(secureStage, "apply-update.log"),
+                relaunchUnelevated: needsAdmin, secureStageDir: secureStage, secureStageNeedsAcl: swapElevated);
+            var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
+            if (encoded.Length > 30_000) throw new InvalidOperationException("Internal error: update script too long for the command line.");
 
             _log.Write($"[updater] applying update to {r.LatestTag}{(needsAdmin ? " (elevated swap)" : "")} and restarting agent...");
+            // The script travels on the command line (-EncodedCommand), never as a file another
+            // process could rewrite before it runs elevated.
             var psi = new ProcessStartInfo
             {
                 FileName = "powershell.exe",
-                Arguments = $"-NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{scriptPath}\"",
+                Arguments = $"-NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand {encoded}",
                 UseShellExecute = needsAdmin,
                 CreateNoWindow = !needsAdmin,
             };
@@ -590,7 +596,36 @@ public sealed class AgentUpdater : IDisposable
         return ms.ToArray();
     }
 
-    private string BuildSwapScript(string stagedExe, string exePath, string sha256, string logPath, bool relaunchUnelevated)
+    /// <summary>
+    /// Finds the SHA-256 for <paramref name="fileName"/> in a <c>sha256sum</c>-style file
+    /// ("&lt;hex&gt;  name" or "&lt;hex&gt; *name"); the name must match exactly. Null when absent or malformed.
+    /// </summary>
+    public static string? ParseExpectedHash(string checksumsText, string fileName)
+    {
+        foreach (var raw in checksumsText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = raw.Trim().Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2) continue;
+            var name = parts[1].Trim().TrimStart('*');
+            if (!string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase)) continue;
+            var hash = parts[0];
+            return hash.Length == 64 && hash.All(Uri.IsHexDigit) ? hash : null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// PowerShell swap: copy the staged binary into <paramref name="secureStageDir"/> (made admin-only
+    /// first when <paramref name="secureStageNeedsAcl"/>), verify the hash of THAT copy before touching
+    /// the live exe, back up the live exe, install, verify again, and roll back on any failure.
+    /// </summary>
+    /// <summary>Test hook: the swap script exactly as <see cref="DownloadAndApplyAsync"/> would run it.</summary>
+    public string BuildSwapScriptForTests(string stagedExe, string exePath, string sha256, string logPath, bool relaunchUnelevated,
+        string secureStageDir, bool secureStageNeedsAcl) =>
+        BuildSwapScript(stagedExe, exePath, sha256, logPath, relaunchUnelevated, secureStageDir, secureStageNeedsAcl);
+
+    private string BuildSwapScript(string stagedExe, string exePath, string sha256, string logPath, bool relaunchUnelevated,
+        string secureStageDir, bool secureStageNeedsAcl)
     {
         static string Q(string s) => "'" + s.Replace("'", "''") + "'";
         var pid = Environment.ProcessId;
@@ -609,28 +644,60 @@ public sealed class AgentUpdater : IDisposable
         return $$"""
             $ErrorActionPreference = 'Continue'
             $log = {{Q(logPath)}}
-            function L($m) { Add-Content -LiteralPath $log -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $m) }
-            $exe = {{Q(exePath)}}; $staged = {{Q(stagedExe)}}
+            function L($m) { Add-Content -LiteralPath $log -ErrorAction SilentlyContinue -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $m) }
+            $exe = {{Q(exePath)}}; $staged = {{Q(stagedExe)}}; $want = '{{sha256}}'; $sec = {{Q(secureStageDir)}}
+            function H($p) { try { (Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction Stop).Hash } catch { '' } }
             L "swap started (pid {{pid}} -> $exe)"
             for ($i = 0; $i -lt 60; $i++) {
                 if (-not (Get-Process -Id {{pid}} -ErrorAction SilentlyContinue)) { break }
                 Start-Sleep -Milliseconds 250
             }
+            $priv = $null
+            try {
+                New-Item -ItemType Directory -Force -Path $sec -ErrorAction Stop | Out-Null
+                if ({{(secureStageNeedsAcl ? "$true" : "$false")}}) {
+                    if ((Get-Item -LiteralPath $sec -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'staging folder is a link' }
+                    & icacls.exe $sec /setowner '*S-1-5-32-544' | Out-Null
+                    & icacls.exe $sec /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+                    if ($LASTEXITCODE -ne 0) { throw 'could not restrict the staging folder' }
+                }
+                # Verify a private copy BEFORE the live exe is touched (the original staging file may be user-writable)
+                $priv = Join-Path $sec ('apply-' + [guid]::NewGuid().ToString('N') + '.exe')
+                Copy-Item -LiteralPath $staged -Destination $priv -Force -ErrorAction Stop
+                if ((H $priv) -ine $want) { throw 'staged binary does not match the verified SHA-256' }
+            } catch {
+                L "update NOT installed: $($_.Exception.Message)"
+                if ($priv) { Remove-Item -LiteralPath $priv -Force -ErrorAction SilentlyContinue }
+                {{relaunch}}
+                exit 1
+            }
             # Stop every other agent instance running from the same file so the copy cannot hit a locked exe.
             $others = @(Get-CimInstance Win32_Process -Filter "Name='{{AssetName}}'" -ErrorAction SilentlyContinue |
                 Where-Object { $_.ProcessId -ne {{pid}} -and $_.ExecutablePath -and ($_.ExecutablePath -ieq $exe) })
             foreach ($p in $others) { L "stopping other agent instance $($p.ProcessId)"; Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+            $backup = "$exe.bak"; $haveBackup = $false
+            for ($i = 0; $i -lt 20 -and -not $haveBackup; $i++) {
+                try { Copy-Item -LiteralPath $exe -Destination $backup -Force -ErrorAction Stop; $haveBackup = $true }
+                catch { L "backup attempt $i failed: $($_.Exception.Message)"; Start-Sleep -Milliseconds 500 }
+            }
             $ok = $false
-            for ($i = 0; $i -lt 20 -and -not $ok; $i++) {
-                try { Copy-Item -LiteralPath $staged -Destination $exe -Force -ErrorAction Stop; $ok = $true }
-                catch { L "copy attempt $i failed: $($_.Exception.Message)"; Start-Sleep -Milliseconds 500 }
-            }
-            if ($ok -and ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ieq '{{sha256}}')) {
+            if ($haveBackup) {
+                for ($i = 0; $i -lt 20 -and -not $ok; $i++) {
+                    try { Copy-Item -LiteralPath $priv -Destination $exe -Force -ErrorAction Stop; $ok = $true }
+                    catch { L "copy attempt $i failed: $($_.Exception.Message)"; Start-Sleep -Milliseconds 500 }
+                }
+            } else { L 'could not back up the current binary; update NOT installed' }
+            if ($ok -and ((H $exe) -ieq $want)) {
                 L 'new agent binary installed and verified'
-                Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
-            } else {
-                L 'update NOT installed (copy failed or hash mismatch); restarting the previous binary'
+                Remove-Item -LiteralPath $staged, $backup -Force -ErrorAction SilentlyContinue
+            } elseif ($haveBackup) {
+                L 'update NOT installed (copy failed or hash mismatch); restoring the previous binary'
+                for ($i = 0; $i -lt 20; $i++) {
+                    try { Copy-Item -LiteralPath $backup -Destination $exe -Force -ErrorAction Stop; L 'previous binary restored'; break }
+                    catch { L "restore attempt $i failed: $($_.Exception.Message)"; Start-Sleep -Milliseconds 500 }
+                }
             }
+            Remove-Item -LiteralPath $priv -Force -ErrorAction SilentlyContinue
             {{relaunch}}
             if ($others.Count -gt 0) { & schtasks.exe /Run /TN '{{counterpartTask}}' | Out-Null; L 'restarted {{counterpartTask}} task' }
             """;

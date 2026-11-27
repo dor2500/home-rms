@@ -29,6 +29,11 @@ public static partial class WingetRunner
     /// </summary>
     public static string? ResolveWingetPath()
     {
+        // Elevated / SYSTEM: use the admin-only package folder first. A user-writable PATH entry or the
+        // per-user alias could otherwise plant a "winget.exe" that runs with the agent's rights.
+        if (HomeRms.Agent.Core.SecureDirectory.IsElevated() && ResolveFromWindowsApps() is { } packaged)
+            return packaged;
+
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             try
@@ -43,6 +48,11 @@ public static partial class WingetRunner
             "Microsoft", "WindowsApps", "winget.exe");
         if (File.Exists(alias)) return alias;
 
+        return ResolveFromWindowsApps();
+    }
+
+    private static string? ResolveFromWindowsApps()
+    {
         try
         {
             var windowsApps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
@@ -211,9 +221,14 @@ public static partial class WingetRunner
         }
         catch (OperationCanceledException)
         {
-            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
             if (ct.IsCancellationRequested) throw; // client went away / cancelled the call
             return unchecked((int)WingetRules.CtrlSignalReceived); // our own per-attempt timeout
+        }
+        finally
+        {
+            // Any exit path (cancel, timeout, IOException / RpcException while writing progress) must
+            // not leave winget running in the background.
+            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
         }
     }
 

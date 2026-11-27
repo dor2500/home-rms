@@ -66,3 +66,49 @@ authenticates and encrypts the session, but use WinRM only inside the trusted LA
 `PairWith2Fa` locks a peer address out after 5 failures in 5 minutes. An attacker controlling many
 addresses could still try more codes. The 6-digit TOTP rotates every 30 s, so success needs a lot of
 addresses; pair agents promptly after installing them.
+
+## Agent hardening (`fix/agent-security-hardening`)
+
+| Area | Before | Now |
+|---|---|---|
+| Elevated install | `--install` as admin registered the SYSTEM boot task (and an RL-HIGHEST logon task) for an exe in `%LOCALAPPDATA%\Programs\HomeRMS\Agent`, which the user (or any malware running as the user) can overwrite: local privilege escalation to SYSTEM. | Elevated installs go to `%ProgramFiles%\HomeRMS\Agent`. The SYSTEM / RL-HIGHEST tasks are only created when the install folder is admin-only; otherwise they are deleted and the HKCU Run key is used. |
+| Pairing vs auto-approve | "Auto-approve connections" also approved pairing, so the first controller to connect was pinned silently; pairing could also be satisfied by an existing grant. | Pairing always shows its own prompt (full SHA-256 fingerprint + remote address), is never auto-approved and never creates a control grant. Prompts are rate limited per remote address (one pending, 30 s cooldown after a decline, max 3 per 10 min). |
+| Grant identity | Grants were keyed by the certificate CN, which a controller chooses itself, and survived "Reset Pinned Controllers". | Grants and viewing sessions are keyed by the certificate's SHA-256 fingerprint; resetting the pins revokes all grants. Names are sanitized (control / bidi characters, length) before display or logging. |
+| Input / clipboard | Pairing created a 1-hour grant; `SendInput` and `WatchClipboard` only checked for a grant, so input could be injected without the red banner; `GetClipboard` needed nothing. | `SendInput` and `WatchClipboard` require an open screen stream (banner visible); `GetClipboard` requires a grant. |
+| Consent prompt | Allow was the default button of a topmost, focus-grabbing dialog (a stray Enter accepted); no timeout; it stayed open after the request was cancelled; concurrent prompts stacked. | Deny is the default/cancel button, Allow is armed after 1.5 s, the prompt auto-denies after 60 s with a countdown, closes when the RPC is cancelled, and prompts are shown one at a time. |
+| Privacy curtain | Curtain + `BlockInput` survived Stop session, grant expiry and disconnects, and displayed controller-chosen text. | Lifted on Stop session, grant expiry, and 20 s after the controller's last screen stream ended. Fixed text ("remote session by …") with at most a 40-char sanitized suffix. Local escape: Ctrl+Alt+Del (Windows lifts `BlockInput`), Esc, then **Ctrl+Alt+Shift+Q** (also stops the session). |
+| Update / deploy staging | Downloads and the swap script were staged in `%LOCALAPPDATA%` and then run elevated (TOCTOU); the swap overwrote the live exe before checking the hash and did not roll back; a missing checksum entry passed silently. | Elevated agents stage in the admin-only `%ProgramData%\HomeRMS-Secure`. The swap script is passed via `-EncodedCommand`, verifies a private copy in the admin-only folder before touching the live exe, keeps a backup and restores it on failure. A missing `checksums.sha256` or entry aborts the update. Deploy packages are hashed during upload, re-verified through a handle that denies write/delete to others, and that handle stays open until the installer exits. |
+| Shell | Close killed PowerShell immediately (Data+Close sent together returned no output); open shells survived Stop session. | Close drains (stdin closed, up to 120 s), kill only on timeout / disconnect / error (always in `finally`). Stop session kills open shells and running deploy installers. |
+| Activity log | Memory only, unbounded, `\r\n` in shell input / CN forged lines. | Last 5000 lines in memory; every line appended to a daily file in `%ProgramData%\HomeRMS\logs` (admin-only, when elevated) or `%LOCALAPPDATA%\HomeRMS\logs`, kept 30 days; control characters escaped. |
+| File manager | A junction in the parent chain (`C:\Documents and Settings\<user>`) bypassed profile protection. Linux only protected top-level folders. | Parent links are resolved (GetFinalPathNameByHandle / ResolveLinkTarget) before the check. Linux also protects the direct children of `/usr`, `/etc`, `/boot`, `/home` and `/var/lib`. |
+| winget | Resolved via PATH first, also when elevated. | Elevated agents use the admin-only WindowsApps package path first; winget is killed in `finally` on every exit path. |
+
+### Trust model: a pinned controller is an administrator of the agent
+
+On-device consent protects **the screen, input and clipboard**: viewing needs an Allow on the device
+(or the user's own "auto-approve" setting), and input / live clipboard only work while the red
+banner is shown. Everything else is available to a **pinned** controller without a prompt, and is
+written to the activity log: remote shell, `DeployPackage` (runs installers / scripts),
+`SystemOp` (services, registry, Windows Update, power), file manager, winget / UpgradeAll, hosts
+file, inventory and telemetry. When the agent runs elevated or as SYSTEM, these run with those
+rights. Pair only controllers you control, and use **Stop any active session** (tray) to end
+grants, open shells, running deploy installers and the privacy curtain at once.
+
+### Known issue: separate pin stores for the SYSTEM and user agent instances
+
+The pin store (`trusted-controllers.json`) and the agent 2FA secret live in the running account's
+`%LOCALAPPDATA%\HomeRMS`. The boot-time SYSTEM instance therefore has its own, separate store under
+`C:\Windows\System32\config\systemprofile\AppData\Local\HomeRMS`, and runs in session 0 where nobody
+can see its consent prompts (they now auto-deny after 60 s instead of hanging). Pair that instance
+with 2FA (`PairWith2Fa`); `--pin <fingerprint>` only writes the store of the account that runs it.
+Moving both stores to an admin-only `%ProgramData%` location was not done here:
+the unelevated (non-admin install) agent must still be able to read and write its pins, a
+misconfigured ACL would make the store unreadable (fail closed, locking the user out) or, worse,
+look empty, and the 2FA secret path is owned by `TotpHelper`; it needs a migration designed together
+with those.
+
+### Note for the Linux agent
+
+`ControllerPairing.EnsurePairedViaConsent(context, requestGrant)` is kept for the Linux agent; it
+still routes pairing through that agent's `RequestGrant`, which may honour `--auto-consent` and
+reuse a grant. Switch it to `EnsurePairedViaPrompt` (dedicated prompt, never auto-approved).

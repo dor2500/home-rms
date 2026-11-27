@@ -4,15 +4,43 @@ using System.Windows.Forms;
 
 namespace HomeRms.Agent.Ui;
 
-/// <summary>Modal consent dialog shown in the user's session when an operator asks to view/control.</summary>
+/// <summary>
+/// Modal consent dialog shown in the user's session when an operator asks to view/control or pair.
+/// Safe by default: Deny is the default (Enter / Esc) button, Allow only becomes clickable after a
+/// short delay (a stray Enter or click while the topmost dialog grabs focus cannot accept), the
+/// prompt auto-denies after <see cref="DefaultTimeout"/> with a visible countdown, and it closes as
+/// denied when the requesting call is cancelled.
+/// </summary>
 internal static class ConsentPrompt
 {
-    public static bool Show(string operatorName, string action)
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan AllowDelay = TimeSpan.FromMilliseconds(1500);
+
+    public static bool Show(string operatorName, string action, CancellationToken ct = default, TimeSpan? timeout = null) =>
+        ShowCore(operatorName, $"wants to {action} on this computer", fingerprint: null, remote: null,
+            "Allow only if you expected this connection. A visible red banner will remain on your screen " +
+            "for the entire session, you can stop it at any time from the tray, and access expires " +
+            "automatically after one hour.",
+            ct, timeout ?? DefaultTimeout);
+
+    public static bool ShowPairing(string operatorName, string fingerprint, string remoteAddress, CancellationToken ct = default, TimeSpan? timeout = null) =>
+        ShowCore(operatorName, "wants to PAIR with this computer", fingerprint, remoteAddress,
+            "Pairing permanently trusts this Controller: it can then manage this PC (shell, files, installs, " +
+            "settings) without further prompts. Viewing or controlling the screen still asks you each time. " +
+            "Allow only if the fingerprint matches the one shown in YOUR Controller (Server & PKI).",
+            ct, timeout ?? DefaultTimeout);
+
+    private static bool ShowCore(string operatorName, string actionLine, string? fingerprint, string? remote, string detailText,
+        CancellationToken ct, TimeSpan timeout)
     {
+        if (ct.IsCancellationRequested) return false;
+        var pairing = fingerprint is not null;
+        const int width = 600;
+
         using var form = new Form
         {
             AutoScaleMode = AutoScaleMode.None,
-            Text = "Home RMS — Access Request",
+            Text = pairing ? "Home RMS — Pairing Request" : "Home RMS — Access Request",
             Icon = Theme.LoadAppIcon(),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterScreen,
@@ -23,7 +51,7 @@ internal static class ConsentPrompt
             BackColor = Theme.Bg,
             ForeColor = Theme.Text,
             Font = Theme.UiFont,
-            ClientSize = new Size(600, 384),
+            ClientSize = new Size(width, pairing ? 500 : 410),
         };
         // Lime window border so the request stands out from every other window on screen
         Theme.ApplyWindowChrome(form, Theme.Accent);
@@ -37,7 +65,7 @@ internal static class ConsentPrompt
 
         var badge = new Chip
         {
-            Text = Theme.Spaced("Access request"),
+            Text = Theme.Spaced(pairing ? "Pairing request" : "Access request"),
             ForeColor = Theme.Accent,
             ChipFill = Theme.Mix(Theme.Bg, Theme.Accent, 22),
             ChipBorder = Theme.Mix(Theme.Bg, Theme.Accent, 90),
@@ -48,7 +76,7 @@ internal static class ConsentPrompt
 
         var title = new Label
         {
-            Text = "Someone wants to connect",
+            Text = pairing ? "A new Controller wants to pair" : "Someone wants to connect",
             Font = Theme.HeadingFont,
             ForeColor = Theme.Text,
             BackColor = Theme.Bg,
@@ -90,9 +118,9 @@ internal static class ConsentPrompt
         };
         var whoAction = new Label
         {
-            Text = $"wants to {action} on this computer",
+            Text = actionLine,
             Font = Theme.UiFont,
-            ForeColor = Theme.Text2,
+            ForeColor = pairing ? Theme.Warning : Theme.Text2,
             BackColor = Theme.Elevated,
             AutoSize = false,
             AutoEllipsis = true,
@@ -102,29 +130,124 @@ internal static class ConsentPrompt
         };
         whoCard.Controls.AddRange(new Control[] { avatar, whoName, whoAction });
 
+        var controls = new List<Control> { badge, title, whoCard };
+        var y = 226;
+        if (pairing)
+        {
+            var fpLabel = new Label
+            {
+                Text = $"From {remote}  ·  certificate SHA-256 fingerprint",
+                ForeColor = Theme.Muted,
+                BackColor = Theme.Bg,
+                Location = new Point(32, y),
+                Size = new Size(536, 20),
+                UseMnemonic = false,
+            };
+            // Full fingerprint, read-only and selectable, split over two lines so nothing is cut off
+            var fp = fingerprint!;
+            var half = fp.Length / 2;
+            var cut = fp.LastIndexOf(':', half) is var c and > 0 ? c + 1 : half;
+            var fpBox = new TextBox
+            {
+                Text = fp[..cut] + Environment.NewLine + fp[cut..],
+                Multiline = true,
+                ReadOnly = true,
+                TabStop = false,
+                BorderStyle = BorderStyle.None,
+                BackColor = Theme.Field,
+                ForeColor = Theme.Text,
+                Font = Theme.MonoFont,
+                Location = new Point(44, y + 30),
+                Size = new Size(512, 40),
+            };
+            var fpCard = new RoundPanel
+            {
+                BackColor = Theme.Field,
+                BorderColor = Theme.Line,
+                Radius = 10,
+                Location = new Point(32, y + 22),
+                Size = new Size(536, 56),
+            };
+            controls.Add(fpLabel);
+            controls.Add(fpBox);   // added before the card so it paints on top
+            controls.Add(fpCard);
+            y += 92;
+        }
+
         var detail = new Label
         {
-            Text = "Allow only if you expected this connection. A visible red banner will remain on your screen " +
-                   "for the entire session, you can stop it at any time from the tray, and access expires " +
-                   "automatically after one hour.",
+            Text = detailText,
             ForeColor = Theme.Text2,
             BackColor = Theme.Bg,
             Font = Theme.UiFont,
-            Location = new Point(32, 226),
+            Location = new Point(32, y),
             Size = new Size(536, 66),
         };
+        controls.Add(detail);
+
+        var countdown = new Label
+        {
+            ForeColor = Theme.Muted,
+            BackColor = Theme.Bg,
+            Font = Theme.MonoFont,
+            Location = new Point(32, form.ClientSize.Height - 62),
+            Size = new Size(230, 24),
+        };
+        controls.Add(countdown);
 
         var deny = Theme.Make("Deny", ButtonKind.Secondary, (_, _) => form.DialogResult = DialogResult.Cancel, 140);
         var allow = Theme.Make("Allow", ButtonKind.Primary, (_, _) => form.DialogResult = DialogResult.OK, 140);
         deny.Height = allow.Height = 44;
-        deny.Location = new Point(270, 308);
-        allow.Location = new Point(428, 308);
+        deny.Location = new Point(270, form.ClientSize.Height - 76);
+        allow.Location = new Point(428, form.ClientSize.Height - 76);
+        allow.Enabled = false; // armed after AllowDelay
+        controls.Add(deny);
+        controls.Add(allow);
 
-        form.Controls.AddRange(new Control[] { badge, title, whoCard, detail, deny, allow });
-        form.AcceptButton = allow;
+        form.Controls.AddRange(controls.ToArray());
+        // Deny is the default for both Enter and Esc; Allow needs a deliberate click (or Tab + Space)
+        form.AcceptButton = deny;
         form.CancelButton = deny;
+        form.ActiveControl = deny;
 
-        return form.ShowDialog() == DialogResult.OK;
+        var deadline = DateTime.UtcNow + timeout;
+        var shownAt = DateTime.UtcNow;
+        void UpdateCountdown()
+        {
+            var left = Math.Max(0, (int)Math.Ceiling((deadline - DateTime.UtcNow).TotalSeconds));
+            countdown.Text = $"Auto-deny in {left}s";
+            if (!allow.Enabled && DateTime.UtcNow - shownAt >= AllowDelay) allow.Enabled = true;
+            if (left == 0 && form.DialogResult == DialogResult.None) form.DialogResult = DialogResult.Cancel;
+        }
+
+        using var tick = new System.Windows.Forms.Timer { Interval = 250 };
+        tick.Tick += (_, _) => UpdateCountdown();
+
+        CancellationTokenRegistration reg = default;
+        form.Shown += (_, _) =>
+        {
+            shownAt = DateTime.UtcNow;
+            deadline = shownAt + timeout;
+            UpdateCountdown();
+            tick.Start();
+            // The requesting RPC went away (controller cancelled / disconnected): close as denied
+            reg = ct.Register(() =>
+            {
+                try { if (form.IsHandleCreated && !form.IsDisposed) form.BeginInvoke(() => form.DialogResult = DialogResult.Cancel); }
+                catch (InvalidOperationException) { }
+            });
+        };
+        UpdateCountdown();
+
+        try
+        {
+            return form.ShowDialog() == DialogResult.OK && !ct.IsCancellationRequested;
+        }
+        finally
+        {
+            tick.Stop();
+            reg.Dispose();
+        }
     }
 
     private static string Initials(string name)
