@@ -100,6 +100,7 @@ public partial class MainWindow : Window
         InitializeFeatureViews();
         InitializeEndpointLocator(); // MainWindow.Locator.cs: follow endpoints whose IP changes
         InitializeShell(); // MainWindow.Shell.cs: live console, sidebar state, nav badges, transitions
+        InitializeRemoteInput(); // MainWindow.RemoteInput.cs: release held keys on focus loss, "Keys" menu
         UpdateDynamicTabVisibility(SelectedMachine);
 
         AddActivity("mTLS", "Central Hub & Operations Console initialized. Mutual-TLS X.509 PKI ready.");
@@ -735,6 +736,7 @@ public partial class MainWindow : Window
         }
         else
         {
+            ReleaseHeldRemoteInput(); // leaving full screen: nothing may stay pressed remotely
             WindowStyle = WindowStyle.SingleBorderWindow;
             ResizeMode = ResizeMode.CanResize;
             WindowState = _prevWindowState == WindowState.Minimized ? WindowState.Normal : _prevWindowState;
@@ -1770,6 +1772,8 @@ public partial class MainWindow : Window
 
     private void StopInputStream()
     {
+        ReleaseHeldRemoteInput(immediate: true); // no key / button may stay pressed on the remote PC
+        _inputGate = Task.CompletedTask;          // steps still queued for this stream are dropped
         _inputChannel?.Writer.TryComplete();
         _inputChannel = null;
         var call = _inputCall;
@@ -1780,29 +1784,10 @@ public partial class MainWindow : Window
         UpdateRemoteCursor();
     }
 
-    private void QueueInput(InputEvent ev) => _inputChannel?.Writer.TryWrite(ev);
+    // QueueInput (ordered behind a pending clipboard sync) lives in MainWindow.RemoteInput.cs.
 
-    private bool TryMapToScreen(Point p, out int nx, out int ny)
-    {
-        nx = ny = 0;
-        var cw = ScreenImage.ActualWidth;
-        var ch = ScreenImage.ActualHeight;
-        if (cw <= 0 || ch <= 0) return false;
-
-        var scale = Math.Min(cw / _frameWidth, ch / _frameHeight);
-        var contentW = _frameWidth * scale;
-        var contentH = _frameHeight * scale;
-        var offX = (cw - contentW) / 2;
-        var offY = (ch - contentH) / 2;
-
-        var fx = (p.X - offX) / contentW;
-        var fy = (p.Y - offY) / contentH;
-        if (fx is < 0 or > 1 || fy is < 0 or > 1) return false;
-
-        nx = (int)(fx * 65535);
-        ny = (int)(fy * 65535);
-        return true;
-    }
+    private bool TryMapToScreen(Point p, out int nx, out int ny) =>
+        Util.RemoteScreenMath.TryMap(p.X, p.Y, ScreenImage.ActualWidth, ScreenImage.ActualHeight, _frameWidth, _frameHeight, out nx, out ny);
 
     private long _lastMoveTicks;
 
@@ -1858,27 +1843,32 @@ public partial class MainWindow : Window
         await _conn.Client.SetClipboardAsync(data, deadline: DateTime.UtcNow.AddSeconds(15));
     }
 
-    private async void OnScreenMouseDown(object sender, MouseButtonEventArgs e)
+    private void OnScreenMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (_inputCall is null) return;
         Keyboard.Focus(ScreenImage);
         ScreenImage.Focus();
 
-        // Sync local files/text to remote clipboard BEFORE right-click so Windows "Paste / הדבק" appears immediately
-        if (e.ChangedButton == MouseButton.Right)
-        {
-            try { await SyncLocalClipboardIfChangedAsync(); } catch { }
-        }
+        if (!TryMapToScreen(e.GetPosition(ScreenImage), out var x, out var y)) return;
+        ScreenImage.CaptureMouse(); // the matching MouseUp arrives even when released outside the view
+        var down = new InputEvent { Kind = InputEvent.Types.Kind.MouseDown, X = x, Y = y, Button = ButtonCode(e.ChangedButton) };
 
-        if (TryMapToScreen(e.GetPosition(ScreenImage), out var x, out var y))
-            QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.MouseDown, X = x, Y = y, Button = ButtonCode(e.ChangedButton) });
+        // Sync local files/text to the remote clipboard BEFORE the right-click lands so Windows "Paste / הדבק"
+        // appears immediately. The Down waits for the sync; every later event (the Up) queues behind it.
+        if (e.ChangedButton == MouseButton.Right) QueueInputAfterClipboardSync(down);
+        else QueueInput(down);
     }
 
     private void OnScreenMouseUp(object sender, MouseButtonEventArgs e)
     {
         if (_inputCall is null) return;
-        if (TryMapToScreen(e.GetPosition(ScreenImage), out var x, out var y))
-            QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.MouseUp, X = x, Y = y, Button = ButtonCode(e.ChangedButton) });
+        var button = ButtonCode(e.ChangedButton);
+        if (!TryMapToScreen(e.GetPosition(ScreenImage), out var x, out var y))
+            (x, y) = _heldInput.LastPosition; // released outside the picture: still release the remote button
+        QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.MouseUp, X = x, Y = y, Button = button });
+        if (Mouse.LeftButton == MouseButtonState.Released && Mouse.RightButton == MouseButtonState.Released &&
+            Mouse.MiddleButton == MouseButtonState.Released)
+            ScreenImage.ReleaseMouseCapture();
     }
 
     private void OnScreenTouchDown(object sender, TouchEventArgs e)
@@ -1911,8 +1901,9 @@ public partial class MainWindow : Window
         e.Handled = true;
         ScreenImage.ReleaseTouchCapture(e.TouchDevice);
         var pos = e.GetTouchPoint(ScreenImage).Position;
-        if (TryMapToScreen(pos, out var x, out var y))
-            QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.MouseUp, X = x, Y = y, Button = 0 });
+        if (!TryMapToScreen(pos, out var x, out var y))
+            (x, y) = _heldInput.LastPosition; // lifted outside the picture: still release the remote button
+        QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.MouseUp, X = x, Y = y, Button = 0 });
     }
 
     private void OnScreenMouseWheel(object sender, MouseWheelEventArgs e)
@@ -1933,20 +1924,20 @@ public partial class MainWindow : Window
         return KeyInterop.VirtualKeyFromKey(key);
     }
 
-    private async void OnScreenKeyDown(object sender, KeyEventArgs e)
+    private void OnScreenKeyDown(object sender, KeyEventArgs e)
     {
         if (_inputCall is null) return;
         e.Handled = true;
         var vk = ResolveVirtualKey(e);
         if (vk == 0) return;
 
-        // Auto-sync clipboard (files or text) on Ctrl+V before injecting V into the remote desktop
+        // Auto-sync clipboard (files or text) on Ctrl+V before injecting V into the remote desktop. The V down
+        // waits for the sync; the V / Ctrl ups that follow are queued behind it, so they can never overtake it.
+        var down = new InputEvent { Kind = InputEvent.Types.Kind.KeyDown, KeyCode = vk };
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && (e.Key == Key.V || vk == 0x56) && _conn is not null)
-        {
-            try { await SyncLocalClipboardIfChangedAsync(); } catch { }
-        }
-
-        QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.KeyDown, KeyCode = vk });
+            QueueInputAfterClipboardSync(down);
+        else
+            QueueInput(down);
 
         // Auto-sync clipboard on Ctrl+C after remote app copies selection
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && (e.Key == Key.C || vk == 0x43) && _conn is not null)

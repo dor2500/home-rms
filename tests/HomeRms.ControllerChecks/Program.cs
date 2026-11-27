@@ -230,6 +230,10 @@ try
     Console.WriteLine("[checks] remote desktop quality presets");
     StreamPresetChecks.Run(Check);
 
+    // ---------------- 8b. Remote desktop input ----------------
+    Console.WriteLine("[checks] remote desktop input: key combos, held-key release, screen mapping");
+    RemoteInputChecks.Run(Check);
+
     // ---------------- 9. Update All output parsing ----------------
     Console.WriteLine("[checks] Update All: winget and Linux package-manager output parsing");
     UpgradeChecks.Run(Check);
