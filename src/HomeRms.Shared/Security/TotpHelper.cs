@@ -55,9 +55,13 @@ public static class TotpHelper
             {
                 if (preventReplay)
                 {
-                    if (LastAcceptedStep.TryGetValue(secretKey, out var prev) && step <= prev)
-                        return false;
-                    LastAcceptedStep[secretKey] = step;
+                    // Check-and-set atomically: two parallel requests with the same code must not both pass.
+                    lock (LastAcceptedStep)
+                    {
+                        if (LastAcceptedStep.TryGetValue(secretKey, out var prev) && step <= prev)
+                            return false;
+                        LastAcceptedStep[secretKey] = step;
+                    }
                 }
                 return true;
             }

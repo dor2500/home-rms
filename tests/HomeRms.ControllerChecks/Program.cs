@@ -216,6 +216,9 @@ try
     Console.WriteLine("[checks] Web console (/api/v2) access control and validation");
     await HubWebChecks.RunAsync(Check);
 
+    Console.WriteLine("[checks] Central Hub hardening (Host header, proxy sandbox, sign-in limiter)");
+    await HubSecurityChecks.RunAsync(Check);
+
     // ---------------- 6. Connect by computer name / IP healing ----------------
     Console.WriteLine("[checks] endpoint addressing, discovery replies and IP healing");
     EndpointChecks.Run(Check);
