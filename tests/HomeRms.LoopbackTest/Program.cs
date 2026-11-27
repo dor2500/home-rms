@@ -265,6 +265,16 @@ try
         }
     }
 
+    // 5-) secondary monitor / all monitors (GDI region capture path)
+    foreach (var mon in info.MonitorCount > 1 ? new[] { 1, -1 } : new[] { -1 })
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var stream = client.StreamScreen(new ScreenRequest { Fps = 5, Quality = 50, MonitorIndex = mon }, cancellationToken: cts.Token);
+        var gotFrame = await stream.ResponseStream.MoveNext(cts.Token) && stream.ResponseStream.Current.Jpeg.Length > 100;
+        Console.WriteLine($"[test] StreamScreen monitor {mon} -> frame={gotFrame} ({stream.ResponseStream.Current?.Width}x{stream.ResponseStream.Current?.Height})");
+        if (!gotFrame) failures.Add($"StreamScreen monitor {mon} delivered no frame");
+    }
+
     // 5a) a grant alone is not enough to inject input: a viewing session (red banner) must be open
     if (!consent.HasActiveGrant(sharedKey)) failures.Add("approved StreamScreen did not create a grant keyed by fingerprint");
     for (var i = 0; i < 100 && consent.IsViewing(sharedKey); i++) await Task.Delay(50); // server notices the closed stream

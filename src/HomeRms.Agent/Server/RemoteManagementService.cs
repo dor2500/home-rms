@@ -44,8 +44,8 @@ public sealed class RemoteManagementService(
         pairing.EnsurePairedViaPrompt(context, consent.RequestPairing);
 
         log.Write($"[info] '{op}' connected and requested agent info");
-        using var cap = new ScreenCapturer();
-        var (w, h) = cap.PrimaryBounds;
+        // Probed often (discovery, reconnects): just ask GDI, don't build a capturer / JPEG encoder
+        var (w, h) = ScreenCapturer.GetPrimaryBounds();
         return Task.FromResult(new AgentInfo
         {
             MachineName = Environment.MachineName,
