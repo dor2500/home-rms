@@ -52,7 +52,7 @@ HomeRms.sln
 ├── src/HomeRms.Controller.Mac  # Cross-platform macOS & Linux Controller app (Avalonia UI, arm64 & x64)
 ├── tools/New-DevCerts.ps1      # One-time deployment PKI certificate generator (CA + Agent + Controller)
 ├── tools/Package-MacController.ps1 # Packages HomeRmsController.app bundles (.icns + Info.plist) for macOS
-├── tools/Package-Linux.ps1     # Packages self-contained Linux Agent & Linux Controller (.zip) for x64 & arm64
+├── tools/Package-Linux.ps1     # Packages self-contained Linux Agent (+ systemd installer) & Linux Controller (.tar.gz) for x64 & arm64
 └── tests/HomeRms.LoopbackTest  # Automated end-to-end integration test suite
 ```
 
@@ -114,11 +114,18 @@ irm https://raw.githubusercontent.com/dor2500/home-rms/master/tools/install-agen
 ```
 *(Installs to `%LocalAppData%\Programs\HomeRMS\Agent`, configures Windows Startup, opens Firewall port `7443`, and auto-updates from GitHub Releases.)*
 
+### Linux Endpoint Agent (systemd service, x64 / arm64 / arm)
+```bash
+curl -fsSL https://raw.githubusercontent.com/dor2500/home-rms/master/tools/linux/install-linux-agent.sh -o install-linux-agent.sh
+sudo bash install-linux-agent.sh
+```
+*(Downloads the latest `HomeRmsAgent-linux-<arch>.tar.gz`, verifies it against `checksums.sha256`, installs `/opt/homerms-agent` + `homerms-agent.service`, opens port `7443` in ufw/firewalld and enables 2FA pairing — see [Step 2](#step-2-run-the-agent-on-target-pcs-windows-or-linux).)*
+
 ### macOS Controller (Installs to `/Applications`)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/dor2500/home-rms/master/tools/install-mac.sh | bash
 ```
-*(Automatically detects Apple Silicon `arm64` or Intel `x64`, installs `HomeRmsController.app` into `/Applications`, clears Gatekeeper quarantine, and launches it.)*
+*(Automatically detects Apple Silicon `arm64` or Intel `x64`, verifies the download against the release `checksums.sha256`, installs `HomeRmsController.app` into `/Applications`, clears Gatekeeper quarantine, and launches it.)*
 
 ---
 
@@ -162,11 +169,29 @@ Copy `%ProgramData%\HomeRMS\certs` to each target PC on your home network and se
 ```
 *(Use `--elevate` if you need Administrator permissions for Services / Windows Update / HKLM Registry changes.)*
 
-**On Linux (`x64` or `arm64`):**
+**On Linux (`x64` or `arm64`) — systemd service:**
 ```bash
-unzip HomeRmsAgent-linux-x64.zip -d homerms-agent && cd homerms-agent
-./run-agent.sh --port 7443 --auto-consent   # or omit --auto-consent on desktop sessions with zenity/kdialog
+mkdir homerms-agent && tar -xzf HomeRmsAgent-linux-x64.tar.gz -C homerms-agent && cd homerms-agent
+sudo ./install-linux-agent.sh          # installs /opt/homerms-agent + homerms-agent.service, opens ufw/firewalld 7443, enables 2FA pairing
 ```
+*(Without the archive, `install-linux-agent.sh` downloads the latest release and verifies it against `checksums.sha256`. Options: `--no-2fa`, `--pin <sha256>`, `--port <n>`, `--auto-consent`, `--uninstall [--purge]`.)*
+
+The service runs as **root** (it installs packages, manages units and serves a root shell to the paired controller). Security comes from mutual TLS + **one pinned controller certificate**, not from a sandbox; the unit only uses hardening options that do not break those features (see the comments in `tools/linux/homerms-agent.service`).
+
+**Pairing a headless server (no screen to click "Allow"):** the installer turns on 2FA pairing and prints a secret / QR code for an authenticator app. In the controller, connect to `<server-ip>:7443` and enter the 6-digit code (or run `sudo HomeRmsAgent --pair-code` on the server and type that code). The first controller that presents a valid code is pinned; nothing else can connect afterwards.
+
+| Command (run with `sudo`) | Effect |
+|---|---|
+| `HomeRmsAgent --enable-2fa` / `--show-2fa` / `--disable-2fa` | 2FA pairing on (prints secret + QR) / show again / off |
+| `HomeRmsAgent --pair-code` | current 6-digit pairing code |
+| `HomeRmsAgent --pin <sha256> [--label name]` | pre-pin a controller fingerprint (the controller shows its SHA-256 when an agent refuses it) |
+| `HomeRmsAgent --show-pins` | pinned controllers, 2FA state and file locations |
+| `HomeRmsAgent --reset-pins` | unpin everything and end live sessions |
+| `HomeRmsAgent --revoke-sessions` | end all screen / control / shell sessions now (`systemctl kill -s USR1 homerms-agent`) |
+
+State lives in root's home: pins in `/root/.local/share/HomeRMS/trusted-controllers.json`, 2FA secret in `/root/.local/share/HomeRMS/Security/` (directory `0700`, files `0600`), certificates in `/root/.config/HomeRMS/certs`. Logs: `journalctl -u homerms-agent -f`. Settings: `/etc/default/homerms-agent` (`HOMERMS_ARGS`, and `DISPLAY` / `XAUTHORITY` / `HOMERMS_DESKTOP_USER` so consent prompts, "screen is being viewed" notices and screen capture reach a logged-in X11 desktop).
+
+`--auto-consent` only skips the on-screen prompt for screen/control sessions of the **already paired** controller; it never pairs a new one.
 
 ### Step 3: Launch the Controller Console (Windows, macOS, or Linux)
 **On Windows:**
@@ -180,7 +205,7 @@ unzip HomeRmsAgent-linux-x64.zip -d homerms-agent && cd homerms-agent
 
 **On Linux (`x64` or `arm64`):**
 ```bash
-unzip HomeRmsController-linux-x64.zip -d homerms-controller && cd homerms-controller
+mkdir homerms-controller && tar -xzf HomeRmsController-linux-x64.tar.gz -C homerms-controller && cd homerms-controller
 ./launch-controller.sh
 ```
 

@@ -21,6 +21,17 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "Downloading $ASSET..."
 curl -fL "$URL" -o "$TMP_DIR/controller.zip"
+
+echo "Verifying SHA-256 against the release checksums.sha256..."
+SUMS_URL="${URL%/*}/checksums.sha256"
+curl -fsSL "$SUMS_URL" -o "$TMP_DIR/checksums.sha256" || { echo "Error: checksums.sha256 not found in the release; refusing to install an unverified download." >&2; exit 1; }
+EXPECTED="$(awk -v a="$ASSET" '$2 == a || $2 == "*" a { print tolower($1); exit }' "$TMP_DIR/checksums.sha256")"
+ACTUAL="$(shasum -a 256 "$TMP_DIR/controller.zip" | awk '{ print tolower($1) }')"
+if [[ ! "$EXPECTED" =~ ^[0-9a-f]{64}$ || "$EXPECTED" != "$ACTUAL" ]]; then
+  echo "Error: SHA-256 mismatch for $ASSET (expected ${EXPECTED:-none}, got $ACTUAL). Nothing was installed." >&2
+  exit 1
+fi
+echo "SHA-256 verified."
 unzip -q "$TMP_DIR/controller.zip" -d "$TMP_DIR/out"
 
 echo "Installing HomeRmsController.app into /Applications..."
