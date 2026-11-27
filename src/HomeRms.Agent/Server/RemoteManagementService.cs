@@ -239,39 +239,77 @@ public sealed class RemoteManagementService(
         async Task Pump(StreamReader reader, bool isError)
         {
             var buffer = new char[4096];
-            int n;
-            while ((n = await reader.ReadAsync(buffer)) > 0)
+            try
             {
-                await writeLock.WaitAsync();
-                try { await responseStream.WriteAsync(new ShellOutput { Data = new string(buffer, 0, n), IsError = isError }); }
-                catch { break; }
-                finally { writeLock.Release(); }
+                int n;
+                while ((n = await reader.ReadAsync(buffer)) > 0)
+                {
+                    await writeLock.WaitAsync();
+                    try { await responseStream.WriteAsync(new ShellOutput { Data = new string(buffer, 0, n), IsError = isError }); }
+                    catch { break; }
+                    finally { writeLock.Release(); }
+                }
             }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { /* process killed */ }
         }
 
         proc.Start();
         var outTask = Pump(proc.StandardOutput, false);
         var errTask = Pump(proc.StandardError, true);
+        var stopped = false;
+        using var stopCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        // "Stop session" on the device ends every open shell (process and call)
+        using var revocation = consent.RegisterRevocable(() =>
+        {
+            stopped = true;
+            KillTree(proc);
+            try { stopCts.Cancel(); } catch (ObjectDisposedException) { }
+        });
 
         try
         {
-            await foreach (var input in requestStream.ReadAllAsync(context.CancellationToken))
+            try
             {
-                if (input.Close) break;
-                if (!string.IsNullOrEmpty(input.Data))
+                await foreach (var input in requestStream.ReadAllAsync(stopCts.Token))
                 {
-                    log.Write($"[shell] '{op}' > {input.Data.Trim()}");
-                    await proc.StandardInput.WriteLineAsync(input.Data);
-                    await proc.StandardInput.FlushAsync();
+                    if (input.Close) break;
+                    if (!string.IsNullOrEmpty(input.Data))
+                    {
+                        log.Write($"[shell] '{op}' > {input.Data.Trim()}");
+                        await proc.StandardInput.WriteLineAsync(input.Data);
+                        await proc.StandardInput.FlushAsync();
+                    }
                 }
+            }
+            catch (IOException) when (proc.HasExited) { /* shell exited (or was stopped) while input was pending */ }
+
+            // Close / end of stream: let what was sent finish (scripts that send Data + Close at once
+            // still get their output), then end. Kill only on timeout or cancellation.
+            try { proc.StandardInput.Close(); } catch { }
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+            timeout.CancelAfter(ShellDrainTimeout);
+            try { await proc.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException)
+            {
+                log.Write(context.CancellationToken.IsCancellationRequested
+                    ? $"[shell] '{op}' disconnected — stopping the shell"
+                    : $"[shell] '{op}': shell still running {ShellDrainTimeout.TotalSeconds:0} s after close — stopping it");
             }
         }
         catch (OperationCanceledException) { /* client disconnected */ }
+        finally
+        {
+            KillTree(proc);
+            try { await Task.WhenAll(outTask, errTask).WaitAsync(TimeSpan.FromSeconds(5)); } catch { }
+        }
+        log.Write(stopped ? $"[shell] remote shell of '{op}' was stopped on this computer" : $"[shell] '{op}' closed the remote shell");
+    }
 
-        try { proc.StandardInput.Close(); } catch { }
+    private static readonly TimeSpan ShellDrainTimeout = TimeSpan.FromSeconds(120);
+
+    private static void KillTree(Process proc)
+    {
         try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-        await Task.WhenAll(outTask, errTask);
-        log.Write($"[shell] '{op}' closed the remote shell");
     }
 
     private const long MaxDeployBytes = 512L * 1024 * 1024; // 512 MB limit against disk exhaustion
@@ -284,21 +322,34 @@ public sealed class RemoteManagementService(
         IAsyncStreamReader<PackageChunk> requestStream, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        // Use per-user LocalApplicationData instead of shared %TEMP% to prevent multi-user symlink/TOCTOU attacks
-        var deployDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "HomeRMS", "DeployStaging");
-        Directory.CreateDirectory(deployDir);
+        // Elevated agent: stage in an admin-only folder, otherwise unprivileged code could swap the
+        // package between upload and the elevated launch. Unelevated: the per-user folder (same
+        // privilege as the agent itself; never the shared %TEMP%).
+        string deployDir;
+        try
+        {
+            deployDir = SecureDirectory.IsElevated()
+                ? SecureDirectory.GetAdminOnlySubdirectory("DeployStaging")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HomeRMS", "DeployStaging");
+            Directory.CreateDirectory(deployDir);
+        }
+        catch (Exception ex)
+        {
+            log.Write($"[deploy] refused: no safe staging folder ({ex.Message})");
+            return new DeployResult { Success = false, ExitCode = -1, Output = $"No safe staging folder for the package: {ex.Message}" };
+        }
 
         string fileName = "installer.exe";
         string customArgs = "";
         int timeoutSec = 300;
         var tempPath = Path.Combine(deployDir, $"pkg_{Guid.NewGuid():N}.tmp");
         long totalBytes = 0;
+        FileStream? hold = null;
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
 
         try
         {
-            await using (var fs = File.Create(tempPath))
+            await using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 await foreach (var chunk in requestStream.ReadAllAsync(context.CancellationToken))
                 {
@@ -320,6 +371,7 @@ public sealed class RemoteManagementService(
                             throw new InvalidOperationException($"Package exceeds maximum allowed size ({MaxDeployBytes / (1024 * 1024)} MB).");
                         }
                         chunk.Data.WriteTo(fs);
+                        sha.AppendData(chunk.Data.Span);
                     }
                 }
             }
@@ -347,8 +399,16 @@ public sealed class RemoteManagementService(
             }
 
             var finalPath = Path.Combine(deployDir, $"{Guid.NewGuid():N}_{fileName}");
-            File.Move(tempPath, finalPath, overwrite: true);
+            File.Move(tempPath, finalPath, overwrite: false);
             tempPath = finalPath;
+
+            // Hold the package open (others may only read it — no write, no delete/rename) until the
+            // installer has exited, and make sure what is on disk is exactly what was uploaded.
+            var uploadedHash = sha.GetHashAndReset();
+            hold = new FileStream(finalPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var onDiskHash = await System.Security.Cryptography.SHA256.HashDataAsync(hold, context.CancellationToken);
+            if (!onDiskHash.AsSpan().SequenceEqual(uploadedHash))
+                throw new InvalidDataException("The staged package changed after upload — refusing to run it.");
 
             var (exeFile, finalArgs, displayCmd) = BuildSilentCommand(finalPath, fileName, customArgs);
             log.Write($"[deploy] '{op}' deploying '{fileName}' ({totalBytes / 1024} KB) -> {displayCmd}");
@@ -369,6 +429,7 @@ public sealed class RemoteManagementService(
             };
 
             proc.Start();
+            using var revocation = consent.RegisterRevocable(() => KillTree(proc)); // "Stop session" ends it
             var stdOutTask = proc.StandardOutput.ReadToEndAsync();
             var stdErrTask = proc.StandardError.ReadToEndAsync();
 
@@ -381,7 +442,7 @@ public sealed class RemoteManagementService(
             }
             catch (OperationCanceledException)
             {
-                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                KillTree(proc);
                 log.Write($"[deploy] '{fileName}' timed out after {timeoutSec}s");
                 return new DeployResult
                 {
@@ -423,6 +484,7 @@ public sealed class RemoteManagementService(
         }
         finally
         {
+            hold?.Dispose();
             try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
         }
     }

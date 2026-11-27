@@ -197,6 +197,39 @@ try
     await shell.RequestStream.WriteAsync(new ShellInput { Close = true });
     try { await shell.RequestStream.CompleteAsync(); } catch { }
 
+    // 3b) hub / script-library style: command + Close sent at once must still return its output
+    {
+        const string oneShotMarker = "ONESHOT_SHELL_OK_3318";
+        using var oneShot = client.Shell(deadline: Deadline(60));
+        await oneShot.RequestStream.WriteAsync(new ShellInput { Data = $"Start-Sleep -Milliseconds 800; Write-Output '{oneShotMarker}'" });
+        await oneShot.RequestStream.WriteAsync(new ShellInput { Close = true });
+        await oneShot.RequestStream.CompleteAsync();
+        var output = new System.Text.StringBuilder();
+        try
+        {
+            await foreach (var msg in oneShot.ResponseStream.ReadAllAsync()) output.Append(msg.Data);
+        }
+        catch (RpcException ex) { failures.Add($"one-shot shell failed: {ex.Status}"); }
+        var oneShotOk = output.ToString().Contains(oneShotMarker);
+        Console.WriteLine($"[test] Shell Data+Close at once -> output received={oneShotOk}");
+        if (!oneShotOk) failures.Add("shell killed the command before it produced output (Data + Close sent together)");
+    }
+
+    // 3b') "Stop session" on the device ends an open shell
+    {
+        using var longShell = client.Shell(deadline: Deadline(60));
+        await longShell.RequestStream.WriteAsync(new ShellInput { Data = "Write-Output 'started'; Start-Sleep -Seconds 45" });
+        var drained = Task.Run(async () =>
+        {
+            try { await foreach (var _ in longShell.ResponseStream.ReadAllAsync()) { } } catch (RpcException) { }
+        });
+        await Task.Delay(1500);
+        consent.RevokeAll();
+        var ended = await Task.WhenAny(drained, Task.Delay(TimeSpan.FromSeconds(15))) == drained;
+        Console.WriteLine($"[test] Stop session kills open shell -> ended={ended}");
+        if (!ended) failures.Add("RevokeAll did not end an open remote shell");
+    }
+
     // 3c) clipboard read without an on-device grant must be denied
     var clipNoGrant = await StatusOf(() => client.GetClipboardAsync(new Empty(), deadline: Deadline(10)).ResponseAsync);
     Console.WriteLine($"[test] GetClipboard without a grant -> {clipNoGrant}");
