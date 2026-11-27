@@ -513,7 +513,7 @@ public partial class MainWindow : Window
             var btn = new Button
             {
                 Content = item.ButtonLabel,
-                Style = (Style)FindResource(item.Dangerous ? "DangerButton" : "PrimaryButton"),
+                Style = (Style)FindResource(item.Dangerous ? "DangerButton" : "GhostButton"),
                 MinWidth = 104,
                 Padding = new Thickness(12, 4, 12, 4),
                 VerticalAlignment = VerticalAlignment.Center

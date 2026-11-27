@@ -17,8 +17,9 @@ namespace HomeRms.Controller;
 /// </summary>
 public partial class MainWindow
 {
-    private const double SidebarExpandedWidth = 192;
-    private const double SidebarCollapsedWidth = 52;
+    // Obsidian & Lime shell: the navigation is a fixed, icon-only floating rail.
+    private const double SidebarExpandedWidth = 64;
+    private const double SidebarCollapsedWidth = 64;
     private const double MinConsoleHeight = 120;
     private const double MaxConsoleHeight = 520;
 
@@ -151,6 +152,7 @@ public partial class MainWindow
 
     private void ApplySidebarState(bool animate)
     {
+        _sidebarCollapsed = true; // icon-only rail: labels never show, tooltips name each item
         var targetWidth = _sidebarCollapsed ? SidebarCollapsedWidth : SidebarExpandedWidth;
         if (animate)
         {
@@ -198,13 +200,6 @@ public partial class MainWindow
     private void UpdateNavBadges()
     {
         if (NavBadgeOverview is null || NavBadgeFleet is null) return;
-
-        if (_sidebarCollapsed)
-        {
-            NavBadgeOverview.Visibility = Visibility.Collapsed;
-            NavBadgeFleet.Visibility = Visibility.Collapsed;
-            return;
-        }
 
         var unread = _alerts.UnreadCount;
         NavBadgeOverviewText.Text = unread.ToString();
