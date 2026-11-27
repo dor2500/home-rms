@@ -19,14 +19,20 @@ public static class AtomicFile
         var tmp = Path.Combine(dir, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
         try
         {
-            using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+                Options = FileOptions.WriteThrough,
+            };
+            // Private files are created 0600 from the start (no window in which the content is world-readable).
+            if (privateOnly && !OperatingSystem.IsWindows())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var fs = new FileStream(tmp, options))
             {
                 fs.Write(bytes);
                 fs.Flush(flushToDisk: true);
-            }
-            if (privateOnly && !OperatingSystem.IsWindows())
-            {
-                try { File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite); } catch { }
             }
             File.Move(tmp, path, overwrite: true);
         }
@@ -34,6 +40,27 @@ public static class AtomicFile
         {
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* best effort cleanup */ }
         }
+    }
+
+    /// <summary>
+    /// Creates <paramref name="dir"/> (and parents) and, on Linux/macOS, restricts it to the owner (0700)
+    /// so secrets inside it are not listable or readable by other local users. No-op ACL-wise on Windows.
+    /// </summary>
+    public static void EnsurePrivateDirectory(string dir)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(dir);
+            return;
+        }
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        Directory.CreateDirectory(dir, ownerOnly);
+        try
+        {
+            if ((File.GetUnixFileMode(dir) & ~ownerOnly) != 0)
+                File.SetUnixFileMode(dir, ownerOnly); // tighten a directory created by an older version
+        }
+        catch { /* not the owner / read-only FS: the 0600 file modes still apply */ }
     }
 
     /// <summary>

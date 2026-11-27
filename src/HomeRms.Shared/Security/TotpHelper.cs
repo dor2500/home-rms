@@ -411,15 +411,15 @@ public static class TwoFactorStore
     {
         lock (Gate)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Linux/macOS have no DPAPI: the TOTP secret is stored as plain JSON, so the directory is
+            // owner-only (0700) and the file is created 0600.
+            AtomicFile.EnsurePrivateDirectory(Path.GetDirectoryName(path)!);
             var raw = JsonSerializer.SerializeToUtf8Bytes(cfg);
             var blob = OperatingSystem.IsWindows()
                 ? ProtectedData.Protect(raw, null, DataProtectionScope.CurrentUser)
                 : raw;
             // Write-then-replace so a crash mid-write cannot leave a truncated (unreadable) file behind.
-            var tmp = path + ".tmp";
-            File.WriteAllBytes(tmp, blob);
-            File.Move(tmp, path, overwrite: true);
+            AtomicFile.WriteAllBytes(path, blob, privateOnly: true);
         }
     }
 }
