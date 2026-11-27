@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HomeRms.Agent.Linux.Core;
 using HomeRms.Agent.Linux.Features;
 using HomeRms.Shared;
 
@@ -116,6 +117,110 @@ var users = Rows(LinuxSystemOps.ParseUsers("root:x:0:0:root:/root:/bin/bash\ndae
 Check(users.Select(u => u["Name"]).SequenceEqual(["root", "alice"]), "users: root + regular accounts only");
 var tsv = LinuxSystemOps.Tsv("PCI\tVGA compatible controller\tIntel \"UHD\" <x>\n", "Class", "Type", "FriendlyName");
 Check(JsonDocument.Parse(tsv).RootElement[0].GetProperty("FriendlyName").GetString() == "Intel \"UHD\" <x>", "tsv: quotes / angle brackets survive as data");
+
+// ---------------- Power delay normalization ----------------
+Console.WriteLine("[linux] power delay normalization");
+Check(LinuxSystemOps.Validate("power/restart", "", "08") is null && LinuxSystemOps.NormalizeExtra("power/restart", "08") == "8",
+    "power delay '08' accepted and passed to bash as '8' (no octal error)");
+Check(LinuxSystemOps.NormalizeExtra("power/shutdown", "010") == "10", "power delay '010' -> '10' (not octal 8)");
+foreach (var d in new[] { "٣٠", "１２", "1٠" })
+    Check(LinuxSystemOps.Validate("power/restart", "", d) is not null, $"power delay with non-ASCII digits rejected: {Show(d)}");
+Check(LinuxSystemOps.NormalizeExtra("system/rename", "08") == "08", "non-power extras are left as they are");
+
+// ---------------- Kill / deploy rules ----------------
+Console.WriteLine("[linux] process kill and deploy rules");
+Check(LinuxProcessRules.KillRefusal(1, 500, 1) is not null, "kill PID 1 refused");
+Check(LinuxProcessRules.KillRefusal(0, 500, 1) is not null && LinuxProcessRules.KillRefusal(-7, 500, 1) is not null, "kill PID <= 0 refused");
+Check(LinuxProcessRules.KillRefusal(500, 500, 1) is not null, "kill of the agent itself refused");
+Check(LinuxProcessRules.KillRefusal(420, 500, 420) is not null, "kill of the agent's parent refused");
+Check(LinuxProcessRules.KillRefusal(4242, 500, 1) is null, "kill of an ordinary PID allowed");
+Check(LinuxProcessRules.ParentPid("1234 (my (odd) proc) S 987 1234 1234 0 -1") == 987, "parent PID parsed from /proc/self/stat (comm with spaces / parens)");
+Check(LinuxProcessRules.ParentPid("garbage") is null, "unparsable stat -> no parent PID");
+
+var appimage = LinuxProcessRules.BuildDeployCommand(".AppImage", "/var/x/abc_Tool.AppImage", "AUTO", out var appDisplay);
+Check(appimage.FileName == "/var/x/abc_Tool.AppImage" && appimage.Arguments == "" && appDisplay == "abc_Tool.AppImage",
+    "AppImage: run directly, controller's 'AUTO' is not passed as an argument");
+var appArgs = LinuxProcessRules.BuildDeployCommand(".appimage", "/var/x/a.AppImage", "--install; reboot", out _);
+Check(appArgs.FileName == "/var/x/a.AppImage" && appArgs.ArgumentList.Count == 0 && appArgs.Arguments == "--install; reboot",
+    "AppImage: operator arguments are process arguments, not a bash -c string");
+var deb = LinuxProcessRules.BuildDeployCommand(".deb", "/var/x/a'b.deb", "AUTO", out var debDisplay);
+Check(deb.FileName == "/bin/bash" && deb.ArgumentList.Count == 4 && deb.ArgumentList[3] == "/var/x/a'b.deb" && !deb.ArgumentList[1].Contains("/var/x")
+      && debDisplay.StartsWith("dpkg -i"), ".deb: package path passed as $1, never spliced into the script");
+var rpm = LinuxProcessRules.BuildDeployCommand(".rpm", "/var/x/p.rpm", "", out _);
+Check(rpm.ArgumentList[1].Contains("\"$1\"") && rpm.ArgumentList[3] == "/var/x/p.rpm", ".rpm: package path passed as $1");
+var sh = LinuxProcessRules.BuildDeployCommand(".sh", "/var/x/s.sh", "auto", out var shDisplay);
+Check(sh.FileName == "/bin/bash" && sh.Arguments == "\"/var/x/s.sh\"" && shDisplay == "bash s.sh", ".sh: 'AUTO' (any case) means no arguments");
+Check(!LinuxProcessRules.AllowedDeployExtensions.Contains(".exe") && LinuxProcessRules.AllowedDeployExtensions.Contains(".AppImage"), "deploy extension allowlist");
+
+// ---------------- Consent: auto-consent never pins ----------------
+Console.WriteLine("[linux] consent / pairing");
+Environment.SetEnvironmentVariable("DISPLAY", null);
+Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", null);
+var quietOut = Console.Out;
+Console.SetOut(TextWriter.Null);
+var clog = new ActivityLog();
+var auto = new ConsentCoordinator(clog, autoConsent: true);
+var pairingApproved = auto.ApprovePairing("intruder", "pair & permanently pin this Controller");
+var sessionGranted = auto.RequestGrant("paired-op", "view your screen");
+var tokenBefore = auto.SessionToken;
+auto.RevokeAll();
+var tokenAfter = auto.SessionToken;
+var manual = new ConsentCoordinator(clog, autoConsent: false);
+var headlessDenied = !manual.RequestGrant("op", "view your screen") && !manual.ApprovePairing("op", "pair");
+for (var i = 0; i < ActivityLog.MaxLines + 25; i++) clog.Write($"line {i}");
+var snapshot = clog.Snapshot();
+Console.SetOut(quietOut);
+Check(!pairingApproved, "--auto-consent does NOT approve pinning a new controller (headless)");
+Check(sessionGranted, "--auto-consent grants a session to an (already pinned) controller");
+Check(tokenBefore.IsCancellationRequested && !tokenAfter.IsCancellationRequested && !auto.HasActiveGrant("paired-op"),
+    "RevokeAll cancels live sessions, clears the grant, and new sessions get a fresh token");
+Check(headlessDenied, "without --auto-consent a headless agent denies sessions and pairing prompts");
+Check(snapshot.Count == ActivityLog.MaxLines && snapshot[^1].EndsWith($"line {ActivityLog.MaxLines + 24}"),
+    $"activity log keeps the newest {ActivityLog.MaxLines} lines (got {snapshot.Count})");
+
+// ---------------- CLI: fingerprints and pin store ----------------
+Console.WriteLine("[linux] CLI pin management");
+var fpHex = string.Concat(Enumerable.Repeat("AB", 32));
+var fpColons = string.Join(":", Enumerable.Repeat("ab", 32));
+Check(AgentCli.ParseFingerprint(fpColons) == fpHex && AgentCli.ParseFingerprint("sha256:" + fpHex.ToLowerInvariant()) == fpHex,
+    "fingerprint accepted as AB:CD:.. / sha256:abcd..");
+foreach (var badFp in new[] { "", fpHex[..62], fpHex + "AB", "zz" + fpHex, fpHex.Replace('A', 'G'), "$(id)" })
+    Check(AgentCli.ParseFingerprint(badFp) is null, $"bad fingerprint rejected: {Show(badFp)}");
+
+var pinDir = Path.Combine(Path.GetTempPath(), "homerms-linuxchecks-" + Guid.NewGuid().ToString("N"));
+var pinStore = Path.Combine(pinDir, "trusted-controllers.json");
+try
+{
+    var cliOut = new StringWriter();
+    Check(AgentCli.Run(["--pin", fpColons, "--label", "my-mac"], cliOut, pinStore) == 0 &&
+          HomeRms.Shared.Security.TrustedControllerStore.Load(pinStore) is [{ Label: "my-mac" } e] && e.Sha256 == fpHex,
+        "--pin stores the normalized fingerprint with its label");
+    Check(AgentCli.Run(["--pin", "nope"], cliOut, pinStore) == 2, "--pin with a bad fingerprint fails (exit 2)");
+    if (!OperatingSystem.IsWindows())
+        Check((File.GetUnixFileMode(pinStore) & (UnixFileMode.GroupRead | UnixFileMode.OtherRead | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) == 0,
+            "pin store is created 0600");
+    var show = new StringWriter();
+    AgentCli.Run(["--show-pins"], show, pinStore);
+    Check(show.ToString().Contains(fpHex) && show.ToString().Contains(pinStore), "--show-pins lists the pin and the store location");
+    Check(AgentCli.Run(["--reset-pins"], cliOut, pinStore) == 0 && HomeRms.Shared.Security.TrustedControllerStore.Load(pinStore).Count == 0,
+        "--reset-pins removes every pin");
+    Check(AgentCli.IsCommand(["--port", "7443", "--auto-consent"]) == false && AgentCli.IsCommand(["--show-pins"]), "CLI commands vs. service arguments");
+
+    // Secret files: owner-only on Linux / macOS
+    var secret = Path.Combine(pinDir, "sec", "secret.bin");
+    AtomicFile.EnsurePrivateDirectory(Path.GetDirectoryName(secret)!);
+    AtomicFile.WriteAllBytes(secret, [1, 2, 3], privateOnly: true);
+    if (!OperatingSystem.IsWindows())
+        Check(File.GetUnixFileMode(secret) == (UnixFileMode.UserRead | UnixFileMode.UserWrite) &&
+              File.GetUnixFileMode(Path.GetDirectoryName(secret)!) == (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute),
+            "private secret file 0600 inside a 0700 directory");
+    else
+        Check(File.ReadAllBytes(secret).SequenceEqual(new byte[] { 1, 2, 3 }), "private secret file written (mode checks run on Linux/macOS)");
+}
+finally
+{
+    try { Directory.Delete(pinDir, recursive: true); } catch { }
+}
 
 Console.WriteLine();
 if (failures.Count == 0)

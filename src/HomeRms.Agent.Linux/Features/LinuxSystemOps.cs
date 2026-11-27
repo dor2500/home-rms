@@ -47,7 +47,8 @@ public static class LinuxSystemOps
     public static readonly Regex SafeHost = new(@"^[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     public static readonly Regex SafeTz = new(@"^[A-Za-z][A-Za-z0-9_+\-]*(?:/[A-Za-z0-9_+\-]+){0,2}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     public static readonly Regex SafePowerProfile = new(@"^[A-Za-z0-9][A-Za-z0-9_\-]{0,63}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    public static readonly Regex SafeDelay = new(@"^\d{1,5}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    /// <summary>ASCII digits only: \d would also match Unicode digits (which int.Parse rejects).</summary>
+    public static readonly Regex SafeDelay = new(@"^[0-9]{1,5}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly HashSet<string> StartupTypes = new(StringComparer.OrdinalIgnoreCase)
         { "Automatic", "AutomaticDelayed", "Manual", "Disabled" };
@@ -96,7 +97,7 @@ public static class LinuxSystemOps
                     return NotSupportedPrefix + "cron entries are read-only in Home RMS. Edit the crontab on the device (crontab -e) to change them.";
                 return SafeTimerTarget.IsMatch(target) ? null : "Invalid task: expected a systemd timer such as 'systemd:apt-daily.timer'.";
             case "power/restart" or "power/shutdown":
-                return extra.Length == 0 || (SafeDelay.IsMatch(extra) && int.Parse(extra) <= 86400) ? null : "Delay must be a number of seconds (0-86400).";
+                return extra.Length == 0 || (SafeDelay.IsMatch(extra) && int.Parse(extra, System.Globalization.CultureInfo.InvariantCulture) <= 86400) ? null : "Delay must be a number of seconds (0-86400).";
             case "power/set-plan":
                 return SafePowerProfile.IsMatch(target) ? null : "Invalid power profile name (e.g. balanced, performance, power-saver).";
             case "system/rename":
@@ -107,6 +108,15 @@ public static class LinuxSystemOps
                 return null;
         }
     }
+
+    /// <summary>
+    /// Canonical form of a validated extra: power delays become a plain decimal integer ("08" -> "8"), since
+    /// bash arithmetic would read a leading zero as octal ("08" is an error, "010" is 8).
+    /// </summary>
+    public static string NormalizeExtra(string key, string extra) =>
+        key is "power/restart" or "power/shutdown" && extra.Length > 0
+            ? int.Parse(extra, System.Globalization.CultureInfo.InvariantCulture).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : extra;
 
     // ---------------- Scripts ----------------
 
@@ -161,9 +171,9 @@ public static class LinuxSystemOps
 
         // ---- power ----
         ["power/restart"] = new(S(
-            "d=\"${HRMS_EXTRA:-0}\"; m=$(( (d + 59) / 60 )); shutdown -r \"+$m\" 'Home RMS restart requested' && echo \"Restart scheduled in $m minute(s).\""), Short),
+            "d=\"${HRMS_EXTRA:-0}\"; m=$(( (10#$d + 59) / 60 )); shutdown -r \"+$m\" 'Home RMS restart requested' && echo \"Restart scheduled in $m minute(s).\""), Short),
         ["power/shutdown"] = new(S(
-            "d=\"${HRMS_EXTRA:-0}\"; m=$(( (d + 59) / 60 )); shutdown -h \"+$m\" 'Home RMS shutdown requested' && echo \"Shutdown scheduled in $m minute(s).\""), Short),
+            "d=\"${HRMS_EXTRA:-0}\"; m=$(( (10#$d + 59) / 60 )); shutdown -h \"+$m\" 'Home RMS shutdown requested' && echo \"Shutdown scheduled in $m minute(s).\""), Short),
         ["power/cancel"] = new(S("shutdown -c && echo 'Pending shutdown cancelled.'"), Short),
         ["power/sleep"] = new(S("systemctl suspend && echo 'Suspend requested.'"), Short),
         ["power/lock"] = new(S("loginctl lock-sessions && echo 'All sessions locked.'"), Short),
@@ -288,6 +298,7 @@ public static class LinuxSystemOps
         var x = (request.Extra ?? "").Trim();
         if (Validate(key, t, x) is { } invalid)
             return new SystemOpResult { Success = false, Message = invalid, IsElevated = elevated };
+        x = NormalizeExtra(key, x);
 
         string? pm = null;
         if (request.Area == "updates")

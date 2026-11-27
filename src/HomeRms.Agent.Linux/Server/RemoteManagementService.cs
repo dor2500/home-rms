@@ -16,10 +16,6 @@ public sealed class RemoteManagementService(
     : RemoteManagement.RemoteManagementBase
 {
     private const long MaxDeployBytes = 512L * 1024 * 1024;
-    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".deb", ".rpm", ".sh", ".appimage"
-    };
 
     private static string OperatorOf(ServerCallContext ctx)
     {
@@ -30,8 +26,9 @@ public sealed class RemoteManagementService(
     public override Task<AgentInfo> GetAgentInfo(Empty request, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        // Unpinned caller while nothing is pinned yet: on-device consent (or 2FA) pins it.
-        pairing.EnsurePairedViaConsent(context, consent.RequestGrant);
+        // Unpinned caller while nothing is pinned yet: an on-screen Allow (or 2FA) pins it. ApprovePairing,
+        // not RequestGrant: --auto-consent must never pin whoever happens to connect first.
+        pairing.EnsurePairedViaConsent(context, consent.ApprovePairing);
         log.Write($"[info] '{op}' connected and requested agent info");
         using var cap = new LinuxScreenCapturer();
         var (w, h) = cap.PrimaryBounds;
@@ -88,75 +85,83 @@ public sealed class RemoteManagementService(
 
         log.Write($"[screen] '{op}' started viewing the screen ({fps} fps, q{quality}, {(fullChroma ? "4:4:4" : "4:2:0")}" +
                   $"{(request.LosslessRefine ? "; lossless refine not supported on Linux" : "")})");
+        // Visible notice for whoever sits at this computer (critical notification / zenity box).
+        DesktopSession.Notify("Home RMS: screen is being viewed",
+            $"'{op}' is now viewing this screen remotely.\nStop it: sudo HomeRmsAgent --revoke-sessions", log.Write);
+        // Ends with the RPC or when the sessions are revoked (SIGUSR1 / --revoke-sessions / --reset-pins).
+        using var session = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, consent.SessionToken);
+        var ct = session.Token;
         using var cap = new LinuxScreenCapturer();
-        var sw = new Stopwatch();
-        long seq = 0;
-
-        // X11: one continuous ffmpeg capture (much faster than a screenshot tool per frame)
-        var (sw0, sh0) = cap.PrimaryBounds;
-        using var live = FfmpegScreenStream.TryStart(fps, quality, maxWidth, sw0, sh0, fullChroma);
-        if (live is not null)
-        {
-            log.Write($"[screen] continuous X11 capture active ({live.Width}×{live.Height} @ {fps} fps)");
-            await StreamFromFfmpegAsync(op, live, responseStream, context);
-            if (!live.HasExited || context.CancellationToken.IsCancellationRequested || !consent.HasActiveGrant(op))
-            {
-                log.Write($"[screen] '{op}' stopped viewing the screen");
-                return;
-            }
-            log.Write("[screen] ffmpeg capture stopped; falling back to screenshots");
-        }
-
         try
         {
-            byte[]? lastSent = null;
-            while (!context.CancellationToken.IsCancellationRequested)
+            // X11: one continuous ffmpeg capture (much faster than a screenshot tool per frame)
+            var (sw0, sh0) = cap.PrimaryBounds;
+            using (var live = FfmpegScreenStream.TryStart(fps, quality, maxWidth, sw0, sh0, fullChroma))
             {
-                if (!consent.HasActiveGrant(op)) break;
-
-                sw.Restart();
-                var (jpeg, w, h) = cap.CaptureJpeg(quality, maxWidth);
-                // Identical screenshot = nothing changed: don't spend bandwidth on it
-                if (lastSent is null || !jpeg.AsSpan().SequenceEqual(lastSent))
+                if (live is not null)
                 {
-                    lastSent = jpeg;
-                    await responseStream.WriteAsync(new ScreenFrame
-                    {
-                        Jpeg = Google.Protobuf.ByteString.CopyFrom(jpeg),
-                        Width = w,
-                        Height = h,
-                        Sequence = ++seq,
-                        CaptureUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-                    });
-                }
-
-                var remaining = intervalMs - sw.Elapsed.TotalMilliseconds;
-                if (remaining > 1)
-                {
-                    try { await Task.Delay(TimeSpan.FromMilliseconds(remaining), context.CancellationToken); }
-                    catch (OperationCanceledException) { break; }
+                    log.Write($"[screen] continuous X11 capture active ({live.Width}×{live.Height} @ {fps} fps)");
+                    await StreamFromFfmpegAsync(op, live, responseStream, ct);
+                    if (!live.HasExited || ct.IsCancellationRequested || !consent.HasActiveGrant(op))
+                        return;
+                    log.Write("[screen] ffmpeg capture stopped; falling back to screenshots");
                 }
             }
+            await StreamScreenshotsAsync(op, cap, quality, maxWidth, 1000.0 / fps, responseStream, ct);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { /* viewer left or sessions revoked */ }
         finally
         {
-            log.Write($"[screen] '{op}' stopped viewing the screen");
+            log.Write(session.IsCancellationRequested && !context.CancellationToken.IsCancellationRequested
+                ? $"[screen] '{op}' viewing session was revoked"
+                : $"[screen] '{op}' stopped viewing the screen");
+            DesktopSession.Notify("Home RMS: screen viewing ended", $"'{op}' is no longer viewing this screen.", log.Write);
+        }
+    }
+
+    /// <summary>Fallback without ffmpeg / on Wayland: one screenshot per frame, unchanged screens are skipped.</summary>
+    private async Task StreamScreenshotsAsync(string op, LinuxScreenCapturer cap, int quality, int maxWidth, double intervalMs,
+        IServerStreamWriter<ScreenFrame> responseStream, CancellationToken ct)
+    {
+        var sw = new Stopwatch();
+        long seq = 0;
+        byte[]? lastSent = null;
+        while (!ct.IsCancellationRequested && consent.HasActiveGrant(op))
+        {
+            sw.Restart();
+            var (jpeg, w, h) = cap.CaptureJpeg(quality, maxWidth);
+            // Identical screenshot = nothing changed: don't spend bandwidth on it
+            if (lastSent is null || !jpeg.AsSpan().SequenceEqual(lastSent))
+            {
+                lastSent = jpeg;
+                await responseStream.WriteAsync(new ScreenFrame
+                {
+                    Jpeg = Google.Protobuf.ByteString.CopyFrom(jpeg),
+                    Width = w,
+                    Height = h,
+                    Sequence = ++seq,
+                    CaptureUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                }, ct);
+            }
+
+            var remaining = intervalMs - sw.Elapsed.TotalMilliseconds;
+            if (remaining > 1)
+                await Task.Delay(TimeSpan.FromMilliseconds(remaining), ct);
         }
     }
 
     /// <summary>Sends each new ffmpeg frame as soon as it exists; identical frames (still screen) are skipped.</summary>
     private async Task StreamFromFfmpegAsync(string op, FfmpegScreenStream live,
-        IServerStreamWriter<ScreenFrame> responseStream, ServerCallContext context)
+        IServerStreamWriter<ScreenFrame> responseStream, CancellationToken ct)
     {
         long sentSeq = 0, seq = 0;
         byte[]? lastSent = null;
-        while (!context.CancellationToken.IsCancellationRequested && consent.HasActiveGrant(op) && !live.HasExited)
+        while (!ct.IsCancellationRequested && consent.HasActiveGrant(op) && !live.HasExited)
         {
             var (jpeg, frameSeq) = live.Latest;
             if (jpeg is null || frameSeq == sentSeq)
             {
-                try { await Task.Delay(4, context.CancellationToken); }
-                catch (OperationCanceledException) { break; }
+                await Task.Delay(4, ct);
                 continue;
             }
 
@@ -172,7 +177,7 @@ public sealed class RemoteManagementService(
                 Height = live.Height,
                 Sequence = ++seq,
                 CaptureUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-            });
+            }, ct);
         }
     }
 
@@ -187,11 +192,19 @@ public sealed class RemoteManagementService(
         var (w, h) = cap.PrimaryBounds;
         long applied = 0;
 
-        await foreach (var ev in requestStream.ReadAllAsync(context.CancellationToken))
+        using var session = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, consent.SessionToken);
+        try
         {
-            if (!consent.HasActiveGrant(op)) break;
-            LinuxInputInjector.Apply(ev, w, h);
-            applied++;
+            await foreach (var ev in requestStream.ReadAllAsync(session.Token))
+            {
+                if (!consent.HasActiveGrant(op)) break;
+                LinuxInputInjector.Apply(ev, w, h);
+                applied++;
+            }
+        }
+        catch (OperationCanceledException) when (session.IsCancellationRequested && !context.CancellationToken.IsCancellationRequested)
+        {
+            log.Write($"[input] control session of '{op}' was revoked");
         }
         log.Write($"[input] applied {applied} input events from '{op}'");
         return new InputAck { EventsApplied = applied };
@@ -235,9 +248,11 @@ public sealed class RemoteManagementService(
         var outTask = Pump(proc.StandardOutput, false);
         var errTask = Pump(proc.StandardError, true);
 
+        // Revoking sessions (SIGUSR1 / --revoke-sessions / --reset-pins) also ends open shells.
+        using var session = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, consent.SessionToken);
         try
         {
-            await foreach (var input in requestStream.ReadAllAsync(context.CancellationToken))
+            await foreach (var input in requestStream.ReadAllAsync(session.Token))
             {
                 if (input.Close) break;
                 if (!string.IsNullOrEmpty(input.Data))
@@ -253,7 +268,9 @@ public sealed class RemoteManagementService(
         try { proc.StandardInput.Close(); } catch { }
         try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
         await Task.WhenAll(outTask, errTask);
-        log.Write($"[shell] '{op}' closed the remote shell");
+        log.Write(session.IsCancellationRequested && !context.CancellationToken.IsCancellationRequested
+            ? $"[shell] remote shell of '{op}' was revoked"
+            : $"[shell] '{op}' closed the remote shell");
     }
 
     public override async Task<DeployResult> DeployPackage(
@@ -298,7 +315,7 @@ public sealed class RemoteManagementService(
             }
 
             var ext = Path.GetExtension(fileName);
-            if (!AllowedExtensions.Contains(ext))
+            if (!LinuxProcessRules.AllowedDeployExtensions.Contains(ext))
             {
                 return new DeployResult
                 {
@@ -312,38 +329,36 @@ public sealed class RemoteManagementService(
             var finalPath = Path.Combine(deployDir, $"{Guid.NewGuid():N}_{fileName}");
             File.Move(tempPath, finalPath, overwrite: true);
             tempPath = finalPath;
+            if (string.Equals(ext, ".appimage", StringComparison.OrdinalIgnoreCase) && !OperatingSystem.IsWindows())
+                File.SetUnixFileMode(finalPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
-            var (cmd, args, display) = ext.ToLowerInvariant() switch
-            {
-                ".deb" => ("/bin/bash", $"-c \"DEBIAN_FRONTEND=noninteractive dpkg -i '{finalPath}' || DEBIAN_FRONTEND=noninteractive apt-get install -f -y\"", $"dpkg -i {fileName}"),
-                ".rpm" => ("/bin/bash", $"-c \"rpm -Uvh '{finalPath}' || dnf install -y '{finalPath}'\"", $"rpm -Uvh {fileName}"),
-                ".appimage" => ("/bin/bash", $"-c \"chmod +x '{finalPath}' && '{finalPath}' {customArgs}\"", $"{fileName}"),
-                _ => ("/bin/bash", $"\"{finalPath}\" {(string.Equals(customArgs, "AUTO", StringComparison.OrdinalIgnoreCase) ? "" : customArgs)}", $"bash {fileName}")
-            };
-
+            var psi = LinuxProcessRules.BuildDeployCommand(ext, finalPath, customArgs, out var display);
             log.Write($"[deploy] '{op}' deploying '{fileName}' ({totalBytes / 1024} KB) -> {display}");
-            using var proc = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = cmd,
-                    Arguments = args,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                }
-            };
+            using var proc = new Process { StartInfo = psi };
             proc.Start();
             var outTask = proc.StandardOutput.ReadToEndAsync();
             var errTask = proc.StandardError.ReadToEndAsync();
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(timeoutSec));
-            await proc.WaitForExitAsync(cts.Token);
+            try
+            {
+                await proc.WaitForExitAsync(cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // Timed out or the controller went away: never leave the installer running unattended.
+                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                var reason = context.CancellationToken.IsCancellationRequested
+                    ? "Deployment was cancelled by the controller; the installer was stopped."
+                    : $"Installer timed out after {timeoutSec} seconds and was stopped.";
+                log.Write($"[deploy] '{fileName}': {reason}");
+                return new DeployResult { Success = false, ExitCode = -2, CommandLine = display, Output = reason };
+            }
 
             var combined = string.Join("\n", new[] { (await outTask).Trim(), (await errTask).Trim() }.Where(s => !string.IsNullOrEmpty(s)));
             var ok = proc.ExitCode == 0;
+            log.Write($"[deploy] '{fileName}' finished (exit={proc.ExitCode}, ok={ok})");
             return new DeployResult { Success = ok, ExitCode = proc.ExitCode, CommandLine = display, Output = combined };
         }
         catch (Exception ex)
@@ -359,11 +374,17 @@ public sealed class RemoteManagementService(
     public override Task<KillProcessResult> KillProcess(KillProcessRequest request, ServerCallContext context)
     {
         var op = OperatorOf(context);
+        if (LinuxProcessRules.KillRefusal(request.Pid, Environment.ProcessId, LinuxProcessRules.ParentPid()) is { } refusal)
+        {
+            log.Write($"[process] '{op}' tried to terminate PID {request.Pid}: refused ({refusal})");
+            return Task.FromResult(new KillProcessResult { Success = false, Message = refusal });
+        }
         try
         {
             using var p = Process.GetProcessById(request.Pid);
             var name = p.ProcessName;
-            p.Kill(entireProcessTree: true);
+            // Only the selected process: its children are not silently taken down with it.
+            p.Kill(entireProcessTree: false);
             log.Write($"[process] '{op}' terminated process '{name}' (PID {request.Pid})");
             return Task.FromResult(new KillProcessResult { Success = true, Message = $"Terminated '{name}' (PID {request.Pid})." });
         }
@@ -412,11 +433,12 @@ public sealed class RemoteManagementService(
 
         log.Write($"[clipboard] live copy/paste sync started for '{op}'");
         var last = ReadSystemClipboard(); // what is there now is not "new"
+        using var session = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, consent.SessionToken);
         try
         {
-            while (!context.CancellationToken.IsCancellationRequested && consent.HasActiveGrant(op))
+            while (!session.IsCancellationRequested && consent.HasActiveGrant(op))
             {
-                await Task.Delay(400, context.CancellationToken);
+                await Task.Delay(400, session.Token);
                 var text = ReadSystemClipboard();
                 if (string.IsNullOrEmpty(text) || text == last) continue;
                 last = text;
