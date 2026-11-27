@@ -198,11 +198,23 @@ public partial class MainWindow
         if (ScreenImage is not null) ScreenImage.Cursor = null;
     }
 
-    /// <summary>The app's violet → cyan accent gradient (App.axaml "AccentGradient").</summary>
-    private static Avalonia.Media.IBrush AccentBrush() =>
-        Application.Current is { } app && app.TryGetResource("AccentGradient", null, out var v) && v is Avalonia.Media.IBrush b
+    /// <summary>The app's lime accent (App.axaml "AccentGradient").</summary>
+    private static Avalonia.Media.IBrush AccentBrush() => ThemeBrush("AccentGradient", Avalonia.Media.Color.FromRgb(198, 244, 50));
+
+    /// <summary>Looks up a brush from the active theme variant (App.axaml ThemeDictionaries).</summary>
+    private static Avalonia.Media.IBrush ThemeBrush(string key, Avalonia.Media.Color fallback) =>
+        Application.Current is { } app && app.TryGetResource(key, app.ActualThemeVariant, out var v) && v is Avalonia.Media.IBrush b
             ? b
-            : new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromRgb(139, 92, 246));
+            : new Avalonia.Media.SolidColorBrush(fallback);
+
+    /// <summary>Switches a button between the lime "primary" and red "danger" styles (App.axaml classes).</summary>
+    private static void SetButtonKind(Button button, bool danger)
+    {
+        button.ClearValue(Button.BackgroundProperty);
+        button.ClearValue(Button.ForegroundProperty);
+        button.Classes.Set("primary", !danger);
+        button.Classes.Set("danger", danger);
+    }
 
     private sealed class StreamStats
     {
