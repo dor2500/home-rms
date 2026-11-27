@@ -1,0 +1,29 @@
+[Unit]
+Description=Home RMS Endpoint Agent (consent-based LAN remote management)
+Documentation=https://github.com/dor2500/home-rms
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Root on purpose: the agent installs packages, manages systemd units, edits /etc/hosts and serves a
+# root shell to the ONE pinned controller. The protection is mutual TLS + certificate pinning + 2FA
+# pairing, not a sandbox. Sandboxing options that would break those features are deliberately not
+# used: PrivateTmp (hides /tmp/.X11-unix from screen capture), ProtectSystem/ProtectHome (apt, file
+# manager, pin store in /root), ProtectKernelModules (kernel upgrades), RestrictSUIDSGID (dpkg),
+# ProtectClock (time sync), MemoryDenyWriteExecute (.NET JIT).
+User=root
+# Optional overrides (HOMERMS_ARGS, DISPLAY / XAUTHORITY for desktop prompts and screen capture).
+EnvironmentFile=-/etc/default/homerms-agent
+ExecStart=/opt/homerms-agent/HomeRmsAgent $HOMERMS_ARGS
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+LimitNOFILE=65536
+UMask=0022
+# Harmless hardening (nothing the agent does needs these)
+LockPersonality=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target
