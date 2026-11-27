@@ -79,7 +79,49 @@ static class SecurityUnitChecks
             try { Directory.Delete(logDir, recursive: true); } catch { }
         }
 
+        // Updater: strict checksum lookup, and the swap script must be valid PowerShell
+        var h = new string('a', 64);
+        Check(AgentUpdater.ParseExpectedHash($"{h}  HomeRmsAgent.exe\n", "HomeRmsAgent.exe") == h, "checksum entry parsed");
+        Check(AgentUpdater.ParseExpectedHash($"{h} *HomeRmsAgent.exe\r\n", "HomeRmsAgent.exe") == h, "binary-mode checksum entry parsed");
+        Check(AgentUpdater.ParseExpectedHash($"{h}  HomeRmsAgent.exe.sig\n{h}  Other.exe", "HomeRmsAgent.exe") is null, "no entry for the asset -> null (update refused)");
+        Check(AgentUpdater.ParseExpectedHash("nothex  HomeRmsAgent.exe", "HomeRmsAgent.exe") is null, "malformed hash -> null");
+        using (var updater = new AgentUpdater(log, [], applyDisabledReason: "test"))
+        {
+            foreach (var acl in new[] { false, true })
+            {
+                var script = updater.BuildSwapScriptForTests(@"C:\Users\x\AppData\Local\HomeRMS\Update\HomeRmsAgent_v9.exe",
+                    @"C:\Program Files\HomeRMS\Agent\HomeRmsAgent.exe", h, @"C:\ProgramData\HomeRMS-Secure\Update\apply-update.log",
+                    relaunchUnelevated: acl, secureStageDir: @"C:\ProgramData\HomeRMS-Secure\Update", secureStageNeedsAcl: acl);
+                var errors = PowerShellParseErrors(script);
+                Check(errors == "", $"swap script (acl={acl}) parses: {errors}");
+                Check(script.IndexOf("(H $priv) -ine $want", StringComparison.Ordinal) < script.IndexOf("Copy-Item -LiteralPath $priv -Destination $exe", StringComparison.Ordinal),
+                    "swap script verifies the hash before overwriting the live exe");
+                Check(script.Contains("$exe.bak") && script.Contains("restoring the previous binary"), "swap script backs up and rolls back");
+            }
+        }
+
         Console.WriteLine($"[test] Security unit checks -> {(failures.Count == before ? "all passed" : $"{failures.Count - before} failed")}");
+    }
+
+    private static string PowerShellParseErrors(string script)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"homerms-swap-{Guid.NewGuid():N}.ps1");
+        try
+        {
+            File.WriteAllText(file, script);
+            var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe")
+            {
+                RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
+            };
+            foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command",
+                         "$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($args[0],[ref]$null,[ref]$e); ($e | % { $_.Message }) -join '; '", file })
+                psi.ArgumentList.Add(a);
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            var output = p.StandardOutput.ReadToEnd().Trim();
+            p.WaitForExit(30_000);
+            return output;
+        }
+        finally { try { File.Delete(file); } catch { } }
     }
 
     private sealed class RecordingUi : IConsentUi
