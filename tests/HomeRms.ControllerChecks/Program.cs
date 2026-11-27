@@ -223,6 +223,9 @@ try
     Console.WriteLine("[checks] endpoint addressing, discovery replies and IP healing");
     EndpointChecks.Run(Check);
 
+    Console.WriteLine("[checks] agent certificate pinning (TLS)");
+    await AgentPinChecks.RunAsync(Check);
+
     // ---------------- 7. Signed agent announces ----------------
     Console.WriteLine("[checks] signed agent announces");
     AnnounceChecks.Run(Check);

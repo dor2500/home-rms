@@ -626,6 +626,8 @@ public sealed partial class CentralHubService : IDisposable
         }
 
         var conn = GetOrCreateConnection(profile.DialHost, port);
+        conn.PinnedThumbprint = profile.AgentCertThumbprint; // refuse any other (even CA-valid) agent certificate
+        conn.ResetCertificateRejection();
         var key = $"{profile.DialHost}:{port}";
 
         // The agent refuses every RPC except GetAgentInfo / PairWith2Fa from an unpinned controller,
@@ -643,7 +645,10 @@ public sealed partial class CentralHubService : IDisposable
         catch (Exception ex) when (ex is AgentPairingException or Grpc.Core.RpcException)
         {
             ctx.Response.StatusCode = AgentErrors.IsPermissionDenied(ex) ? 403 : 502;
-            await WriteJsonAsync(ctx.Response, new { ok = false, error = AgentErrors.Describe(ex) });
+            var error = conn.RejectedCertificate is { } presented
+                ? RmsConnection.DescribeCertificateChange(profile.DisplayTitle, conn.RejectedAgainstPin, presented)
+                : AgentErrors.Describe(ex);
+            await WriteJsonAsync(ctx.Response, new { ok = false, error });
             return;
         }
 

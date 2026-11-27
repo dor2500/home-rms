@@ -77,7 +77,20 @@ public sealed class AgentConnectionPool : IDisposable
     public RmsConnection Get(string host, int port) =>
         _entries.GetOrAdd(Key(host, port), _ => new Entry(new RmsConnection(host, port))).Conn;
 
-    public RmsConnection Get(MachineProfile m) => Get(m.DialHost, m.Port);
+    /// <summary>The cached connection for a profile, pinned to the profile's agent certificate (when known).</summary>
+    public RmsConnection Get(MachineProfile m)
+    {
+        var conn = Get(m.DialHost, m.Port);
+        conn.PinnedThumbprint = m.AgentCertThumbprint;
+        return conn;
+    }
+
+    /// <summary>
+    /// Asked (interactive connections only) when an agent presents a CA-valid certificate other than the
+    /// pinned one: receives the profile, the pinned thumbprint and the new certificate; returns true when the
+    /// operator accepted it (the callback updates the profile). Never called for background connections.
+    /// </summary>
+    public Func<MachineProfile, string, System.Security.Cryptography.X509Certificates.X509Certificate2, Task<bool>>? ConfirmCertificateChange { get; set; }
 
     public AgentInfo? GetCachedInfo(MachineProfile m) =>
         _entries.TryGetValue(Key(m.DialHost, m.Port), out var e) ? e.Info : null;
@@ -94,26 +107,53 @@ public sealed class AgentConnectionPool : IDisposable
 
     public async Task<RmsConnection> GetPairedAsync(MachineProfile m, bool interactive, CancellationToken ct = default)
     {
-        var host = m.DialHost;
-        var port = m.Port;
         RmsConnection conn;
         try
         {
-            conn = await GetPairedAsync(host, port, interactive, ct);
+            conn = await GetPairedPinnedAsync(m, interactive, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && Get(m).RejectedCertificate is { } presented)
+        {
+            var pinned = Get(m).RejectedAgainstPin ?? m.AgentCertThumbprint;
+            if (!interactive || ConfirmCertificateChange is null || !await ConfirmCertificateChange(m, pinned, presented))
+                throw new AgentPairingException(RmsConnection.DescribeCertificateChange(m.DisplayTitle, pinned, presented), ex);
+            // The operator accepted the new certificate (profile updated by the callback): reconnect with the new pin.
+            Evict(m.DialHost, m.Port);
+            conn = await GetPairedPinnedAsync(m, interactive, ct);
+        }
+        ReportPaired(m, conn);
+        return conn;
+    }
+
+    private async Task<RmsConnection> GetPairedPinnedAsync(MachineProfile m, bool interactive, CancellationToken ct)
+    {
+        var host = m.DialHost;
+        var port = m.Port;
+        var first = Get(m);
+        first.ResetCertificateRejection();
+        try
+        {
+            return await GetPairedAsync(host, port, interactive, ct);
         }
         catch (Exception ex) when (Relocate is not null && EndpointLocator.IsTransportError(ex) && !ct.IsCancellationRequested)
         {
+            // A refused (changed) certificate also looks like a transport error: the real agent may have moved
+            // and another device got its old address. Relocated addresses are checked against the same pin.
             if (!await Relocate(m, ct)) throw;
             Evict(host, port);
-            conn = await GetPairedAsync(m.DialHost, m.Port, interactive, ct);
+            Get(m).ResetCertificateRejection();
+            return await GetPairedAsync(m.DialHost, m.Port, interactive, ct);
         }
+    }
+
+    private void ReportPaired(MachineProfile m, RmsConnection conn)
+    {
         if (_entries.TryGetValue(Key(m.DialHost, m.Port), out var e) && e.Info is { } info && !e.Reported)
         {
             e.Reported = true;
             try { Paired?.Invoke(m, conn, info); }
             catch (Exception cbEx) { LogBus.Publish(LogBus.Activity, "CONNECT", $"Could not record agent details for {m.DisplayTitle}: {cbEx.Message}", Themes.PaletteTone.Warning); }
         }
-        return conn;
     }
 
     /// <summary>
