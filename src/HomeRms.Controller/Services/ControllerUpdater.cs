@@ -76,17 +76,20 @@ public static class ControllerUpdater
         if (string.IsNullOrEmpty(exePath))
             throw new InvalidOperationException("Cannot determine current executable path.");
 
-        onProgress?.Invoke($"Downloading {update.Tag} (0%)…");
+        // Never install without a published checksum: the SHA-256 is the only integrity check of the download.
+        if (string.IsNullOrWhiteSpace(update.ChecksumUrl))
+            throw new InvalidDataException("This release has no checksums.sha256 asset. Update aborted for security; install it manually.");
 
-        var updateDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "HomeRMS", "Update");
-        Directory.CreateDirectory(updateDir);
+        // File names come only from the parsed version (never from the raw release tag).
+        var version = $"{update.Version.Major}.{update.Version.Minor}.{Math.Max(0, update.Version.Build)}";
+        onProgress?.Invoke($"Downloading {version} (0%)…");
 
-        var downloadPath = Path.Combine(updateDir, update.IsZip
-            ? $"HomeRmsController_{update.Tag}.zip"
-            : $"HomeRmsController_{update.Tag}.exe");
-        var stagedExe = Path.Combine(updateDir, $"HomeRmsController_{update.Tag}.exe");
+        // The controller runs elevated: stage in an administrators-only folder, so a non-elevated process of
+        // this user cannot swap the staged executable between verification and the elevated copy.
+        var updateDir = PrepareSecureStagingDirectory();
+
+        var downloadPath = Path.Combine(updateDir, update.IsZip ? $"HomeRmsController_{version}.zip" : $"HomeRmsController_{version}.exe");
+        var stagedExe = Path.Combine(updateDir, $"HomeRmsController_{version}.exe");
 
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("HomeRmsController-Updater/1.0");
@@ -128,25 +131,18 @@ public static class ControllerUpdater
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(update.ChecksumUrl))
-        {
-            onProgress?.Invoke("Verifying SHA-256 signature…");
-            var shaText = await http.GetStringAsync(update.ChecksumUrl, ct);
-            var expected = ParseExpectedHash(shaText, update.AssetName);
-            if (!string.IsNullOrWhiteSpace(expected))
-            {
-                await using var hashStream = File.OpenRead(downloadPath);
-                var actual = Convert.ToHexString(await SHA256.HashDataAsync(hashStream, ct));
-                if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"SHA-256 mismatch for {update.AssetName}! Update aborted for security.");
-            }
-        }
+        onProgress?.Invoke("Verifying SHA-256 checksum…");
+        var shaText = await http.GetStringAsync(update.ChecksumUrl, ct);
+        var expected = ParseExpectedHash(shaText, update.AssetName);
+        if (expected is null || expected.Length != 64 || !expected.All(Uri.IsHexDigit))
+            throw new InvalidDataException($"checksums.sha256 has no valid entry for {update.AssetName}. Update aborted for security.");
+        if (!string.Equals(await Sha256OfAsync(downloadPath, ct), expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"SHA-256 mismatch for {update.AssetName}! Update aborted for security.");
 
         if (update.IsZip)
         {
             onProgress?.Invoke("Extracting update…");
-            var extractDir = Path.Combine(updateDir, $"extract_{update.Tag}");
-            if (Directory.Exists(extractDir)) Directory.Delete(extractDir, recursive: true);
+            var extractDir = Path.Combine(updateDir, $"extract_{version}");
             ZipFile.ExtractToDirectory(downloadPath, extractDir, overwriteFiles: true);
             var extracted = Path.Combine(extractDir, ExeAssetName);
             if (!File.Exists(extracted))
@@ -166,32 +162,97 @@ public static class ControllerUpdater
         if (header[0] != (byte)'M' || header[1] != (byte)'Z')
             throw new InvalidDataException("Downloaded update failed executable header verification.");
 
-        var scriptPath = Path.Combine(updateDir, "apply-controller-update.ps1");
-        var pid = Environment.ProcessId;
-        var script = $@"
-$ErrorActionPreference = 'SilentlyContinue'
+        // The apply script re-hashes the staged executable right before copying it over the installed one.
+        var stagedHash = await Sha256OfAsync(stagedExe, ct);
+        var script = BuildApplyScript(Environment.ProcessId, stagedExe, exePath, stagedHash, update.Version);
+
+        onProgress?.Invoke("Restarting with new version…");
+        // -EncodedCommand: no script file on disk that could be modified before the elevated run.
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
+            Arguments = $"-NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand {Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))}",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        });
+    }
+
+    /// <summary>The elevated apply step: wait for this process to exit, verify the staged hash again, copy, restart.</summary>
+    public static string BuildApplyScript(int pid, string stagedExe, string exePath, string sha256Hex, Version version)
+    {
+        static string Q(string s) => "'" + s.Replace("'", "''") + "'";
+        var hash = new string(sha256Hex.Where(Uri.IsHexDigit).ToArray());
+        var ver = $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
+        return $@"
+$ErrorActionPreference = 'Stop'
 for ($i = 0; $i -lt 40; $i++) {{
     if (-not (Get-Process -Id {pid} -ErrorAction SilentlyContinue)) {{ break }}
     Start-Sleep -Milliseconds 250
 }}
-Copy-Item -LiteralPath '{stagedExe.Replace("'", "''")}' -Destination '{exePath.Replace("'", "''")}' -Force
-Remove-Item -LiteralPath '{stagedExe.Replace("'", "''")}' -Force
+$staged = {Q(stagedExe)}
+$actual = (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash
+if ($actual -ne '{hash}') {{
+    Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
+    Start-Process -FilePath {Q(exePath)}
+    exit 1
+}}
+Copy-Item -LiteralPath $staged -Destination {Q(exePath)} -Force
+Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
 $uninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\HomeRmsController'
 if (Test-Path $uninstKey) {{
-    Set-ItemProperty -Path $uninstKey -Name 'DisplayVersion' -Value '{update.Version}'
+    Set-ItemProperty -Path $uninstKey -Name 'DisplayVersion' -Value '{ver}' -ErrorAction SilentlyContinue
 }}
-Start-Process -FilePath '{exePath.Replace("'", "''")}'
+Start-Process -FilePath {Q(exePath)}
 ";
-        await File.WriteAllTextAsync(scriptPath, script, ct);
+    }
 
-        onProgress?.Invoke("Restarting with new version…");
-        Process.Start(new ProcessStartInfo
+    private static async Task<string> Sha256OfAsync(string path, CancellationToken ct)
+    {
+        await using var s = File.OpenRead(path);
+        return Convert.ToHexString(await SHA256.HashDataAsync(s, ct));
+    }
+
+    /// <summary>
+    /// %ProgramData%\HomeRMS-ControllerUpdate\&lt;random&gt; (directly under ProgramData, whose ACL does not let standard users rename or delete other users' folders), owned by Administrators and a protected
+    /// ACL (Administrators + SYSTEM only). A pre-existing folder (possibly created by a standard user) is taken
+    /// over and its ACL replaced; the random per-run subfolder inherits that ACL.
+    /// </summary>
+    private static string PrepareSecureStagingDirectory()
+    {
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HomeRMS-ControllerUpdate");
+        var admins = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null);
+        var system = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid, null);
+        var acl = new System.Security.AccessControl.DirectorySecurity();
+        acl.SetOwner(admins);
+        acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        foreach (var sid in new[] { admins, system })
+            acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(sid,
+                System.Security.AccessControl.FileSystemRights.FullControl,
+                System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                System.Security.AccessControl.PropagationFlags.None,
+                System.Security.AccessControl.AccessControlType.Allow));
+
+        var dirInfo = new DirectoryInfo(root);
+        if (dirInfo.Exists)
         {
-            FileName = "powershell.exe",
-            Arguments = $"-NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{scriptPath}\"",
-            UseShellExecute = false,
-            CreateNoWindow = true
-        });
+            if (dirInfo.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                throw new InvalidDataException($"{root} is a link; update aborted for security.");
+            dirInfo.SetAccessControl(acl); // take over: owner Administrators, protected ACL
+        }
+        else
+        {
+            System.IO.FileSystemAclExtensions.Create(dirInfo, acl);
+        }
+
+        // Earlier runs: remove leftovers (all inside the protected folder now).
+        foreach (var old in dirInfo.EnumerateDirectories())
+            try { old.Delete(recursive: true); } catch { /* in use: harmless */ }
+        foreach (var old in dirInfo.EnumerateFiles())
+            try { old.Delete(); } catch { }
+
+        var run = Path.Combine(root, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(run);
+        return run;
     }
 
     private static string? ParseExpectedHash(string checksumsText, string fileName)

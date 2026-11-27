@@ -48,6 +48,20 @@ public sealed partial class CentralHubService : IDisposable
     private const int MaxSessions = 256;
     private const int MaxBodyBytes = 1024 * 1024;
 
+    // Relay call deadlines (the screen frame may first wait for on-device consent).
+    private static readonly TimeSpan InventoryTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ScreenTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ShellTimeout = TimeSpan.FromMinutes(10);
+
+    // Sign-in: load / verify / consume backup code / save run strictly one at a time (no stale-config races).
+    private readonly SemaphoreSlim _signInGate = new(1, 1);
+    private readonly HubSignInLimiter _signInLimiter = new();
+
+    // DNS-rebinding guard: this PC's names and addresses, refreshed periodically (adapters come and go).
+    private (List<string> Names, List<IPAddress> Addresses) _localIdentity;
+    private DateTime _localIdentityUtc = DateTime.MinValue;
+    private readonly object _identityLock = new();
+
     private HttpListener? _listener;
     private CancellationTokenSource? _cts;
     private long _relayedRequests;
@@ -84,6 +98,7 @@ public sealed partial class CentralHubService : IDisposable
             ServerCertificateCustomValidationCallback = (req, _, _, errors) =>
                 errors == System.Net.Security.SslPolicyErrors.None ||
                 (req.RequestUri is { } u && FindWebEndpoint(u.Host) is not null),
+            UseCookies = false, // never keep (or forward) appliance cookies in the hub's own client
         })
         { Timeout = TimeSpan.FromSeconds(20) };
     }
@@ -220,6 +235,14 @@ public sealed partial class CentralHubService : IDisposable
             ctx.Response.Headers["Cache-Control"] = "no-store";
             ctx.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
 
+            // DNS rebinding: a page on evil.example that re-resolves to this PC must not reach the hub.
+            if (!IsLocalHostHeader(ctx.Request.UserHostName))
+            {
+                ctx.Response.StatusCode = 421;
+                await WriteJsonAsync(ctx.Response, new { error = "Unknown Host header. Open the hub by this PC's name or IP address." });
+                return;
+            }
+
             // Web console single-page app (static, no data inside: everything comes from the signed-in API).
             if (await TryServeAssetAsync(ctx, path))
                 return;
@@ -263,46 +286,7 @@ public sealed partial class CentralHubService : IDisposable
                     await WriteJsonAsync(ctx.Response, new { ok = false, error = "Enter the hub access key or a 2FA code." });
                     return;
                 }
-                var cfg = TwoFactorStore.LoadController();
-                // Shared persistent attempt throttle (same counter as the console lock overlay).
-                var wait = TwoFactorStore.GetUnlockDelayRemaining(cfg);
-                if (wait > TimeSpan.Zero)
-                {
-                    ctx.Response.StatusCode = 429;
-                    ctx.Response.Headers["Retry-After"] = ((int)Math.Ceiling(wait.TotalSeconds)).ToString();
-                    await WriteJsonAsync(ctx.Response, new { ok = false, error = $"Too many failed attempts. Try again in {(int)Math.Ceiling(wait.TotalSeconds)} seconds." });
-                    return;
-                }
-                var keyOk = HubRelaySettings.KeyMatches(AccessKey, code);
-                var updated = cfg;
-                var usedBackup = false;
-                if (keyOk || TwoFactorStore.VerifyCodeOrBackup(cfg, code, out updated, out usedBackup))
-                {
-                    var afterSuccess = TwoFactorStore.RegisterUnlockSuccess(updated);
-                    if (usedBackup || !ReferenceEquals(afterSuccess, updated)) TwoFactorStore.SaveController(afterSuccess);
-                    PruneSessions();
-                    var token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-                    var days = remember ? Math.Clamp(cfg.RememberDays, 1, 365) : 1;
-                    _mobileSessions[token] = DateTimeOffset.UtcNow.AddDays(days);
-                    ctx.Response.Headers["Set-Cookie"] = $"hrms_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={days * 86400}";
-                    _logEvent("HUB", $"Mobile hub sign-in from {ctx.Request.RemoteEndPoint?.Address} ({(keyOk ? "access key" : usedBackup ? "backup code" : "TOTP")}).");
-                    await WriteJsonAsync(ctx.Response, new { ok = true });
-                }
-                else
-                {
-                    var failed = TwoFactorStore.RegisterUnlockFailure(cfg);
-                    TwoFactorStore.SaveController(failed);
-                    var remoteIp = ctx.Request.RemoteEndPoint?.Address?.ToString() ?? "unknown";
-                    TwoFactorStore.LogSecurityEvent($"Mobile hub sign-in failed from {remoteIp}; consecutive failures: {failed.FailedUnlockAttempts}");
-                    if (failed.FailedUnlockAttempts >= 3)
-                    {
-                        _alerts?.Raise("Central Hub", remoteIp, AlertSeverity.Warning, "Repeated Hub Sign-In Failures",
-                            $"{failed.FailedUnlockAttempts} failed sign-in attempts from {remoteIp}.", cooldownMinutes: 2);
-                        _logEvent("ALERT", $"Repeated Hub sign-in failures ({failed.FailedUnlockAttempts}) from {remoteIp}.");
-                    }
-                    ctx.Response.StatusCode = 401;
-                    await WriteJsonAsync(ctx.Response, new { ok = false, error = "Invalid access key, 2FA or backup code" });
-                }
+                await HandleSignInAsync(ctx, code, remember, ct);
                 return;
             }
 
@@ -323,7 +307,7 @@ public sealed partial class CentralHubService : IDisposable
 
             if (path.Equals("/api/hub/status", StringComparison.OrdinalIgnoreCase))
             {
-                var eps = _getEndpoints();
+                var eps = SnapshotEndpoints();
                 await WriteJsonAsync(ctx.Response, new
                 {
                     status = "Online",
@@ -341,7 +325,7 @@ public sealed partial class CentralHubService : IDisposable
 
             if (path.Equals("/api/endpoints", StringComparison.OrdinalIgnoreCase))
             {
-                var eps = _getEndpoints().Select(e => new
+                var eps = SnapshotEndpoints().Select(e => new
                 {
                     name = e.DisplayTitle,
                     host = e.Host,
@@ -434,6 +418,119 @@ public sealed partial class CentralHubService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Hub sign-in. Order: per-IP throttle, then the access key (high entropy, not subject to the 2FA
+    /// throttle), then - only when the operator enrolled controller 2FA - a TOTP / backup code under the
+    /// global 2FA throttle. Uses its own counters (never the console lock-screen counter) and runs under
+    /// one semaphore so parallel requests cannot race the throttle or reuse a backup code.
+    /// </summary>
+    private async Task HandleSignInAsync(HttpListenerContext ctx, string code, bool remember, CancellationToken ct)
+    {
+        var remoteIp = ctx.Request.RemoteEndPoint?.Address?.ToString() ?? "unknown";
+        await _signInGate.WaitAsync(ct);
+        try
+        {
+            var ipWait = _signInLimiter.IpDelay(remoteIp);
+            if (ipWait > TimeSpan.Zero)
+            {
+                await WriteRetryAsync(ctx, ipWait, $"Too many failed attempts from this device. Try again in {(int)Math.Ceiling(ipWait.TotalSeconds)} seconds.");
+                return;
+            }
+
+            var method = "";
+            var rememberDays = 30;
+            if (HubRelaySettings.KeyMatches(AccessKey, code))
+            {
+                method = "access key";
+                try { rememberDays = TwoFactorStore.LoadController().RememberDays; } catch { /* default */ }
+            }
+
+            var totpChecked = false;
+            var totpBlocked = TimeSpan.Zero;
+            if (method.Length == 0)
+            {
+                var cfg = TwoFactorStore.LoadController();
+                rememberDays = cfg.RememberDays;
+                // Only an operator-enrolled 2FA secret counts: a secret the store created silently (first run,
+                // unreadable file -> fresh config with 2FA off) was never confirmed by anyone and must not open the hub.
+                var enrolled = cfg.RequireOnStartupOrPair;
+                totpBlocked = enrolled ? _signInLimiter.TotpDelay : TimeSpan.Zero;
+                if (enrolled && totpBlocked == TimeSpan.Zero)
+                {
+                    totpChecked = true;
+                    if (TwoFactorStore.VerifyCodeOrBackup(cfg, code, out var updated, out var usedBackup))
+                    {
+                        if (usedBackup) TwoFactorStore.SaveController(updated);
+                        method = usedBackup ? "backup code" : "TOTP";
+                    }
+                }
+            }
+
+            if (method.Length > 0)
+            {
+                _signInLimiter.RegisterSuccess(remoteIp, viaTotp: totpChecked);
+                PruneSessions();
+                var token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+                var days = remember ? Math.Clamp(rememberDays, 1, 365) : 1;
+                _mobileSessions[token] = DateTimeOffset.UtcNow.AddDays(days);
+                ctx.Response.Headers["Set-Cookie"] = $"hrms_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={days * 86400}";
+                _logEvent("HUB", $"Mobile hub sign-in from {remoteIp} ({method}).");
+                await WriteJsonAsync(ctx.Response, new { ok = true });
+                return;
+            }
+
+            _signInLimiter.RegisterFailure(remoteIp, totpChecked);
+            var failures = _signInLimiter.IpFailures(remoteIp);
+            TwoFactorStore.LogSecurityEvent($"Mobile hub sign-in failed from {remoteIp}; failures from this address: {failures}; global 2FA failures: {_signInLimiter.TotpFailures}");
+            if (failures >= 3 || (totpChecked && _signInLimiter.TotpDelay > TimeSpan.Zero))
+            {
+                _alerts?.Raise("Central Hub", remoteIp, AlertSeverity.Warning, "Repeated Hub Sign-In Failures",
+                    $"{failures} failed sign-in attempts from {remoteIp} ({_signInLimiter.TotpFailures} failed 2FA codes in total).", cooldownMinutes: 2);
+                _logEvent("ALERT", $"Repeated Hub sign-in failures ({failures}) from {remoteIp}.");
+            }
+            ctx.Response.StatusCode = 401;
+            var error = totpBlocked > TimeSpan.Zero
+                ? $"Invalid access key. 2FA codes are paused for {(int)Math.Ceiling(totpBlocked.TotalSeconds)} seconds after repeated failures (the access key still works)."
+                : "Invalid access key, 2FA or backup code";
+            await WriteJsonAsync(ctx.Response, new { ok = false, error });
+        }
+        finally
+        {
+            _signInGate.Release();
+        }
+    }
+
+    private static async Task WriteRetryAsync(HttpListenerContext ctx, TimeSpan wait, string error)
+    {
+        ctx.Response.StatusCode = 429;
+        ctx.Response.Headers["Retry-After"] = ((int)Math.Ceiling(wait.TotalSeconds)).ToString();
+        await WriteJsonAsync(ctx.Response, new { ok = false, error });
+    }
+
+    private bool IsLocalHostHeader(string? hostHeader)
+    {
+        (List<string> Names, List<IPAddress> Addresses) id;
+        lock (_identityLock)
+        {
+            if (DateTime.UtcNow - _localIdentityUtc > TimeSpan.FromSeconds(30))
+            {
+                _localIdentity = HubRequestGuards.LocalIdentity();
+                _localIdentityUtc = DateTime.UtcNow;
+            }
+            id = _localIdentity;
+        }
+        if (HubRequestGuards.IsAllowedHost(hostHeader, id.Names, id.Addresses)) return true;
+        // A new adapter / DHCP lease since the last refresh: look once more before refusing.
+        lock (_identityLock)
+        {
+            if (DateTime.UtcNow - _localIdentityUtc < TimeSpan.FromSeconds(2)) return false; // refreshed just now
+            _localIdentity = HubRequestGuards.LocalIdentity();
+            _localIdentityUtc = DateTime.UtcNow;
+            id = _localIdentity;
+        }
+        return HubRequestGuards.IsAllowedHost(hostHeader, id.Names, id.Addresses);
+    }
+
     private async Task HandleReverseProxyAsync(HttpListenerContext ctx, string rest, CancellationToken ct)
     {
         var slash = rest.IndexOf('/');
@@ -443,7 +540,7 @@ public sealed partial class CentralHubService : IDisposable
 
         // Only saved endpoints with a configured web UI can be proxied (never arbitrary hosts), and the
         // final URL must still point at that endpoint's own scheme/host/port.
-        var ep = _getEndpoints().FirstOrDefault(e => e.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.WebUrl));
+        var ep = SnapshotEndpoints().FirstOrDefault(e => e.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.WebUrl));
         if (ep is null ||
             !Uri.TryCreate(ep.WebUrl.Trim(), UriKind.Absolute, out var baseUri) ||
             baseUri.Scheme is not ("http" or "https") ||
@@ -472,10 +569,18 @@ public sealed partial class CentralHubService : IDisposable
                 reqMsg.Content.Headers.TryAddWithoutValidation("Content-Type", ctx.Request.ContentType);
         }
 
+        // No request headers are forwarded (in particular never the hub's own session cookie).
         using var upstream = await _proxyClient.SendAsync(reqMsg, HttpCompletionOption.ResponseHeadersRead, ct);
         ctx.Response.StatusCode = (int)upstream.StatusCode;
+        // The appliance UI is served under the hub's origin: sandbox it into an opaque origin so its scripts
+        // can never use the operator's hub session against /api (shell, files, power). Only an allowlist of
+        // upstream headers is copied; Set-Cookie (which would land on the hub origin) never is.
+        ctx.Response.Headers["Content-Security-Policy"] = HubRequestGuards.ProxySandboxPolicy;
+        ctx.Response.Headers.Remove("Set-Cookie");
         if (upstream.Headers.Location is { } location)
             ctx.Response.Headers["Location"] = location.IsAbsoluteUri ? location.AbsoluteUri : location.OriginalString;
+        if (upstream.Content.Headers.ContentDisposition is { } disposition)
+            ctx.Response.Headers["Content-Disposition"] = disposition.ToString();
         ctx.Response.ContentType = upstream.Content.Headers.ContentType?.ToString() ?? "text/html; charset=utf-8";
         var bytes = await upstream.Content.ReadAsByteArrayAsync(ct);
         ctx.Response.ContentLength64 = bytes.Length;
@@ -491,7 +596,7 @@ public sealed partial class CentralHubService : IDisposable
 
         // Only saved endpoints can be relayed to: the hub must never act as an open relay that lends
         // this controller's mTLS identity (or stored WinRM / SSH credentials) to arbitrary hosts.
-        var candidates = _getEndpoints().Where(e => e.Host.Equals(host, StringComparison.OrdinalIgnoreCase)).ToList();
+        var candidates = SnapshotEndpoints().Where(e => e.Host.Equals(host, StringComparison.OrdinalIgnoreCase)).ToList();
         var profile = candidates.FirstOrDefault(e => requestedPort is null || e.Port == requestedPort)
                       ?? candidates.FirstOrDefault(e => e.IsAgentless || e.IsAppliance);
         if (profile is null)
@@ -521,6 +626,8 @@ public sealed partial class CentralHubService : IDisposable
         }
 
         var conn = GetOrCreateConnection(profile.DialHost, port);
+        conn.PinnedThumbprint = profile.AgentCertThumbprint; // refuse any other (even CA-valid) agent certificate
+        conn.ResetCertificateRejection();
         var key = $"{profile.DialHost}:{port}";
 
         // The agent refuses every RPC except GetAgentInfo / PairWith2Fa from an unpinned controller,
@@ -538,7 +645,10 @@ public sealed partial class CentralHubService : IDisposable
         catch (Exception ex) when (ex is AgentPairingException or Grpc.Core.RpcException)
         {
             ctx.Response.StatusCode = AgentErrors.IsPermissionDenied(ex) ? 403 : 502;
-            await WriteJsonAsync(ctx.Response, new { ok = false, error = AgentErrors.Describe(ex) });
+            var error = conn.RejectedCertificate is { } presented
+                ? RmsConnection.DescribeCertificateChange(profile.DisplayTitle, conn.RejectedAgainstPin, presented)
+                : AgentErrors.Describe(ex);
+            await WriteJsonAsync(ctx.Response, new { ok = false, error });
             return;
         }
 
@@ -551,6 +661,11 @@ public sealed partial class CentralHubService : IDisposable
             if (ex.StatusCode == Grpc.Core.StatusCode.PermissionDenied) _pairedInfo.TryRemove(key, out _);
             ctx.Response.StatusCode = ex.StatusCode == Grpc.Core.StatusCode.PermissionDenied ? 403 : 502;
             await WriteJsonAsync(ctx.Response, new { ok = false, error = AgentErrors.Describe(ex) });
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            ctx.Response.StatusCode = 504;
+            await WriteJsonAsync(ctx.Response, new { ok = false, error = "The agent did not answer in time." });
         }
     }
 
@@ -574,7 +689,7 @@ public sealed partial class CentralHubService : IDisposable
 
         if (action.Equals("inventory", StringComparison.OrdinalIgnoreCase))
         {
-            var inv = await conn.Client.GetInventoryAsync(new Empty(), cancellationToken: ct);
+            var inv = await conn.Client.GetInventoryAsync(new Empty(), deadline: DateTime.UtcNow.Add(InventoryTimeout), cancellationToken: ct);
             await WriteJsonAsync(ctx.Response, new
             {
                 cpu = inv.Hardware?.Cpu ?? "",
@@ -594,6 +709,9 @@ public sealed partial class CentralHubService : IDisposable
 
         if (action.Equals("screen.jpg", StringComparison.OrdinalIgnoreCase))
         {
+            // Includes the wait for on-device consent before the first frame.
+            using var screenCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            screenCts.CancelAfter(ScreenTimeout);
             using var call = conn.Client.StreamScreen(new ScreenRequest
             {
                 Fps = 1,
@@ -601,9 +719,9 @@ public sealed partial class CentralHubService : IDisposable
                 MaxWidth = 1280,
                 SupportsTiles = false,
                 MonitorIndex = 0,
-            }, cancellationToken: ct);
+            }, deadline: DateTime.UtcNow.Add(ScreenTimeout), cancellationToken: screenCts.Token);
 
-            if (await call.ResponseStream.MoveNext(ct))
+            if (await call.ResponseStream.MoveNext(screenCts.Token))
             {
                 var frame = call.ResponseStream.Current;
                 var bytes = frame.Jpeg.ToByteArray();
@@ -619,13 +737,18 @@ public sealed partial class CentralHubService : IDisposable
         {
             var body = await ReadBodyJsonAsync(ctx.Request);
             var cmd = GetString(body, "command");
-            using var shell = conn.Client.Shell(cancellationToken: ct);
-            await shell.RequestStream.WriteAsync(new ShellInput { Data = cmd + "\n" }, ct);
-            await shell.RequestStream.WriteAsync(new ShellInput { Close = true }, ct);
+            using var shellCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            shellCts.CancelAfter(ShellTimeout);
+            using var shell = conn.Client.Shell(deadline: DateTime.UtcNow.Add(ShellTimeout), cancellationToken: shellCts.Token);
+            await shell.RequestStream.WriteAsync(new ShellInput { Data = cmd + "\n" }, shellCts.Token);
+            await shell.RequestStream.WriteAsync(new ShellInput { Close = true }, shellCts.Token);
             await shell.RequestStream.CompleteAsync();
             var sb = new StringBuilder();
-            while (await shell.ResponseStream.MoveNext(ct))
+            while (await shell.ResponseStream.MoveNext(shellCts.Token))
+            {
                 sb.Append(shell.ResponseStream.Current.Data);
+                if (sb.Length > MaxShellOutputChars) { sb.Length = MaxShellOutputChars; sb.Append("\n[output truncated]"); break; }
+            }
             await WriteJsonAsync(ctx.Response, new { output = sb.ToString() });
             return;
         }
@@ -635,7 +758,7 @@ public sealed partial class CentralHubService : IDisposable
     }
 
     private MachineProfile? FindWebEndpoint(string host) =>
-        _getEndpoints().FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.WebUrl) &&
+        SnapshotEndpoints().FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.WebUrl) &&
             (e.Host.Equals(host, StringComparison.OrdinalIgnoreCase) ||
              (Uri.TryCreate(e.WebUrl, UriKind.Absolute, out var u) && u.Host.Equals(host, StringComparison.OrdinalIgnoreCase))));
 

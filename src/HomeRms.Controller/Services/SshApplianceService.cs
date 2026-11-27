@@ -81,7 +81,7 @@ public sealed class SshApplianceService
             }
             catch (Exception ex)
             {
-                return new ApplianceMetrics(pingOk, latency, pingOk ? $"Ping OK (SSH: {ex.Message})" : ex.Message, 0, 0, "--", "SSH error");
+                return new ApplianceMetrics(pingOk, latency, pingOk ? $"Ping OK (SSH: {Describe(profile, ex)})" : Describe(profile, ex), 0, 0, "--", "SSH error");
             }
         }
 
@@ -121,7 +121,7 @@ public sealed class SshApplianceService
             }
             catch (Exception ex)
             {
-                return (false, $"SSH error: {ex.Message}");
+                return (false, $"SSH error: {Describe(profile, ex)}");
             }
         }, ct);
     }
@@ -200,6 +200,43 @@ public sealed class SshApplianceService
         {
             Timeout = TimeSpan.FromSeconds(6),
         };
-        return new SshClient(connInfo);
+        var client = new SshClient(connInfo);
+        client.HostKeyReceived += (_, e) => e.CanTrust = CheckHostKey(profile, e.HostKeyName, "SHA256:" + e.FingerPrintSHA256);
+        return client;
     }
+
+    /// <summary>Raised (on a worker thread) after a host key was pinned on first use, so the caller can persist the profile.</summary>
+    public static event Action<MachineProfile>? HostKeyPinned;
+
+    /// <summary>
+    /// Trust on first use: the first host key seen is pinned in <see cref="MachineProfile.SshHostKeyFingerprint"/>;
+    /// any other key is refused (the SSH connection fails with <see cref="HostKeyMismatchMessage"/>).
+    /// </summary>
+    public static bool CheckHostKey(MachineProfile profile, string keyType, string fingerprint)
+    {
+        lock (profile)
+        {
+            var pinned = profile.SshHostKeyFingerprint;
+            if (string.IsNullOrWhiteSpace(pinned))
+            {
+                profile.SshHostKeyFingerprint = fingerprint;
+                LogBus.Publish(LogBus.Activity, "SSH", $"{profile.DisplayTitle}: pinned SSH host key {keyType} {fingerprint} (first connection).");
+                try { HostKeyPinned?.Invoke(profile); } catch { /* persistence is best effort */ }
+                return true;
+            }
+            if (string.Equals(pinned.Trim(), fingerprint, StringComparison.Ordinal)) return true;
+            LogBus.Publish(LogBus.Alerts, "SSH", HostKeyMismatchMessage(profile, pinned, fingerprint), Themes.PaletteTone.Danger);
+            return false;
+        }
+    }
+
+    public static string HostKeyMismatchMessage(MachineProfile profile, string pinned, string presented) =>
+        $"SSH host key of {profile.DisplayTitle} ({profile.Host}) changed: expected {pinned}, got {presented}. " +
+        "The connection was refused. If the device was reinstalled, remove and re-add the endpoint to pin the new key; " +
+        "otherwise another device may be impersonating it.";
+
+    private static string Describe(MachineProfile profile, Exception ex) =>
+        ex is Renci.SshNet.Common.SshConnectionException && ex.Message.Contains("Key exchange negotiation failed", StringComparison.OrdinalIgnoreCase)
+            ? $"SSH host key of {profile.DisplayTitle} does not match the pinned key {profile.SshHostKeyFingerprint}; connection refused (see Alerts)."
+            : ex.Message;
 }

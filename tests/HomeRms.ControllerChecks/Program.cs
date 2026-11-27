@@ -55,6 +55,11 @@ try
     foreach (var unknown in new[] { false, true })
     foreach (var silent in new[] { false, true })
         scripts[$"update-all winget upgrade --all unknown={unknown} silent={silent}"] = UpgradeAllScripts.BuildWingetUpgradeAllScript(unknown, silent);
+    var applyScript = ControllerUpdater.BuildApplyScript(4242, @"C:\ProgramData\HomeRMS-ControllerUpdate\x'y\HomeRmsController_2.5.1.exe",
+        @"C:\Program Files\o'brien\HomeRmsController.exe", new string('a', 64) + "';calc;'", new Version(2, 5, 1));
+    scripts["controller update apply script (quotes in paths, junk in hash)"] = applyScript;
+    Check(applyScript.IndexOf("Get-FileHash", StringComparison.Ordinal) < applyScript.IndexOf("Copy-Item", StringComparison.Ordinal)
+          && !applyScript.Contains("calc"), "controller update: staged exe is re-hashed before the copy; hash is hex-only");
     scripts["winrm wrapper (update-all body)"] = AgentlessService.BuildWinRmWrapper("u", "p", "pc", UpgradeAllScripts.BuildWingetUpgradeAllScript(true, true));
 
     scripts["winget-install pinned version (WinRM)"] =
@@ -85,6 +90,25 @@ try
     var decoded = TryDecode(credOut.Trim());
     Check(decoded == "DOMAIN\\o'brien|" + hostile, "user name and password with quotes / '@ / $ / backticks / newlines round-trip unchanged"
         + (decoded == "DOMAIN\\o'brien|" + hostile ? "" : $" -> got: {credOut.Trim()}"));
+
+    // The real WinRM runner: script (with credentials) on stdin, not the command line.
+    var (credOk, viaStdin, _) = await AgentlessService.RunLocalPowerShellAsync(prelude, CancellationToken.None, 30000);
+    Check(credOk && TryDecode(viaStdin.Trim()) == "DOMAIN\\o'brien|" + hostile, "WinRM runner: credential prelude sent on stdin round-trips unchanged");
+    var (exitOk, exitOut, _) = await AgentlessService.RunLocalPowerShellAsync("Write-Output 'x ✓'\nexit 3", CancellationToken.None, 30000);
+    Check(!exitOk && exitOut.Trim() == "x ✓", "WinRM runner: multi-line script, UTF-8 output and 'exit 3' -> failure");
+    var (failOk, _, failErr) = await AgentlessService.RunLocalPowerShellAsync("Get-Item 'C:\\definitely-missing-homerms'", CancellationToken.None, 30000);
+    Check(!failOk && failErr.Contains("definitely-missing-homerms"), "WinRM runner: failing last statement -> not ok, error on stderr");
+    var (_, bigOut, _) = await AgentlessService.RunLocalPowerShellAsync("[Console]::Out.Write('y' * 5MB)", CancellationToken.None, 60000);
+    Check(bigOut.Length <= AgentlessService.MaxOutputChars + 40 && bigOut.EndsWith("[output truncated]"), $"WinRM runner: output capped ({bigOut.Length:N0} chars kept)");
+
+    // RDP credentials via CredWrite / CredDelete (session-only test entry, removed again).
+    const string credTarget = "TERMSRV/homerms-selftest.invalid";
+    var credWritten = AgentlessService.RdpCredentials.Write(credTarget, "selftest", hostile);
+    var (_, listed, _) = await AgentlessService.RunLocalPowerShellAsync("cmdkey /list:" + credTarget, CancellationToken.None, 15000);
+    var credDeleted = AgentlessService.RdpCredentials.Delete(credTarget);
+    var (_, listedAfter, _) = await AgentlessService.RunLocalPowerShellAsync("cmdkey /list:" + credTarget, CancellationToken.None, 15000);
+    Check(credWritten && listed.Contains("Target: TERMSRV/homerms-selftest.invalid") && credDeleted && !listedAfter.Contains("Target:") && AgentlessService.RdpCredentials.Delete(credTarget),
+        "RDP credential written with CredWrite (no cmdkey /pass: command line) and reliably deleted");
 
     // ---------------- 3. Script Library wrappers execute ----------------
     Console.WriteLine("[checks] Script Library wrappers");
@@ -216,9 +240,15 @@ try
     Console.WriteLine("[checks] Web console (/api/v2) access control and validation");
     await HubWebChecks.RunAsync(Check);
 
+    Console.WriteLine("[checks] Central Hub hardening (Host header, proxy sandbox, sign-in limiter)");
+    await HubSecurityChecks.RunAsync(Check);
+
     // ---------------- 6. Connect by computer name / IP healing ----------------
     Console.WriteLine("[checks] endpoint addressing, discovery replies and IP healing");
     EndpointChecks.Run(Check);
+
+    Console.WriteLine("[checks] agent certificate pinning (TLS)");
+    await AgentPinChecks.RunAsync(Check);
 
     // ---------------- 7. Signed agent announces ----------------
     Console.WriteLine("[checks] signed agent announces");

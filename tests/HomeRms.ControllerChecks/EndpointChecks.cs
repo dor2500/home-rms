@@ -115,6 +115,35 @@ internal static class EndpointChecks
         check(EndpointHealing.MatchAll([pinnedOther, noName], [announce], local).Count == 0,
             "announce with another thumbprint, or for an endpoint without a confirmed computer name, changes nothing");
 
+        // Unsigned replies never redirect an endpoint whose agent certificate is known.
+        var pinnedByIp = new MachineProfile { Name = "laptop", Host = "192.168.1.126", Port = 7443, ComputerName = "LAPTOP-TEST", AgentCertThumbprint = thumb, LastKnownIp = "192.168.1.126" };
+        var spoof = new AgentSighting("LAPTOP-TEST", 7000, [IPAddress.Parse("192.168.1.66")], "LAN discovery");
+        var spoofPlan = EndpointHealing.Plan(pinnedByIp, spoof, EndpointHealing.Match(pinnedByIp, spoof, local));
+        check(spoofPlan is { NewHost: null, NewPort: null, LastKnownIp: null, SetComputerName: null, KnownAddresses.Count: 0 } && !EndpointHealing.Apply(pinnedByIp, spoofPlan),
+            "unsigned reply with a saved computer name cannot change host/port/addresses of a pinned endpoint");
+        var pinnedFleet = new List<MachineProfile> { pinnedByIp };
+        var spoofReport = EndpointLocator.Heal(pinnedFleet, [spoof], () => { }, (_, _) => { });
+        check(pinnedByIp.Host == "192.168.1.126" && pinnedByIp.Port == 7443 && spoofReport.Changes.Count == 0 && spoofReport.Unmatched.Count == 0,
+            "Heal: spoofed reply leaves the pinned endpoint untouched and is not offered as a new agent");
+        var signedPlan = EndpointHealing.Plan(pinnedByIp, announce, SightingMatch.ComputerName);
+        check(signedPlan.NewHost == "10.20.0.7", "a signed announce with the pinned thumbprint still moves the pinned endpoint");
+
+        // Self-reported addresses outside this PC's subnets are dropped (sources are kept).
+        var mergedReported = EndpointHealing.Merge([
+            new AgentSighting("FAR-PC", 7443, [IPAddress.Parse("192.168.1.90"), IPAddress.Parse("10.99.0.1"), IPAddress.Parse("192.168.1.91"), IPAddress.Parse("8.8.8.8")], "LAN discovery"),
+        ], [lan]);
+        check(string.Join(",", mergedReported[0].Addresses) == "192.168.1.90,192.168.1.91",
+            $"reported addresses outside local subnets are dropped -> {string.Join(",", mergedReported[0].Addresses)}");
+
+        // A flood of unknown replies adds at most MaxDiscoveredPerScan endpoints, one per computer name.
+        var flood = Enumerable.Range(0, 100).Select(i => new AgentSighting($"FAKE-{i}", 7443, [IPAddress.Parse($"192.168.1.{i + 1}")], "LAN discovery"))
+            .Append(new AgentSighting("fake-0", 7443, [IPAddress.Parse("192.168.1.200")], "LAN discovery"))
+            .Append(new AgentSighting("LAPTOP-TEST", 7443, [IPAddress.Parse("192.168.1.201")], "LAN discovery")).ToList();
+        var candidates = EndpointHealing.NewAgentCandidates(flood, [pinnedByIp]);
+        check(candidates.Count == EndpointHealing.MaxDiscoveredPerScan && candidates.Select(c => c.MachineName.ToUpperInvariant()).Distinct().Count() == candidates.Count
+              && candidates.All(c => c.MachineName != "LAPTOP-TEST"),
+            $"discovery additions capped at {EndpointHealing.MaxDiscoveredPerScan} per scan, distinct names, saved computers skipped");
+
         // Heal(): applies, logs the move and saves once.
         var fleet = new List<MachineProfile>
         {

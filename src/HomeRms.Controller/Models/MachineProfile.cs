@@ -107,6 +107,14 @@ public sealed class MachineProfile : INotifyPropertyChanged
         set { _agentCertThumbprint = value ?? ""; OnPropertyChanged(); }
     }
 
+    /// <summary>SSH host key fingerprint ("SHA256:..."), pinned on first SSH contact; other keys are refused.</summary>
+    public string SshHostKeyFingerprint
+    {
+        get => _sshHostKeyFingerprint;
+        set { _sshHostKeyFingerprint = value ?? ""; OnPropertyChanged(); }
+    }
+    private string _sshHostKeyFingerprint = "";
+
     /// <summary>The agent TLS certificate (DER, Base64) matching <see cref="AgentCertThumbprint"/>, used to verify its announces.</summary>
     public string AgentCertificate
     {

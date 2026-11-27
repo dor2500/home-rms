@@ -48,8 +48,11 @@ public partial class MainWindow
         {
             if (RecordAgentContact(m, conn, info)) MachineStore.Save(_machines);
         });
-
+        _pool.ConfirmCertificateChange = (m, pinned, cert) =>
+            Dispatcher.InvokeAsync(() => ConfirmAgentCertificateChange(m, pinned, cert)).Task;
+        SshApplianceService.HostKeyPinned += _ => Dispatcher.BeginInvoke(() => { if (!IsScreenshotRun) MachineStore.Save(_machines); });
         foreach (var m in _machines) RememberAgentCert(m);
+        SyncCertificatePins();
         if (IsScreenshotRun) return; // screenshots: no background discovery, no listener, nothing persisted
 
         StartAnnounceListener();
@@ -134,6 +137,7 @@ public partial class MainWindow
     /// <summary>Drops pooled connections that still point at an endpoint's old address.</summary>
     private void AfterHeal(HealReport report)
     {
+        SyncCertificatePins();
         foreach (var c in report.Changes)
         {
             RememberAgentCert(c.Profile);
@@ -146,11 +150,11 @@ public partial class MainWindow
     private async Task AddDiscoveredAgentsAsync(IReadOnlyList<AgentSighting> unmatched, CancellationToken ct)
     {
         var added = 0;
-        foreach (var s in unmatched.Where(s => s.CertThumbprint is null && s.Addresses.Count > 0))
+        var candidates = EndpointHealing.NewAgentCandidates(unmatched, _machines.ToList(), int.MaxValue);
+        if (candidates.Count > EndpointHealing.MaxDiscoveredPerScan)
+            AddActivity("LAN SCAN", $"{candidates.Count} unknown agents answered; only the first {EndpointHealing.MaxDiscoveredPerScan} were added this scan (unsigned replies are rate-limited).");
+        foreach (var s in candidates.Take(EndpointHealing.MaxDiscoveredPerScan))
         {
-            if (_machines.Any(m => EndpointAddress.NamesEqual(m.ComputerName, s.MachineName) ||
-                                   (!m.ConnectsByIp && EndpointAddress.NamesEqual(m.Host, s.MachineName))))
-                continue;
             var ip = s.Addresses[0];
             // Prefer the computer name when this PC can resolve it to the agent: it survives IP changes.
             var byName = EndpointAddress.IsValidHost(s.MachineName, out _) && await EndpointLocator.NameResolvesToAsync(s.MachineName, ip, ct);
@@ -202,6 +206,21 @@ public partial class MainWindow
             return false;
         }
 
+        // Name resolution and discovery replies are unauthenticated: an endpoint with a known agent certificate
+        // only moves to an address that really presents that certificate.
+        var movesAway = !string.Equals(r.Address, oldDial, StringComparison.OrdinalIgnoreCase) || r.Port != oldPort;
+        if (movesAway && !string.IsNullOrWhiteSpace(m.AgentCertThumbprint))
+        {
+            X509Certificate2? presented;
+            try { presented = await EndpointLocator.PeekServerCertificateAsync(r.Address, r.Port, TimeSpan.FromSeconds(3), ct); }
+            catch (OperationCanceledException) { return false; }
+            if (presented is null || !string.Equals(AgentAnnounce.Thumbprint(presented), m.AgentCertThumbprint, StringComparison.OrdinalIgnoreCase))
+            {
+                AddActivity("FLEET", $"{m.DisplayTitle} was reported at {r.Address}:{r.Port} ({r.Via}), but that address does not present the pinned agent certificate; the saved address was kept.");
+                return false;
+            }
+        }
+
         if (m.ConnectsByIp)
         {
             if (!string.Equals(r.Address, m.Host, StringComparison.OrdinalIgnoreCase) || r.Port != m.Port)
@@ -226,6 +245,7 @@ public partial class MainWindow
             _centralHub.EvictConnection(oldDial, oldPort);
         }
         MachineStore.Save(_machines);
+        SyncCertificatePins();
         return changed;
     }
 
@@ -252,13 +272,21 @@ public partial class MainWindow
         if (conn.ServerCertificate is { } cert)
         {
             var thumb = AgentAnnounce.Thumbprint(cert);
-            if (!string.Equals(m.AgentCertThumbprint, thumb, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(m.AgentCertThumbprint))
             {
+                // Trust on first use: from now on only this certificate is accepted for the endpoint.
                 m.AgentCertThumbprint = thumb;
                 m.AgentCertificate = Convert.ToBase64String(cert.RawData);
                 changed = true;
+                _knownAgentCerts[thumb] = cert;
+                SyncCertificatePins();
             }
-            _knownAgentCerts[thumb] = cert;
+            else if (!string.Equals(m.AgentCertThumbprint, thumb, StringComparison.OrdinalIgnoreCase))
+            {
+                // Never replaced silently (pinning normally refuses such a connection before it gets here).
+                ReportCertificateChange(m, m.AgentCertThumbprint, cert, accepted: false);
+            }
+            else _knownAgentCerts[thumb] = cert;
         }
         m.LastSeenUtc = DateTime.UtcNow;
 
@@ -297,6 +325,59 @@ public partial class MainWindow
         {
             Debug.WriteLine($"Stored agent certificate of {m.DisplayTitle} is unreadable: {ex.Message}");
         }
+    }
+
+    // ---------------- Agent certificate pinning ----------------
+
+    /// <summary>Publishes every saved agent pin for connections that are created without a profile at hand.</summary>
+    private void SyncCertificatePins()
+    {
+        var pins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in _machines.Where(m => EndpointHealing.IsAgentEndpoint(m) && !string.IsNullOrWhiteSpace(m.AgentCertThumbprint)))
+        {
+            pins[RmsConnection.PinKey(m.DialHost, m.Port)] = m.AgentCertThumbprint;
+            pins[RmsConnection.PinKey(m.Host, m.Port)] = m.AgentCertThumbprint;
+        }
+        foreach (var key in RmsConnection.Pins.Keys.Where(k => !pins.ContainsKey(k)).ToList()) RmsConnection.Pins.TryRemove(key, out _);
+        foreach (var (key, thumb) in pins) RmsConnection.Pins[key] = thumb;
+    }
+
+    /// <summary>
+    /// An agent presented a CA-valid certificate other than the pinned one on an interactive connection:
+    /// always raises an alert, and replaces the pin only when the operator explicitly confirms (default No).
+    /// </summary>
+    private bool ConfirmAgentCertificateChange(MachineProfile m, string pinned, X509Certificate2 presented)
+    {
+        var newThumb = AgentAnnounce.Thumbprint(presented);
+        var prompt =
+            $"The agent at {m.DialHost}:{m.Port} ('{m.DisplayTitle}') presented a different certificate than the one saved for it.\n\n" +
+            $"Saved:     {pinned}\nPresented: {newThumb}\n\n" +
+            "This is expected only if the agent was reinstalled or its certificates were re-issued. Otherwise another " +
+            "device may be impersonating this endpoint.\n\nTrust the new certificate and connect?";
+        var accepted = !IsScreenshotRun &&
+                       MessageBox.Show(this, prompt, "Home RMS - Agent certificate changed", MessageBoxButton.YesNo,
+                           MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        ReportCertificateChange(m, pinned, presented, accepted);
+        if (!accepted) return false;
+
+        m.AgentCertThumbprint = newThumb;
+        m.AgentCertificate = Convert.ToBase64String(presented.RawData);
+        _knownAgentCerts[newThumb] = presented;
+        SyncCertificatePins();
+        _centralHub.EvictConnection(m.DialHost, m.Port);
+        MachineStore.Save(_machines);
+        return true;
+    }
+
+    private void ReportCertificateChange(MachineProfile m, string pinned, X509Certificate2 presented, bool accepted)
+    {
+        var newThumb = AgentAnnounce.Thumbprint(presented);
+        var detail = $"{m.DisplayTitle} ({m.DialHost}:{m.Port}) presented certificate {newThumb[..12]}… instead of the pinned {pinned[..Math.Min(12, pinned.Length)]}…; " +
+                     (accepted ? "the operator accepted the new certificate." : "the connection was refused and the pin kept.");
+        AddActivity("SECURITY", "Agent certificate changed: " + detail);
+        TwoFactorStore.LogSecurityEvent("Agent certificate changed: " + detail);
+        _alerts.Raise(m.DisplayTitle, m.Host, accepted ? AlertSeverity.Warning : AlertSeverity.Critical,
+            "Agent certificate changed", detail, cooldownMinutes: 10);
     }
 
     // ---------------- Add / Edit endpoint drawer ----------------

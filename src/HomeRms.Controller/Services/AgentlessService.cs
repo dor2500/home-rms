@@ -245,21 +245,97 @@ public sealed class AgentlessService
     {
         var user = profile.Username;
         var pass = profile.GetPlainPassword();
-        if (!string.IsNullOrWhiteSpace(user) && !string.IsNullOrEmpty(pass))
+        var target = $"TERMSRV/{profile.Host}";
+        // Written with CredWrite (never as a cmdkey /pass: command line, which any process can read),
+        // session-only, and removed again once mstsc had time to pick it up.
+        var stored = !string.IsNullOrWhiteSpace(user) && !string.IsNullOrEmpty(pass) && RdpCredentials.Write(target, user, pass);
+
+        try
         {
-            RunProcess("cmdkey.exe", $"/generic:TERMSRV/{profile.Host} /user:{user} /pass:\"{pass}\"");
+            var args = multimon ? $"/v:{profile.Host} /multimon" : $"/v:{profile.Host}";
+            Process.Start(new ProcessStartInfo("mstsc.exe", args) { UseShellExecute = true });
+        }
+        catch
+        {
+            if (stored) RdpCredentials.Delete(target);
+            throw;
         }
 
-        var args = multimon ? $"/v:{profile.Host} /multimon" : $"/v:{profile.Host}";
-        Process.Start(new ProcessStartInfo("mstsc.exe", args) { UseShellExecute = true });
-
-        if (!string.IsNullOrWhiteSpace(user))
+        if (stored)
         {
             _ = Task.Run(async () =>
             {
-                await Task.Delay(15000);
-                RunProcess("cmdkey.exe", $"/delete:TERMSRV/{profile.Host}");
+                try { await Task.Delay(15000); }
+                finally { RdpCredentials.Delete(target); }
             });
+        }
+    }
+
+    /// <summary>Generic "TERMSRV/host" credentials via the Windows Credential Manager API (like cmdkey /generic).</summary>
+    public static class RdpCredentials
+    {
+        private const int CredTypeGeneric = 1;
+        private const int CredPersistSession = 1;
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private struct Credential
+        {
+            public int Flags;
+            public int Type;
+            public string TargetName;
+            public string? Comment;
+            public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
+            public int CredentialBlobSize;
+            public IntPtr CredentialBlob;
+            public int Persist;
+            public int AttributeCount;
+            public IntPtr Attributes;
+            public string? TargetAlias;
+            public string UserName;
+        }
+
+        [System.Runtime.InteropServices.DllImport("advapi32.dll", EntryPoint = "CredWriteW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        private static extern bool CredWrite(ref Credential credential, int flags);
+
+        [System.Runtime.InteropServices.DllImport("advapi32.dll", EntryPoint = "CredDeleteW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        private static extern bool CredDelete(string target, int type, int flags);
+
+        public static bool Write(string target, string user, string password)
+        {
+            var blob = Encoding.Unicode.GetBytes(password);
+            var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal(blob.Length);
+            try
+            {
+                System.Runtime.InteropServices.Marshal.Copy(blob, 0, ptr, blob.Length);
+                var cred = new Credential
+                {
+                    Type = CredTypeGeneric,
+                    TargetName = target,
+                    UserName = user,
+                    CredentialBlob = ptr,
+                    CredentialBlobSize = blob.Length,
+                    Persist = CredPersistSession,
+                };
+                return CredWrite(ref cred, 0);
+            }
+            finally
+            {
+                // Wipe the plaintext copies we made.
+                System.Runtime.InteropServices.Marshal.Copy(new byte[blob.Length], 0, ptr, blob.Length);
+                System.Runtime.InteropServices.Marshal.FreeHGlobal(ptr);
+                Array.Clear(blob);
+            }
+        }
+
+        public static bool Delete(string target)
+        {
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                if (CredDelete(target, CredTypeGeneric, 0)) return true;
+                if (System.Runtime.InteropServices.Marshal.GetLastWin32Error() == 1168) return true; // ERROR_NOT_FOUND: already gone
+                Thread.Sleep(200);
+            }
+            return false;
         }
     }
 
@@ -298,16 +374,31 @@ public sealed class AgentlessService
         MachineProfile profile, string scriptBody, CancellationToken ct, int timeoutMs = 30000)
     {
         var wrapper = BuildWinRmWrapper(profile.Username, profile.GetPlainPassword(), profile.Host, scriptBody);
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(wrapper));
-        if (encoded.Length > 32000)
-            return (false, "", $"The script is too large to send over WinRM ({scriptBody.Length:N0} characters; the limit is about 9,000).");
+        if (scriptBody.Length > MaxScriptChars)
+            return (false, "", $"The script is too large to send over WinRM ({scriptBody.Length:N0} characters; the limit is {MaxScriptChars:N0}).");
+        return await RunLocalPowerShellAsync(wrapper, ct, timeoutMs);
+    }
 
-        var psi = new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}")
+    public const int MaxScriptChars = 1_000_000;
+    public const int MaxOutputChars = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// Runs <paramref name="script"/> in Windows PowerShell. The script (which embeds WinRM credentials) is
+    /// sent on stdin (<c>-Command -</c>) as one Base64 line, never on the command line where any local
+    /// process could read it. Each output stream is capped at <see cref="MaxOutputChars"/>.
+    /// </summary>
+    public static async Task<(bool Ok, string Stdout, string Stderr)> RunLocalPowerShellAsync(string script, CancellationToken ct, int timeoutMs = 30000)
+    {
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
+            "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command -")
         {
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
         };
         // If the Controller was started from a PowerShell 7 terminal, the inherited PSModulePath points
         // at PS7 modules and Windows PowerShell fails to load its own (e.g. ConvertTo-SecureString).
@@ -319,33 +410,46 @@ public sealed class AgentlessService
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeoutMs);
 
-        var outTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
-        var errTask = proc.StandardError.ReadToEndAsync(cts.Token);
+        var outTask = ReadCappedAsync(proc.StandardOutput, MaxOutputChars, cts.Token);
+        var errTask = ReadCappedAsync(proc.StandardError, MaxOutputChars, cts.Token);
         try
         {
+            // One line: the stdin reader never sees a multi-line construct, and the script runs as a
+            // whole. 'exit N' sets the exit code; the trailing check keeps -Command semantics (a failing
+            // last statement exits 1), as with the former -EncodedCommand invocation.
+            var body = script + "\nif (-not $?) { exit 1 }";
+            var line = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " +
+                       $". ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{B64(body)}'))))";
+            await proc.StandardInput.WriteLineAsync(line.AsMemory(), cts.Token);
+            proc.StandardInput.Close();
+
             await proc.WaitForExitAsync(cts.Token);
             var stdout = await outTask;
             var stderr = await errTask;
             return (proc.ExitCode == 0, stdout, stderr);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or IOException)
         {
             try { proc.Kill(true); } catch { }
-            return (false, "", "WinRM command timed out or was cancelled.");
+            return (false, "", ex is IOException ? $"PowerShell failed: {ex.Message}" : "WinRM command timed out or was cancelled.");
         }
     }
 
-    private static void RunProcess(string file, string args)
+    /// <summary>Reads a stream to the end (so the child never blocks on a full pipe) but keeps at most <paramref name="maxChars"/>.</summary>
+    private static async Task<string> ReadCappedAsync(StreamReader reader, int maxChars, CancellationToken ct)
     {
-        try
+        var sb = new StringBuilder();
+        var buffer = new char[8192];
+        var truncated = false;
+        int read;
+        while ((read = await reader.ReadAsync(buffer.AsMemory(), ct)) > 0)
         {
-            using var p = Process.Start(new ProcessStartInfo(file, args)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            });
-            p?.WaitForExit(3000);
+            var room = maxChars - sb.Length;
+            if (room > 0) sb.Append(buffer, 0, Math.Min(room, read));
+            if (read > room) truncated = true;
         }
-        catch { }
+        if (truncated) sb.Append("\n[output truncated]");
+        return sb.ToString();
     }
+
 }

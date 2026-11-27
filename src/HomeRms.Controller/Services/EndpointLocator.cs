@@ -213,6 +213,12 @@ public static class EndpointHealing
     /// </summary>
     public static HealPlan Plan(MachineProfile p, AgentSighting s, SightingMatch kind)
     {
+        // An unsigned discovery reply is not authenticated: it may never redirect (or rename, or re-address)
+        // an endpoint whose agent certificate is already known. Such endpoints follow only signed announces,
+        // or a re-resolve after a failed connection that is checked against the pinned certificate.
+        if (s.CertThumbprint is null && !string.IsNullOrWhiteSpace(p.AgentCertThumbprint))
+            return new HealPlan(null, null, null, null, null, []);
+
         var addrs = s.Addresses.Select(a => RmsNetwork.Normalize(a).ToString()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var host = p.Host.Trim();
         var hostIsIp = EndpointAddress.IsIpAddress(host) && !EndpointAddress.IsLoopbackHost(host);
@@ -245,6 +251,22 @@ public static class EndpointHealing
         return changed;
     }
 
+    /// <summary>At most this many unknown agents are added by one LAN scan (a flood of forged replies cannot fill the fleet).</summary>
+    public const int MaxDiscoveredPerScan = 16;
+
+    /// <summary>
+    /// Unsigned sightings worth adding as new endpoints: not already saved (by computer name or name host),
+    /// one per computer name, at most <paramref name="max"/>.
+    /// </summary>
+    public static List<AgentSighting> NewAgentCandidates(IEnumerable<AgentSighting> unmatched, IReadOnlyCollection<MachineProfile> saved, int max = MaxDiscoveredPerScan) =>
+        unmatched
+            .Where(s => s.CertThumbprint is null && s.Addresses.Count > 0)
+            .Where(s => !saved.Any(m => EndpointAddress.NamesEqual(m.ComputerName, s.MachineName) ||
+                                        (!m.ConnectsByIp && EndpointAddress.NamesEqual(m.Host, s.MachineName))))
+            .DistinctBy(s => EndpointAddress.ShortName(s.MachineName).ToUpperInvariant())
+            .Take(Math.Max(0, max))
+            .ToList();
+
     /// <summary>Parses one discovery packet; null when it is not a Home RMS agent reply.</summary>
     public static AgentSighting? ParseReplyPacket(byte[] buffer, IPAddress source)
     {
@@ -263,9 +285,11 @@ public static class EndpointHealing
             .Select(g =>
             {
                 var first = g.First();
-                // Sources (where replies really came from) before self-reported addresses.
+                // Sources (where replies really came from) before self-reported addresses. Self-reported
+                // addresses are unauthenticated: only those inside this PC's own subnets are kept, so a forged
+                // reply cannot point the controller at arbitrary (remote / internal) hosts.
                 var sources = g.Select(s => s.Addresses[0]);
-                var reported = g.SelectMany(s => s.Addresses.Skip(1));
+                var reported = g.SelectMany(s => s.Addresses.Skip(1)).Where(a => localSubnets.Any(n => n.Contains(a)));
                 var ranked = EndpointAddress.Rank(sources, localSubnets)
                     .Concat(EndpointAddress.Rank(reported, localSubnets)).Distinct().ToList();
                 return first with { Addresses = ranked };
@@ -500,6 +524,40 @@ public static class EndpointLocator
     {
         sightings ??= await DiscoverAsync(TimeSpan.FromMilliseconds(1500), ct);
         return Heal(machines, sightings, save, log);
+    }
+
+    /// <summary>
+    /// The TLS certificate the server at <paramref name="address"/>:<paramref name="port"/> presents (the
+    /// handshake is aborted right after it is received; nothing is sent). Null when nothing answers TLS in time.
+    /// </summary>
+    public static async Task<System.Security.Cryptography.X509Certificates.X509Certificate2?> PeekServerCertificateAsync(
+        string address, int port, TimeSpan timeout, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeout);
+        System.Security.Cryptography.X509Certificates.X509Certificate2? seen = null;
+        try
+        {
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(address.Trim('[', ']'), port, cts.Token);
+            using var ssl = new System.Net.Security.SslStream(tcp.GetStream(), leaveInnerStreamOpen: false);
+            await ssl.AuthenticateAsClientAsync(new System.Net.Security.SslClientAuthenticationOptions
+            {
+                TargetHost = address.Trim('[', ']'),
+                RemoteCertificateValidationCallback = (_, cert, _, _) =>
+                {
+                    if (cert is not null)
+                        seen = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(cert.GetRawCertData());
+                    return false; // only looking: never complete the handshake
+                },
+            }, cts.Token);
+        }
+        catch (Exception ex) when (ex is System.Security.Authentication.AuthenticationException or System.IO.IOException or SocketException or OperationCanceledException)
+        {
+            // Expected: the handshake is refused on purpose once the certificate was seen.
+        }
+        ct.ThrowIfCancellationRequested();
+        return seen;
     }
 
     /// <summary>True when the computer name resolves (OS resolver) to <paramref name="ip"/>.</summary>
