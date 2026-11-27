@@ -87,7 +87,7 @@ public static class SecureDirectory
     {
         // An elevated admin creating the folder may end up as its owner: fine, it is an administrator.
         using var id = WindowsIdentity.GetCurrent();
-        return sid.Equals(id.User) && IsElevated();
+        return id.User is not null && sid.Equals(id.User) && IsElevated();
     }
 
     private static DirectorySecurity BuildAcl(bool withOwner)
