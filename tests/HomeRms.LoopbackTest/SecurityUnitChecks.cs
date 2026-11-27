@@ -100,6 +100,35 @@ static class SecurityUnitChecks
             }
         }
 
+        // File manager: a junction in the parent chain must not hide a protected target
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var usersDir = Path.GetDirectoryName(profile)!;
+        var jroot = Path.Combine(Path.GetTempPath(), $"homerms-junction-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(jroot);
+        var junction = Path.Combine(jroot, "users-link");
+        try
+        {
+            var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{usersDir}\"")
+                { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+            mk.WaitForExit(10_000);
+            if (Directory.Exists(junction))
+            {
+                var viaJunction = Path.Combine(junction, Path.GetFileName(profile));
+                Check(SafePath.IsProtected(viaJunction), $"user profile reached through a junction is protected ({viaJunction})");
+                Check(!SafePath.IsProtected(junction), "the junction itself (only the link is removed) is not protected");
+                Check(!SafePath.IsProtected(Path.Combine(viaJunction, "Desktop", "file.txt")), "files inside the profile stay manageable");
+            }
+            else failures.Add("security unit: could not create a test junction");
+            var docsAndSettings = Path.Combine(Path.GetPathRoot(profile)!, "Documents and Settings", Path.GetFileName(profile));
+            if (Directory.Exists(Path.GetDirectoryName(docsAndSettings)))
+                Check(SafePath.IsProtected(docsAndSettings), $"'{docsAndSettings}' is protected");
+        }
+        finally
+        {
+            try { if (Directory.Exists(junction)) Directory.Delete(junction); } catch { }
+            try { Directory.Delete(jroot, recursive: false); } catch { }
+        }
+
         Console.WriteLine($"[test] Security unit checks -> {(failures.Count == before ? "all passed" : $"{failures.Count - before} failed")}");
     }
 

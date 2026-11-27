@@ -91,9 +91,84 @@ public static class SafePath
 
     /// <summary>
     /// Locations that must never be deleted or renamed: drive roots / "/", the Windows directory and
-    /// a few top-level system folders on Windows, and every top-level directory on Unix (/etc, /usr ...).
+    /// a few top-level system folders on Windows, and on Unix every top-level directory (/etc, /usr ...),
+    /// the direct children of /usr, /etc, /boot and /home, and /var/lib. Links in the parent chain are
+    /// resolved first, so a junction such as C:\Documents and Settings cannot reach a protected target.
     /// </summary>
     public static bool IsProtected(string normalizedFullPath)
+    {
+        if (IsProtectedLexical(normalizedFullPath)) return true;
+        // Junctions / symlinks in the PARENT chain (C:\Documents and Settings\<user> -> C:\Users\<user>)
+        // must not hide a protected target. The leaf itself is not followed: deleting or renaming a link
+        // only affects the link, never its target.
+        var resolved = ResolveParentLinks(normalizedFullPath);
+        return resolved is not null && !SamePath(resolved, normalizedFullPath) && IsProtectedLexical(resolved);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="path"/> with every link in its parent directories resolved to its final
+    /// target (the last segment is kept as is), or null when nothing could be resolved.
+    /// </summary>
+    public static string? ResolveParentLinks(string path)
+    {
+        try
+        {
+            var parent = Path.GetDirectoryName(TrimTrailingSeparator(path));
+            var leaf = Path.GetFileName(TrimTrailingSeparator(path));
+            if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(leaf)) return null;
+            var real = (OperatingSystem.IsWindows() ? FinalPathWindows(parent) : null) ?? ResolveComponents(parent);
+            return real is null ? null : Path.Combine(real, leaf);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Walks the path from the root, replacing each link component by its final target.</summary>
+    private static string? ResolveComponents(string path)
+    {
+        var root = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(root)) return null;
+        var current = root;
+        var hops = 0;
+        foreach (var segment in path[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            var info = new DirectoryInfo(current);
+            if (!info.Exists) return null;
+            if (info.LinkTarget is null) continue;
+            if (++hops > 40) return null; // link loop
+            if (info.ResolveLinkTarget(returnFinalTarget: true) is not { } target) return null;
+            current = TrimTrailingSeparator(Path.GetFullPath(target.FullName));
+        }
+        return current;
+    }
+
+    private const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr sa,
+        uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle handle, char[] buffer, uint size, uint flags);
+
+    /// <summary>GetFinalPathNameByHandle of an existing directory (follows every junction / symlink / mount point).</summary>
+    private static string? FinalPathWindows(string dir)
+    {
+        using var h = CreateFileW(dir, 0, 7 /* read|write|delete */, IntPtr.Zero, 3 /* OPEN_EXISTING */, FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero);
+        if (h.IsInvalid) return null;
+        var buffer = new char[32_768];
+        var n = GetFinalPathNameByHandleW(h, buffer, (uint)buffer.Length, 0);
+        if (n == 0 || n >= buffer.Length) return null;
+        var p = new string(buffer, 0, (int)n);
+        if (p.StartsWith(@"\\?\UNC\", StringComparison.Ordinal)) return null; // not a local path
+        if (p.StartsWith(@"\\?\", StringComparison.Ordinal)) p = p[4..];
+        return TrimTrailingSeparator(p);
+    }
+
+    private static readonly string[] UnixProtectedChildrenOf = ["/usr", "/etc", "/boot", "/home"];
+    private static readonly string[] UnixProtectedExact = ["/var/lib", "/var/log", "/root"];
+
+    private static bool IsProtectedLexical(string normalizedFullPath)
     {
         // Expand 8.3 aliases first: C:\PROGRA~1 must be treated exactly like C:\Program Files.
         var full = TrimTrailingSeparator(ExpandShortNames(normalizedFullPath));
@@ -106,7 +181,11 @@ public static class SafePath
         if (!OperatingSystem.IsWindows())
         {
             // "/x" (one segment below the root) = system top-level directory
-            return full.Count(c => c == '/') <= 1;
+            if (full.Count(c => c == '/') <= 1) return true;
+            // Direct children of /usr, /etc, /boot (system trees, kernels) and /home (whole home dirs)
+            var parentDir = Path.GetDirectoryName(full);
+            if (parentDir is not null && UnixProtectedChildrenOf.Any(d => SamePath(parentDir, d))) return true;
+            return UnixProtectedExact.Any(d => SamePath(full, d));
         }
 
         var winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
