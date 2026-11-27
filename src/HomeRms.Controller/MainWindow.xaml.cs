@@ -918,72 +918,81 @@ public partial class MainWindow : Window
     /// <summary>Probes one endpoint and updates its card state (agents: a GetAgentInfo round trip).</summary>
     private async Task ProbeOneAsync(MachineProfile m)
     {
-                if (m == _connectedProfile && _conn is not null)
-                {
-                    m.IsOnline = true;
-                    m.IsConnected = true;
-                    m.StatusLabel = "Connected";
-                    return;
-                }
+        if (m == _connectedProfile && _conn is not null)
+        {
+            m.IsOnline = true;
+            m.IsConnected = true;
+            m.StatusLabel = "Connected";
+            return;
+        }
 
-                if (m.IsAgentless)
-                {
-                    var res = await _agentless.ProbeAsync(m);
-                    m.IsOnline = res.Ok;
-                    m.IsConnected = false;
-                    m.StatusLabel = res.Ok ? "WinRM Ready" : "Offline";
-                    m.LatencyMs = res.LatencyMs;
-                    m.CpuPercent = res.Cpu;
-                    m.RamPercent = res.Ram;
-                    m.OsName = res.Os;
-                    m.UserAndOs = $"{res.User} • Agentless";
-                    _alerts.EvaluateSample(m.DisplayTitle, m.Host, res.Ok, res.Cpu, res.Ram);
-                    return;
-                }
+        // Agentless (WinRM) and SSH appliances have no telemetry stream: their probe is the only source of
+        // CPU / RAM, so it evaluates the load alerts too.
+        if (m.IsAgentless)
+        {
+            var res = await _agentless.ProbeAsync(m);
+            m.IsOnline = res.Ok;
+            m.IsConnected = false;
+            m.StatusLabel = res.Ok ? "WinRM Ready" : "Offline";
+            m.LatencyMs = res.LatencyMs;
+            m.CpuPercent = res.Cpu;
+            m.RamPercent = res.Ram;
+            m.OsName = res.Os;
+            m.UserAndOs = $"{res.User} • Agentless";
+            _alerts.EvaluateSample(m.DisplayTitle, m.Host, res.Ok, res.Cpu, res.Ram);
+            return;
+        }
 
-                if (m.IsAppliance)
-                {
-                    var res = await _ssh.ProbeAsync(m);
-                    m.IsOnline = res.Online;
-                    m.IsConnected = false;
-                    m.StatusLabel = res.StatusText;
-                    m.LatencyMs = res.LatencyMs;
-                    m.CpuPercent = res.CpuPercent;
-                    m.RamPercent = res.RamPercent;
-                    m.UserAndOs = res.ServicesSummary;
-                    _alerts.EvaluateSample(m.DisplayTitle, m.Host, res.Online, res.CpuPercent, res.RamPercent);
-                    return;
-                }
+        if (m.IsAppliance)
+        {
+            var res = await _ssh.ProbeAsync(m);
+            m.IsOnline = res.Online;
+            m.IsConnected = false;
+            m.StatusLabel = res.StatusText;
+            m.LatencyMs = res.LatencyMs;
+            m.CpuPercent = res.CpuPercent;
+            m.RamPercent = res.RamPercent;
+            m.UserAndOs = res.ServicesSummary;
+            _alerts.EvaluateSample(m.DisplayTitle, m.Host, res.Online, res.CpuPercent, res.RamPercent);
+            return;
+        }
 
-                try
-                {
-                    var sw = Stopwatch.StartNew();
-                    using var temp = new RmsConnection(m.DialHost, m.Port);
-                    var info = await temp.Client.GetAgentInfoAsync(
-                        new Empty(), deadline: DateTime.UtcNow.AddSeconds(2.5));
-                    sw.Stop();
-                    m.IsOnline = true;
-                    m.IsConnected = false;
-                    m.StatusLabel = "Online";
-                    m.LatencyMs = (int)Math.Max(1, sw.ElapsedMilliseconds);
-                    m.OsName = info.OsVersion;
-                    m.UserAndOs = $"{info.LoggedInUser} • {info.PrimaryScreenWidth}×{info.PrimaryScreenHeight}";
-                    RecordAgentContact(m, temp, info); // computer name, IP reached, certificate, last seen (MainWindow.Locator.cs)
-                    // Real CPU / RAM / disk values come from the live telemetry stream (TelemetryHub);
-                    // the probe only tracks reachability for the offline alert.
-                    _alerts.EvaluateSample(m.DisplayTitle, m.Host, true, m.CpuPercent, m.RamPercent);
-                }
-                catch (Exception ex)
-                {
-                    // Offline is the expected outcome for a powered-off endpoint; the reason goes to the card tooltip only.
-                    Debug.WriteLine($"Probe of {m.DisplayTitle} ({m.DialHost}:{m.Port}) failed: {Short(ex)}");
-                    m.IsOnline = false;
-                    m.IsConnected = false;
-                    m.StatusLabel = "Offline";
-                    m.LatencyMs = 0;
-                    _alerts.EvaluateSample(m.DisplayTitle, m.Host, false, 0, 0);
-                }
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            // The shared pool's channel (same one TelemetryHub / feature views use): no new TLS channel per probe.
+            var conn = _pool.Get(m);
+            var info = await conn.Client.GetAgentInfoAsync(
+                new Empty(), deadline: DateTime.UtcNow.AddSeconds(2.5));
+            sw.Stop();
+            m.IsOnline = true;
+            m.IsConnected = false;
+            m.StatusLabel = "Online";
+            m.LatencyMs = (int)Math.Max(1, sw.ElapsedMilliseconds);
+            m.OsName = info.OsVersion;
+            m.UserAndOs = $"{info.LoggedInUser} • {info.PrimaryScreenWidth}×{info.PrimaryScreenHeight}";
+            RecordAgentContact(m, conn, info); // computer name, IP reached, certificate, last seen (MainWindow.Locator.cs)
+            ReportReachability(m, online: true);
+        }
+        catch (Exception ex)
+        {
+            // Offline is the expected outcome for a powered-off endpoint; the reason goes to the card tooltip only.
+            Debug.WriteLine($"Probe of {m.DisplayTitle} ({m.DialHost}:{m.Port}) failed: {Short(ex)}");
+            m.IsOnline = false;
+            m.IsConnected = false;
+            m.StatusLabel = "Offline";
+            m.LatencyMs = 0;
+            ReportReachability(m, online: false);
+        }
     }
+
+    /// <summary>
+    /// Agent probes only report reachability (the offline alert). CPU / RAM / disk alerts for agents come from
+    /// the live telemetry stream (TelemetryHub); re-evaluating the card's last values here would raise
+    /// duplicate alerts from stale numbers, so the load figures passed are 0 (below every threshold).
+    /// </summary>
+    private void ReportReachability(MachineProfile m, bool online) =>
+        _alerts.EvaluateSample(m.DisplayTitle, m.Host, online, cpuPercent: 0, ramPercent: 0);
 
     // ---------------- Connection & Card Quick Actions ----------------
     private async void OnCardConnectClick(object sender, RoutedEventArgs e)
@@ -1104,13 +1113,15 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(host)) host = "localhost";
         var port = target?.Port ?? (int.TryParse(PortBox.Text, out var p) ? p : 7443);
 
+        RmsConnection? conn = null;
+        MachineProfile? markedProfile = null; // profile this attempt marked as connected (rolled back on failure)
         try
         {
             StatusText.Text = $"Establishing Mutual-TLS handshake with {host}:{port}…";
             SetBadge("Connecting…", Tone.Caution);
 
             var sw = Stopwatch.StartNew();
-            var conn = new RmsConnection(host, port);
+            conn = new RmsConnection(host, port);
             try
             {
                 try
@@ -1159,8 +1170,13 @@ public partial class MainWindow : Window
             }
             sw.Stop();
             _conn = conn;
-            _frameWidth = _agentInfo.PrimaryScreenWidth;
-            _frameHeight = _agentInfo.PrimaryScreenHeight;
+            _selectedMonitorIndex = 0; // a new endpoint starts on its first display, not "All-in-One"
+            // Headless agents may report 0x0: keep a usable size until the first frame arrives.
+            if (_agentInfo.PrimaryScreenWidth > 0 && _agentInfo.PrimaryScreenHeight > 0)
+            {
+                _frameWidth = _agentInfo.PrimaryScreenWidth;
+                _frameHeight = _agentInfo.PrimaryScreenHeight;
+            }
 
             var rtt = (int)Math.Max(1, sw.ElapsedMilliseconds);
 
@@ -1170,6 +1186,7 @@ public partial class MainWindow : Window
             {
                 if (RecordAgentContact(profile, conn, _agentInfo)) MachineStore.Save(_machines);
                 _connectedProfile = profile;
+                markedProfile = profile;
                 profile.IsOnline = true;
                 profile.IsConnected = true;
                 profile.StatusLabel = "Connected";
@@ -1197,7 +1214,18 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            _conn = null;
+            // Roll back whatever this attempt set up: the channel (GrpcChannel) is disposed, and a profile it
+            // already marked as connected goes back to a plain state, so the UI never shows "Connected"
+            // without a connection. A connection that is not ours (_conn set elsewhere) is left alone.
+            if (conn is not null && ReferenceEquals(_conn, conn)) _conn = null;
+            if (_conn is null) _agentInfo = null; // may already hold this attempt's GetAgentInfo answer
+            if (markedProfile is not null)
+            {
+                markedProfile.IsConnected = false;
+                markedProfile.StatusLabel = markedProfile.IsOnline ? "Online" : "Offline";
+                if (ReferenceEquals(_connectedProfile, markedProfile)) _connectedProfile = null;
+            }
+            try { conn?.Dispose(); } catch { /* already disposed (relocation path) */ }
             SetBadge("Connection failed", Tone.Critical);
             StatusText.Text = "Could not connect: " + Short(ex);
             AddActivity("ALERT", $"mTLS connection to {host}:{port} failed: {Short(ex)}");
@@ -1213,11 +1241,13 @@ public partial class MainWindow : Window
     {
         var prevName = _agentInfo?.MachineName ?? _connectedProfile?.DisplayTitle ?? "endpoint";
         StopStream();
+        CloseDetachedMonitor(); // its stream runs on the connection disposed below
         try { _shellCall?.Dispose(); } catch { }
         _shellCall = null;
         _conn?.Dispose();
         _conn = null;
         _agentInfo = null;
+        _selectedMonitorIndex = 0; // "All-in-One" does not carry over to the next endpoint
 
         if (_connectedProfile is not null)
         {
@@ -1511,6 +1541,7 @@ public partial class MainWindow : Window
 
     private async Task PumpShellOutputAsync(AsyncDuplexStreamingCall<ShellInput, ShellOutput> call)
     {
+        string? reason = null;
         try
         {
             await foreach (var msg in call.ResponseStream.ReadAllAsync())
@@ -1523,9 +1554,30 @@ public partial class MainWindow : Window
                 });
             }
         }
-        catch (Exception ex) when (ex is RpcException or ObjectDisposedException)
+        catch (Exception ex)
         {
-            Dispatcher.Invoke(() => ShellOutput.AppendText($"\r\n[shell stream closed: {Short(ex)}]\r\n"));
+            // Every failure is observed here (this task is never awaited).
+            reason = Short(ex);
+        }
+        finally
+        {
+            try
+            {
+                // When the stream ends (remote shell exited, agent restarted, network drop) forget the call so the
+                // next command opens a new shell instead of writing into a dead stream. Disconnect() may already
+                // have replaced / disposed it: then there is nothing to do or report.
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!ReferenceEquals(_shellCall, call)) return;
+                    _shellCall = null;
+                    try { call.Dispose(); } catch { /* already torn down */ }
+                    ShellOutput.AppendText(reason is null
+                        ? "\r\n[session ended]\r\n"
+                        : $"\r\n[shell stream closed: {reason}]\r\n[session ended]\r\n");
+                    ShellOutput.ScrollToEnd();
+                });
+            }
+            catch { /* window closing: the dispatcher is gone */ }
         }
     }
 
@@ -1609,8 +1661,9 @@ public partial class MainWindow : Window
         ShellOutput.AppendText($"\r\nPS {_agentInfo?.MachineName}> {line}\r\n");
         ShellOutput.ScrollToEnd();
 
+        var shellCall = _shellCall;
         await _shellWriteLock.WaitAsync();
-        try { await _shellCall.RequestStream.WriteAsync(new ShellInput { Data = line }); }
+        try { await shellCall.RequestStream.WriteAsync(new ShellInput { Data = line }); }
         catch (Exception ex) { ShellOutput.AppendText($"[send failed: {Short(ex)}]\r\n"); }
         finally { _shellWriteLock.Release(); }
     }
@@ -1701,6 +1754,10 @@ public partial class MainWindow : Window
 
     private async void OnMonitorSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Picking a display in the combo leaves "All-in-One" (-1); the quick buttons set the index themselves.
+        if (MonitorCombo is null || MonitorCombo.SelectedIndex < 0) return; // list being refilled
+        _selectedMonitorIndex = MonitorCombo.SelectedIndex;
+        if (_suppressMonitorRestart) return;
         if (_streamCts is not null && _conn is not null)
             await RestartStreamAsync("Switching display…");
     }

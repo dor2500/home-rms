@@ -26,7 +26,8 @@ public partial class MainWindow
     private readonly AlertCenterService _alerts = new();
     private Window? _detachedMonitorWindow;
     private CancellationTokenSource? _detachedMonitorCts;
-    private int _selectedMonitorIndex;
+    private int _selectedMonitorIndex; // -1 = All-in-One (every display side by side)
+    private bool _suppressMonitorRestart;
 
     private MachineProfile? SelectedMachine => MachinesList.SelectedItem as MachineProfile;
 
@@ -178,10 +179,11 @@ public partial class MainWindow
     private void OnSaveAlertThresholdsClick(object sender, RoutedEventArgs e)
     {
         var t = _alerts.Thresholds;
-        if (double.TryParse(CpuThresholdBox.Text, out var cpu)) t.CpuThresholdPercent = Math.Clamp(cpu, 10, 100);
-        if (double.TryParse(RamThresholdBox.Text, out var ram)) t.RamThresholdPercent = Math.Clamp(ram, 10, 100);
-        if (double.TryParse(DiskThresholdBox.Text, out var dsk)) t.DiskFreeMinPercent = Math.Clamp(dsk, 1, 90);
-        if (double.TryParse(TempThresholdBox.Text, out var tmp)) t.TempThresholdC = Math.Clamp(tmp, 40, 115);
+        // '.' or ',' as decimal separator, whatever the Windows region ("85,5" must not become 855).
+        if (Util.UiParsing.TryParseDouble(CpuThresholdBox.Text, out var cpu)) t.CpuThresholdPercent = Math.Clamp(cpu, 10, 100);
+        if (Util.UiParsing.TryParseDouble(RamThresholdBox.Text, out var ram)) t.RamThresholdPercent = Math.Clamp(ram, 10, 100);
+        if (Util.UiParsing.TryParseDouble(DiskThresholdBox.Text, out var dsk)) t.DiskFreeMinPercent = Math.Clamp(dsk, 1, 90);
+        if (Util.UiParsing.TryParseDouble(TempThresholdBox.Text, out var tmp)) t.TempThresholdC = Math.Clamp(tmp, 40, 115);
 
         t.AlertOnBlockedSite = AlertBlockedSiteCheck.IsChecked == true;
         t.AlertOnOffline = AlertOfflineCheck.IsChecked == true;
@@ -210,9 +212,14 @@ public partial class MainWindow
     private async void OnQuickMonitorSwitchClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || !int.TryParse(btn.Tag?.ToString(), out var idx)) return;
-        _selectedMonitorIndex = idx;
         if (idx >= 0 && idx < MonitorCombo.Items.Count)
-            MonitorCombo.SelectedIndex = idx;
+        {
+            // This handler restarts the stream itself: the combo's own restart would start a second one.
+            _suppressMonitorRestart = true;
+            try { MonitorCombo.SelectedIndex = idx; }
+            finally { _suppressMonitorRestart = false; }
+        }
+        _selectedMonitorIndex = idx;
 
         if (_streamCts is not null)
         {
@@ -233,9 +240,7 @@ public partial class MainWindow
 
         if (_detachedMonitorWindow is not null)
         {
-            _detachedMonitorCts?.Cancel();
-            _detachedMonitorWindow.Close();
-            _detachedMonitorWindow = null;
+            CloseDetachedMonitor();
             return;
         }
 
@@ -262,7 +267,11 @@ public partial class MainWindow
         var cts = new CancellationTokenSource();
         _detachedMonitorCts = cts;
         _detachedMonitorWindow = win;
-        win.Closed += (_, _) => { cts.Cancel(); _detachedMonitorWindow = null; };
+        win.Closed += (_, _) =>
+        {
+            cts.Cancel();
+            if (ReferenceEquals(_detachedMonitorWindow, win)) _detachedMonitorWindow = null;
+        };
         win.Show();
 
         var conn = _conn;
@@ -270,6 +279,7 @@ public partial class MainWindow
         var settings = CurrentStreamSettings();
         var request = StreamPresets.ToRequest(settings with { Fps = Math.Min(settings.Fps, 30), MaxWidth = 0 },
             Environment.UserName, monitorIndex: 1, supportsTiles: false);
+        var slot = new DetachedFrameSlot();
         _ = Task.Run(async () =>
         {
             try
@@ -278,18 +288,36 @@ public partial class MainWindow
 
                 while (await call.ResponseStream.MoveNext(cts.Token))
                 {
-                    var bytes = call.ResponseStream.Current.Jpeg.ToByteArray();
-                    if (bytes.Length == 0) continue;
+                    var jpeg = call.ResponseStream.Current.Jpeg;
+                    if (jpeg.IsEmpty) continue;
+
+                    // Decode on this worker thread (frozen bitmaps can cross to the UI thread)...
+                    BitmapSource bmp;
+                    try
+                    {
+                        using var ms = new MemoryStream(jpeg.ToByteArray(), writable: false);
+                        var bi = new BitmapImage();
+                        bi.BeginInit();
+                        bi.CacheOption = BitmapCacheOption.OnLoad;
+                        bi.StreamSource = ms;
+                        bi.EndInit();
+                        bi.Freeze();
+                        bmp = bi;
+                    }
+                    catch (Exception decodeEx) when (decodeEx is not OperationCanceledException)
+                    {
+                        continue; // one corrupt frame: wait for the next one
+                    }
+
+                    // ...and paint latest-frame-wins: at most one paint is queued on the dispatcher; frames that
+                    // arrive while it waits replace each other instead of piling up.
+                    Interlocked.Exchange(ref slot.Latest, bmp);
+                    if (Interlocked.CompareExchange(ref slot.PaintQueued, 1, 0) != 0) continue;
                     _ = Dispatcher.BeginInvoke(() =>
                     {
-                        using var ms = new MemoryStream(bytes);
-                        var bmp = new BitmapImage();
-                        bmp.BeginInit();
-                        bmp.CacheOption = BitmapCacheOption.OnLoad;
-                        bmp.StreamSource = ms;
-                        bmp.EndInit();
-                        bmp.Freeze();
-                        img.Source = bmp;
+                        Volatile.Write(ref slot.PaintQueued, 0);
+                        var latest = Interlocked.Exchange(ref slot.Latest, null);
+                        if (latest is not null && !cts.IsCancellationRequested) img.Source = latest;
                     });
                 }
             }
@@ -299,9 +327,27 @@ public partial class MainWindow
             }
             catch
             {
-                // Window closed / console locked: the stream was cancelled on purpose.
+                // Window closed / console locked / disconnected: the stream was cancelled on purpose.
             }
         }, cts.Token);
+    }
+
+    /// <summary>Hand-off between the detached-window stream worker and the UI thread.</summary>
+    private sealed class DetachedFrameSlot
+    {
+        public BitmapSource? Latest;
+        public int PaintQueued;
+    }
+
+    /// <summary>Stops the detached "Screen 2" stream and closes its window (Disconnect, toggle, lock).</summary>
+    private void CloseDetachedMonitor()
+    {
+        _detachedMonitorCts?.Cancel();
+        _detachedMonitorCts = null;
+        var win = _detachedMonitorWindow;
+        _detachedMonitorWindow = null;
+        try { win?.Close(); }
+        catch (InvalidOperationException) { /* already closing */ }
     }
 
     private void OnLaunchAgentlessRdpClick(object sender, RoutedEventArgs e)
