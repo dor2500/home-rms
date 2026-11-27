@@ -73,17 +73,17 @@ public sealed class MachineProfile : INotifyPropertyChanged
 
     [JsonIgnore]
     public IBrush DotBrush => IsConnected
-        ? new SolidColorBrush(Color.FromRgb(59, 130, 246))
+        ? new SolidColorBrush(Color.FromRgb(198, 244, 50))   // lime: active session
         : IsOnline
-            ? new SolidColorBrush(Color.FromRgb(34, 197, 94))
-            : new SolidColorBrush(Color.FromRgb(107, 114, 128));
+            ? new SolidColorBrush(Color.FromRgb(74, 222, 128))
+            : new SolidColorBrush(Color.FromRgb(133, 131, 122));
 
     [JsonIgnore]
     public IBrush BadgeBackground => IsConnected
-        ? new SolidColorBrush(Color.FromArgb(45, 59, 130, 246))
+        ? new SolidColorBrush(Color.FromArgb(46, 198, 244, 50))
         : IsOnline
-            ? new SolidColorBrush(Color.FromArgb(40, 34, 197, 94))
-            : new SolidColorBrush(Color.FromArgb(35, 107, 114, 128));
+            ? new SolidColorBrush(Color.FromArgb(36, 74, 222, 128))
+            : new SolidColorBrush(Color.FromArgb(36, 133, 131, 122));
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? prop = null)

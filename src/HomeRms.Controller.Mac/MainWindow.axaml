@@ -6,44 +6,54 @@
         Width="1360" Height="840"
         MinWidth="1020" MinHeight="680"
         Icon="avares://HomeRmsController/Assets/controller.ico"
-        Background="#07080C"
-        Foreground="#F8FAFC"
+        Background="{DynamicResource CanvasBrush}"
+        Foreground="{DynamicResource TextBrush}"
         KeyDown="OnWindowKeyDown"
         KeyUp="OnWindowKeyUp"
         WindowStartupLocation="CenterScreen">
 
     <Grid RowDefinitions="Auto,*">
 
-        <!-- ==================== TOP GLOBAL COMMAND BAR ==================== -->
-        <Border x:Name="TopBarBorder" Grid.Row="0" Background="#10131D" BorderBrush="#23293B" BorderThickness="0,0,0,1" Padding="18,11">
+        <!-- ==================== HEADER ==================== -->
+        <Border x:Name="TopBarBorder" Grid.Row="0" Background="{DynamicResource CanvasBrush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,12,20,12">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
-                    <ComboBox x:Name="ThemeCombo" Width="96" SelectedIndex="1" SelectionChanged="OnThemeComboChanged">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                    <ComboBox x:Name="ThemeCombo" Width="118" SelectedIndex="1" SelectionChanged="OnThemeComboChanged"
+                              ToolTip.Tip="Theme">
                         <ComboBoxItem Content="System" Tag="System"/>
-                        <ComboBoxItem Content="Dark" Tag="Dark"/>
+                        <ComboBoxItem Content="Obsidian" Tag="Dark"/>
                         <ComboBoxItem Content="Light" Tag="Light"/>
                     </ComboBox>
-                    <Button x:Name="UpdateBtn" Content="↻ Updates" FontSize="11.5" Padding="10,5"
+                    <Button x:Name="UpdateBtn" Content="↻ Updates" FontSize="12" Padding="12,7"
                             Click="OnCheckOrApplyUpdateClick"/>
-                    <Border Background="#131824" BorderBrush="#23293B" BorderThickness="1" CornerRadius="8" Padding="11,6" VerticalAlignment="Center">
-                        <TextBlock Text="🔒 mTLS PKI" FontSize="11.5" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                    <Border Classes="pill" Padding="11,6">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentFillBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="mTLS PKI" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Text2Brush}"/>
+                        </StackPanel>
                     </Border>
-                    <Button x:Name="ProbeBtn" Content="↻ Scan LAN" Click="OnProbeMachinesClick"/>
-                    <Button x:Name="ConnectBtn" Content="Connect" Width="128" HorizontalContentAlignment="Center"
-                            Background="#0284C7" BorderBrush="#38BDF8" Foreground="White" Click="OnConnectClick"/>
+                    <Button x:Name="ProbeBtn" Content="Scan LAN" Click="OnProbeMachinesClick"/>
+                    <Button x:Name="ConnectBtn" Classes="primary" Content="Connect" Width="124" HorizontalContentAlignment="Center"
+                            Click="OnConnectClick"/>
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="12">
-                    <Image Source="avares://HomeRmsController/Assets/controller.png" Width="34" Height="34"/>
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                        <TextBlock Text="HOME RMS" FontSize="14.5" FontWeight="Bold"/>
-                        <TextBlock Text="Fleet Command" FontSize="10.5" Foreground="#94A3B8"/>
+                <Grid ColumnDefinitions="Auto,14,Auto,14,Auto,14,Auto,14,*" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Image Source="avares://HomeRmsController/Assets/controller.png" Width="32" Height="32"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Home RMS" Classes="display" FontSize="17"/>
+                            <TextBlock Text="FLEET COMMAND" Classes="label" FontSize="9.5"/>
+                        </StackPanel>
                     </StackPanel>
 
-                    <Border Background="#0C0F17" BorderBrush="#23293B" BorderThickness="1" CornerRadius="9" Padding="10,3">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
-                            <TextBlock Text="Target:" FontSize="11.5" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="MachineSwitcher" Width="230" Background="Transparent" BorderThickness="0"
+                    <Border Grid.Column="2" Width="1" Height="28" Background="{DynamicResource LineBrush}" VerticalAlignment="Center"/>
+
+                    <Border Grid.Column="4" Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                            CornerRadius="10" Padding="12,2,4,2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                            <TextBlock Text="TARGET" Classes="label" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="MachineSwitcher" Width="200" Background="Transparent" BorderThickness="0"
                                       SelectionChanged="OnMachineSwitcherChanged">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="models:MachineProfile">
@@ -54,98 +64,106 @@
                         </StackPanel>
                     </Border>
 
-                    <Border x:Name="ConnBadgeBorder" Background="#256B7280" CornerRadius="7" Padding="10,4" VerticalAlignment="Center">
-                        <TextBlock x:Name="ConnBadgeText" Text="Disconnected" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                    <Border x:Name="ConnBadgeBorder" Grid.Column="6" Background="#14FFFFFF" CornerRadius="999" Padding="11,4" VerticalAlignment="Center">
+                        <TextBlock x:Name="ConnBadgeText" Text="Disconnected" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>
                     </Border>
 
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="TargetTitleText" Text="No active session" FontSize="13" FontWeight="SemiBold"/>
+                    <StackPanel Grid.Column="8" VerticalAlignment="Center">
+                        <TextBlock x:Name="TargetTitleText" Text="No active session" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                         <TextBlock x:Name="StatusText" Text="Select a machine in Fleet or Scan LAN to connect."
-                                   FontSize="11" Foreground="#94A3B8" MaxWidth="360" TextTrimming="CharacterEllipsis"/>
+                                   FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                </StackPanel>
+                </Grid>
             </DockPanel>
         </Border>
 
-        <!-- ==================== MAIN BODY: SLIM ICON RAIL + WORKSPACE ==================== -->
+        <!-- ==================== BODY: SLIM ICON RAIL + WORKSPACE ==================== -->
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
 
-            <Border x:Name="RailBorder" Grid.Column="0" Width="76" Background="#10131D" BorderBrush="#23293B" BorderThickness="0,0,1,0" Padding="0,12">
+            <Border x:Name="RailBorder" Grid.Column="0" Width="80" Background="{DynamicResource CanvasBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0" Padding="0,14">
                 <StackPanel>
                     <RadioButton x:Name="NavFleet" Classes="rail" GroupName="Nav" IsChecked="True" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="🌐" FontSize="19" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Fleet" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                        <StackPanel>
+                            <PathIcon Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z"/>
+                            <TextBlock Text="Fleet"/>
                         </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="NavDesktop" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="🖥️" FontSize="19" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Desktop" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                        <StackPanel>
+                            <PathIcon Data="F0 M2,4 H22 V17 H2 Z M4,6 V15 H20 V6 Z M8,19 H16 V21 H8 Z"/>
+                            <TextBlock Text="Desktop"/>
                         </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="NavInventory" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="📊" FontSize="19" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Monitor" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                        <StackPanel>
+                            <PathIcon Data="M3,13 H7 V21 H3 Z M10,8 H14 V21 H10 Z M17,3 H21 V21 H17 Z"/>
+                            <TextBlock Text="Monitor"/>
                         </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="NavShell" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="⌨️" FontSize="19" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Shell" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                        <StackPanel>
+                            <PathIcon Data="F0 M2,4 H22 V20 H2 Z M4,6 V18 H20 V6 Z M6,9.4 L7.4,8 L12,12.5 L7.4,17 L6,15.6 L9.2,12.5 Z M12.5,15 H18 V17 H12.5 Z"/>
+                            <TextBlock Text="Shell"/>
                         </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="NavDeploy" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="📦" FontSize="19" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Deploy" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                        <StackPanel>
+                            <PathIcon Data="M11,3 H13 V11.6 L16.3,8.3 L17.7,9.7 L12,15.4 L6.3,9.7 L7.7,8.3 L11,11.6 Z M4,18 H20 V21 H4 Z"/>
+                            <TextBlock Text="Deploy"/>
                         </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="NavUpdates" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="🔄" FontSize="19" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Updates" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                        <StackPanel>
+                            <PathIcon Data="M12,4 A8,8 0 1 0 20,12 L18,12 A6,6 0 1 1 12,6 Z M12,1 L16,5 L12,9 Z"/>
+                            <TextBlock Text="Updates"/>
                         </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="NavSystem" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="⚙️" FontSize="19" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Settings" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                        <StackPanel>
+                            <PathIcon Data="M3,6 H21 V8 H3 Z M3,16 H21 V18 H3 Z M5,7 A3,3 0 1 0 11,7 A3,3 0 1 0 5,7 Z M13,17 A3,3 0 1 0 19,17 A3,3 0 1 0 13,17 Z"/>
+                            <TextBlock Text="Settings"/>
                         </StackPanel>
                     </RadioButton>
                 </StackPanel>
             </Border>
 
-            <Grid x:Name="WorkspaceGrid" Grid.Column="1" Background="#0B0D14" Margin="20,16,20,18">
+            <Grid x:Name="WorkspaceGrid" Grid.Column="1" Background="{DynamicResource CanvasBrush}" Margin="24,20,24,20">
 
                 <!-- ==================== 1. FLEET OVERVIEW ==================== -->
                 <DockPanel x:Name="FleetPanel" IsVisible="True">
-                    <Border DockPanel.Dock="Top" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="16,14" Margin="0,0,0,16">
-                        <Grid ColumnDefinitions="1.2*,10,1.2*,10,90,14,Auto">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                        <TextBlock Text="Fleet" Classes="display" FontSize="26"/>
+                        <TextBlock Text="Endpoints on your LAN. Every session needs consent on the target machine." Classes="sub" FontSize="12.5" Margin="0,2,0,0"/>
+                    </StackPanel>
+
+                    <Border DockPanel.Dock="Top" Classes="card" Padding="18,16" Margin="0,0,0,20">
+                        <Grid ColumnDefinitions="1.2*,12,1.2*,12,96,16,Auto">
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="DISPLAY NAME" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                <TextBlock Text="DISPLAY NAME" Classes="label" Margin="0,0,0,6"/>
                                 <TextBox x:Name="NameBox" Text="Home Windows PC"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="HOST / LAN IP" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,4"/>
-                                <TextBox x:Name="HostBox" Text="192.168.1.122"/>
+                                <TextBlock Text="HOST / LAN IP" Classes="label" Margin="0,0,0,6"/>
+                                <TextBox x:Name="HostBox" Classes="mono" Text="192.168.1.122"/>
                             </StackPanel>
                             <StackPanel Grid.Column="4">
-                                <TextBlock Text="PORT" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,4"/>
-                                <TextBox x:Name="PortBox" Text="7443"/>
+                                <TextBlock Text="PORT" Classes="label" Margin="0,0,0,6"/>
+                                <TextBox x:Name="PortBox" Classes="mono" Text="7443"/>
                             </StackPanel>
                             <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="8">
-                                <Button Content="+ Save Endpoint" Background="#0284C7" BorderBrush="#38BDF8" Foreground="White" Click="OnSaveMachineClick"/>
+                                <Button Content="Save endpoint" Classes="primary" Click="OnSaveMachineClick"/>
                                 <Button Content="Remove" Click="OnRemoveMachineClick"/>
                             </StackPanel>
                         </Grid>
                     </Border>
 
-                    <TextBlock DockPanel.Dock="Top" Text="MANAGED LAN FLEET  (DOUBLE-CLICK ANY CARD TO CONNECT)"
-                               FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,12"/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <TextBlock DockPanel.Dock="Right" Text="Double-click a card to connect" Classes="muted" FontSize="11.5" VerticalAlignment="Center"/>
+                        <TextBlock Text="MANAGED LAN FLEET" Classes="label" VerticalAlignment="Center"/>
+                    </DockPanel>
 
-                    <ListBox x:Name="MachinesList" Background="Transparent" BorderThickness="0"
+                    <ListBox x:Name="MachinesList" Classes="fleet" Background="Transparent" BorderThickness="0"
                              SelectionChanged="OnMachineSelectionChanged"
                              DoubleTapped="OnMachineDoubleTapped">
                         <ListBox.ItemsPanel>
@@ -155,19 +173,19 @@
                         </ListBox.ItemsPanel>
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="models:MachineProfile">
-                                <Border Width="290" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="16">
+                                <Border Width="290" Margin="1" Classes="card" Padding="18,16">
                                     <StackPanel>
-                                        <DockPanel Margin="0,0,0,10">
-                                            <Border DockPanel.Dock="Right" Background="{Binding BadgeBackground}" CornerRadius="6" Padding="9,3">
+                                        <DockPanel Margin="0,0,0,14">
+                                            <Border DockPanel.Dock="Right" Background="{Binding BadgeBackground}" CornerRadius="999" Padding="10,3">
                                                 <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold"/>
                                             </Border>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
-                                                <Ellipse Width="10" Height="10" Fill="{Binding DotBrush}"/>
-                                                <TextBlock Text="{Binding DisplayTitle}" FontSize="15" FontWeight="Bold" TextTrimming="CharacterEllipsis" MaxWidth="160"/>
+                                                <Ellipse Width="9" Height="9" Fill="{Binding DotBrush}"/>
+                                                <TextBlock Text="{Binding DisplayTitle}" Classes="display" FontSize="16" TextTrimming="CharacterEllipsis" MaxWidth="160"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <TextBlock Text="{Binding Address}" FontSize="12" Foreground="#38BDF8" Margin="0,0,0,4"/>
-                                        <TextBlock Text="{Binding UserAndOs}" FontSize="11.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Address}" Classes="mono accent" FontSize="12" Margin="0,0,0,6"/>
+                                        <TextBlock Text="{Binding UserAndOs}" Classes="sub" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
@@ -177,26 +195,26 @@
 
                 <!-- ==================== 2. REMOTE DESKTOP VIEW ==================== -->
                 <DockPanel x:Name="DesktopPanel" IsVisible="False">
-                    <Border x:Name="DesktopToolbarBorder" DockPanel.Dock="Top" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="14,10" Margin="0,0,0,12">
+                    <Border x:Name="DesktopToolbarBorder" DockPanel.Dock="Top" Classes="card" Padding="14,10" Margin="0,0,0,14">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
-                                <Button Content="📋 Paste" Click="OnSendClipboardClick"/>
-                                <Button Content="📥 Copy" Click="OnGetClipboardClick"/>
-                                <Border Background="#0B0D14" BorderBrush="#23293B" BorderThickness="1" CornerRadius="7" Padding="10,5" VerticalAlignment="Center">
-                                    <TextBlock x:Name="StreamStatus" Text="Idle" FontSize="11.5" Foreground="#94A3B8"/>
+                                <Button Content="Paste" Click="OnSendClipboardClick"/>
+                                <Button Content="Copy" Click="OnGetClipboardClick"/>
+                                <Border Classes="pill" Padding="11,5">
+                                    <TextBlock x:Name="StreamStatus" Text="Idle" FontSize="11.5" Classes="sub"/>
                                 </Border>
-                                <Button Content="⛶ Full Screen (F11)" Click="OnToggleFullScreenClick"/>
+                                <Button Content="⛶ Full screen (F11)" Click="OnToggleFullScreenClick"/>
                             </StackPanel>
 
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
-                                <Button x:Name="StreamBtn" Content="▶ Start Stream" Width="136" HorizontalContentAlignment="Center"
-                                        Background="#0284C7" BorderBrush="#38BDF8" Foreground="White" Click="OnToggleStream"/>
-                                <CheckBox x:Name="ControlCheck" Content="Control + Copy/Paste" IsCheckedChanged="OnControlCheckChanged"/>
-                                <TextBlock Text="FPS:" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                                <TextBox x:Name="FpsBox" Text="20" Width="46"/>
-                                <TextBlock Text="Quality:" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                                <TextBox x:Name="QualityBox" Text="65" Width="46"/>
-                                <ComboBox x:Name="ScaleBox" Width="114" SelectedIndex="0">
+                                <Button x:Name="StreamBtn" Classes="primary" Content="▶  Start Stream" Width="140" HorizontalContentAlignment="Center"
+                                        Click="OnToggleStream"/>
+                                <CheckBox x:Name="ControlCheck" Content="Control + copy/paste" IsCheckedChanged="OnControlCheckChanged"/>
+                                <TextBlock Text="FPS" Classes="label" VerticalAlignment="Center"/>
+                                <TextBox x:Name="FpsBox" Classes="mono" Text="20" Width="52"/>
+                                <TextBlock Text="QUALITY" Classes="label" VerticalAlignment="Center"/>
+                                <TextBox x:Name="QualityBox" Classes="mono" Text="65" Width="52"/>
+                                <ComboBox x:Name="ScaleBox" Width="124" SelectedIndex="0">
                                     <ComboBoxItem Content="1080p (Fast)" Tag="1920"/>
                                     <ComboBoxItem Content="720p (Ultra)" Tag="1280"/>
                                     <ComboBoxItem Content="Native (Full)" Tag="0"/>
@@ -205,7 +223,7 @@
                         </DockPanel>
                     </Border>
 
-                    <Border x:Name="ScreenCanvasBorder" Background="#050609" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" ClipToBounds="True">
+                    <Border x:Name="ScreenCanvasBorder" Classes="console" ClipToBounds="True">
                         <Grid>
                             <Image x:Name="ScreenImage" Stretch="Uniform" Focusable="True"
                                    PointerMoved="OnScreenPointerMoved" PointerPressed="OnScreenPointerPressed"
@@ -216,20 +234,24 @@
                             </Canvas>
 
                             <Border x:Name="FullscreenHud" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                    Margin="0,14,18,0" Background="#D90E1118" BorderBrush="#23293B" BorderThickness="1" CornerRadius="10" Padding="12,7">
+                                    Margin="0,14,18,0" Background="#E61C1C19" BorderBrush="#3A3A33" BorderThickness="1" CornerRadius="14" Padding="12,8">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock x:Name="FullscreenHudText" Text="Full Screen" Foreground="#F8FAFC" FontSize="12" VerticalAlignment="Center"/>
-                                    <Button Content="📋 Paste" Click="OnSendClipboardClick"/>
-                                    <Button Content="📥 Copy" Click="OnGetClipboardClick"/>
-                                    <Button Content="⛶ Exit (Esc)" Click="OnToggleFullScreenClick"/>
-                                    <Button Content="⏹ Stop" Background="#E11D48" Foreground="White" Click="OnToggleStream"/>
+                                    <TextBlock x:Name="FullscreenHudText" Text="Full Screen" Foreground="#F2F1EA" FontSize="12" VerticalAlignment="Center"/>
+                                    <Button Content="Paste" Click="OnSendClipboardClick"/>
+                                    <Button Content="Copy" Click="OnGetClipboardClick"/>
+                                    <Button Content="Exit (Esc)" Click="OnToggleFullScreenClick"/>
+                                    <Button Content="⏹ Stop" Classes="danger" Click="OnToggleStream"/>
                                 </StackPanel>
                             </Border>
 
-                            <StackPanel x:Name="DesktopOverlay" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="🖥️  Remote Desktop Canvas" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Click 'Start Stream' above or press F11 for Full Screen. Consent prompt appears on the target PC."
-                                           Foreground="#94A3B8" FontSize="12.5" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                            <StackPanel x:Name="DesktopOverlay" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                                <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource AccentSoftBrush}" HorizontalAlignment="Center">
+                                    <PathIcon Width="24" Height="24" Foreground="{DynamicResource AccentTextBrush}"
+                                              Data="F0 M2,4 H22 V17 H2 Z M4,6 V15 H20 V6 Z M8,19 H16 V21 H8 Z"/>
+                                </Border>
+                                <TextBlock Text="Remote desktop" Classes="display" FontSize="20" HorizontalAlignment="Center" Foreground="{DynamicResource ConsoleTextBrush}"/>
+                                <TextBlock Text="Start Stream above, or press F11 for full screen. The target PC asks its user for consent first."
+                                           Classes="muted" FontSize="12.5" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -237,64 +259,64 @@
 
                 <!-- ==================== 3. MONITOR & INVENTORY VIEW ==================== -->
                 <DockPanel x:Name="InventoryPanel" IsVisible="False">
-                    <UniformGrid DockPanel.Dock="Top" Columns="4" Margin="0,0,0,14">
-                        <Border Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,8,0">
+                    <UniformGrid DockPanel.Dock="Top" Columns="4" Margin="0,0,0,16">
+                        <Border Classes="card" Padding="18,16" Margin="0,0,8,0">
                             <StackPanel>
-                                <TextBlock Text="PROCESSOR" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8"/>
-                                <TextBlock x:Name="CpuValueText" Text="—" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="CpuSubText" Text="Connect to inspect" FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0"/>
+                                <TextBlock Text="PROCESSOR" Classes="label"/>
+                                <TextBlock x:Name="CpuValueText" Text="—" Classes="display" FontSize="18" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="CpuSubText" Text="Connect to inspect" FontSize="11.5" Classes="sub" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Border Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="16" Margin="4,0,4,0">
+                        <Border Classes="card" Padding="18,16" Margin="4,0,4,0">
                             <StackPanel>
-                                <TextBlock Text="MEMORY" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8"/>
-                                <TextBlock x:Name="RamValueText" Text="—" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,0"/>
-                                <TextBlock x:Name="RamSubText" Text="RAM &amp; processes" FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0"/>
+                                <TextBlock Text="MEMORY" Classes="label"/>
+                                <TextBlock x:Name="RamValueText" Text="—" Classes="display" FontSize="18" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="RamSubText" Text="RAM &amp; processes" FontSize="11.5" Classes="sub" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Border Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="16" Margin="4,0,4,0">
+                        <Border Classes="card" Padding="18,16" Margin="4,0,4,0">
                             <StackPanel>
-                                <TextBlock Text="GRAPHICS" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8"/>
-                                <TextBlock x:Name="GpuValueText" Text="—" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="GpuSubText" Text="Display adapter" FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0"/>
+                                <TextBlock Text="GRAPHICS" Classes="label"/>
+                                <TextBlock x:Name="GpuValueText" Text="—" Classes="display" FontSize="18" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="GpuSubText" Text="Display adapter" FontSize="11.5" Classes="sub" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Border Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="16" Margin="8,0,0,0">
+                        <Border Classes="card" Padding="18,16" Margin="8,0,0,0">
                             <StackPanel>
-                                <TextBlock Text="STORAGE" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8"/>
-                                <TextBlock x:Name="DiskValueText" Text="—" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="DiskSubText" Text="Fixed drives" FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="STORAGE" Classes="label"/>
+                                <TextBlock x:Name="DiskValueText" Text="—" Classes="display" FontSize="18" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="DiskSubText" Text="Fixed drives" FontSize="11.5" Classes="sub" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Border>
                     </UniformGrid>
 
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <Button x:Name="RefreshInvBtn" DockPanel.Dock="Right" Content="↻ Refresh" Background="#0284C7" BorderBrush="#38BDF8" Foreground="White" Click="OnRefreshInventory"/>
-                        <TextBlock x:Name="InventoryTimestampText" DockPanel.Dock="Right" Text="" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                        <Button x:Name="RefreshInvBtn" DockPanel.Dock="Right" Content="↻ Refresh" Classes="primary" Click="OnRefreshInventory"/>
+                        <TextBlock x:Name="InventoryTimestampText" DockPanel.Dock="Right" Text="" Classes="muted mono" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,0"/>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
-                            <TextBlock Text="Filter:" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="SearchBox" Width="300" TextChanged="OnSearchChanged"/>
+                            <TextBlock Text="FILTER" Classes="label" VerticalAlignment="Center"/>
+                            <TextBox x:Name="SearchBox" Width="300" Watermark="Apps or processes…" TextChanged="OnSearchChanged"/>
                         </StackPanel>
                     </DockPanel>
 
-                    <Grid ColumnDefinitions="1.15*,14,0.85*">
-                        <Border Grid.Column="0" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14">
+                    <Grid ColumnDefinitions="1.15*,16,0.85*">
+                        <Border Grid.Column="0" Classes="card">
                             <DockPanel>
-                                <Border DockPanel.Dock="Top" Padding="14,10" BorderBrush="#23293B" BorderThickness="0,0,0,1">
+                                <Border DockPanel.Dock="Top" Classes="divider" Padding="18,12">
                                     <DockPanel>
-                                        <Border DockPanel.Dock="Right" Background="#1F38BDF8" CornerRadius="6" Padding="8,2">
-                                            <TextBlock x:Name="AppsCountText" Text="0 apps" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8"/>
+                                        <Border DockPanel.Dock="Right" Classes="pill accent" Padding="9,2">
+                                            <TextBlock x:Name="AppsCountText" Text="0 apps" FontSize="11" FontWeight="SemiBold" Classes="accent"/>
                                         </Border>
-                                        <TextBlock Text="INSTALLED APPLICATIONS" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8"/>
+                                        <TextBlock Text="INSTALLED APPLICATIONS" Classes="label" VerticalAlignment="Center"/>
                                     </DockPanel>
                                 </Border>
-                                <ListBox x:Name="AppsList" Background="Transparent" BorderThickness="0">
+                                <ListBox x:Name="AppsList" Background="Transparent" BorderThickness="0" Padding="6">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="models:AppItem">
                                             <Grid ColumnDefinitions="2*,110,1.2*" Margin="6,2">
                                                 <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Version}" Foreground="#94A3B8" Margin="8,0"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding Publisher}" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Version}" Classes="muted mono" FontSize="12" Margin="8,0"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Publisher}" Classes="sub" TextTrimming="CharacterEllipsis"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
@@ -302,26 +324,26 @@
                             </DockPanel>
                         </Border>
 
-                        <Border Grid.Column="2" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14">
+                        <Border Grid.Column="2" Classes="card">
                             <DockPanel>
-                                <Border DockPanel.Dock="Top" Padding="14,10" BorderBrush="#23293B" BorderThickness="0,0,0,1">
+                                <Border DockPanel.Dock="Top" Classes="divider" Padding="18,10">
                                     <DockPanel>
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                                            <Button Content="✕ End Process" FontSize="11" Padding="8,3" Click="OnKillSelectedProcessClick"/>
-                                            <Border Background="#1F10B981" CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
-                                                <TextBlock x:Name="ProcsCountText" Text="0 procs" FontSize="11" FontWeight="SemiBold" Foreground="#34D399"/>
+                                            <Button Content="End process" FontSize="11.5" Padding="10,4" Click="OnKillSelectedProcessClick"/>
+                                            <Border Classes="pill success" Padding="9,2">
+                                                <TextBlock x:Name="ProcsCountText" Text="0 procs" FontSize="11" FontWeight="SemiBold" Classes="success"/>
                                             </Border>
                                         </StackPanel>
-                                        <TextBlock Text="RUNNING PROCESSES" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                        <TextBlock Text="RUNNING PROCESSES" Classes="label" VerticalAlignment="Center"/>
                                     </DockPanel>
                                 </Border>
-                                <ListBox x:Name="ProcList" Background="Transparent" BorderThickness="0">
+                                <ListBox x:Name="ProcList" Background="Transparent" BorderThickness="0" Padding="6">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="models:ProcItem">
                                             <Grid ColumnDefinitions="68,*,88" Margin="6,2">
-                                                <TextBlock Grid.Column="0" Text="{Binding Pid}" Foreground="#94A3B8"/>
+                                                <TextBlock Grid.Column="0" Text="{Binding Pid}" Classes="muted mono" FontSize="12"/>
                                                 <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding MemoryLabel}" Foreground="#34D399" HorizontalAlignment="Right"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding MemoryLabel}" Classes="mono success" FontSize="12" HorizontalAlignment="Right"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
@@ -333,104 +355,104 @@
 
                 <!-- ==================== 4. REMOTE SHELL VIEW ==================== -->
                 <DockPanel x:Name="ShellPanel" IsVisible="False">
-                    <Border DockPanel.Dock="Top" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="14,10" Margin="0,0,0,12">
+                    <Border DockPanel.Dock="Top" Classes="card" Padding="14,10" Margin="0,0,0,14">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Clear" Click="OnClearShellClick"/>
                             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="QUICK:" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <Button Content="whoami" Tag="whoami; hostname; $PSVersionTable.PSVersion.ToString()" Margin="0,0,6,0" Click="OnQuickCommandClick"/>
-                                <Button Content="IP Config" Tag="Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceAlias, IPAddress | Format-Table -AutoSize" Margin="0,0,6,0" Click="OnQuickCommandClick"/>
-                                <Button Content="Top CPU" Tag="Get-Process | Sort-Object CPU -Descending | Select-Object -First 10 Id, ProcessName, @{N='CPU(s)';E={[math]::Round($_.CPU,1)}}, @{N='RAM(MB)';E={[math]::Round($_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize" Margin="0,0,6,0" Click="OnQuickCommandClick"/>
-                                <Button Content="Disks" Tag="Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{N='Used(GB)';E={[math]::Round($_.Used/1GB,1)}}, @{N='Free(GB)';E={[math]::Round($_.Free/1GB,1)}} | Format-Table -AutoSize" Margin="0,0,6,0" Click="OnQuickCommandClick"/>
-                                <Button Content="Uptime" Tag="(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | Select-Object Days, Hours, Minutes | Format-List" Click="OnQuickCommandClick"/>
+                                <TextBlock Text="QUICK" Classes="label" VerticalAlignment="Center" Margin="4,0,12,0"/>
+                                <Button Classes="chip" Content="whoami" Tag="whoami; hostname; $PSVersionTable.PSVersion.ToString()" Margin="0,0,6,0" Click="OnQuickCommandClick"/>
+                                <Button Classes="chip" Content="IP config" Tag="Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceAlias, IPAddress | Format-Table -AutoSize" Margin="0,0,6,0" Click="OnQuickCommandClick"/>
+                                <Button Classes="chip" Content="Top CPU" Tag="Get-Process | Sort-Object CPU -Descending | Select-Object -First 10 Id, ProcessName, @{N='CPU(s)';E={[math]::Round($_.CPU,1)}}, @{N='RAM(MB)';E={[math]::Round($_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize" Margin="0,0,6,0" Click="OnQuickCommandClick"/>
+                                <Button Classes="chip" Content="Disks" Tag="Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{N='Used(GB)';E={[math]::Round($_.Used/1GB,1)}}, @{N='Free(GB)';E={[math]::Round($_.Free/1GB,1)}} | Format-Table -AutoSize" Margin="0,0,6,0" Click="OnQuickCommandClick"/>
+                                <Button Classes="chip" Content="Uptime" Tag="(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | Select-Object Days, Hours, Minutes | Format-List" Click="OnQuickCommandClick"/>
                             </WrapPanel>
                         </DockPanel>
                     </Border>
 
-                    <Border DockPanel.Dock="Bottom" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="10" Margin="0,12,0,0">
+                    <Border DockPanel.Dock="Bottom" Classes="card" Padding="10" Margin="0,14,0,0">
                         <DockPanel>
-                            <Button x:Name="ShellSendBtn" DockPanel.Dock="Right" Content="Run" Width="110" HorizontalContentAlignment="Center"
-                                    Background="#0284C7" BorderBrush="#38BDF8" Foreground="White" Margin="10,0,0,0" Click="OnShellSend"/>
-                            <Border DockPanel.Dock="Left" Background="#172033" CornerRadius="7" Padding="10,6" Margin="0,0,10,0">
-                                <TextBlock Text="PS &gt;" FontFamily="Menlo, Consolas, monospace" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center"/>
+                            <Button x:Name="ShellSendBtn" DockPanel.Dock="Right" Classes="primary" Content="Run" Width="108" HorizontalContentAlignment="Center"
+                                    Margin="10,0,0,0" Click="OnShellSend"/>
+                            <Border DockPanel.Dock="Left" Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="12,6" Margin="0,0,10,0">
+                                <TextBlock Text="PS &gt;" Classes="mono accent" FontWeight="Bold" VerticalAlignment="Center"/>
                             </Border>
-                            <TextBox x:Name="ShellInputBox" FontFamily="Menlo, Consolas, monospace" FontSize="13" KeyDown="OnShellInputKeyDown"/>
+                            <TextBox x:Name="ShellInputBox" Classes="mono" FontSize="13" Watermark="Type a command and press Enter" KeyDown="OnShellInputKeyDown"/>
                         </DockPanel>
                     </Border>
 
-                    <Border Background="#07090F" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="4">
-                        <TextBox x:Name="ShellOutput" IsReadOnly="True" Background="Transparent" Foreground="#E2E8F0" BorderThickness="0" Padding="14,12"
-                                 FontFamily="Menlo, Consolas, monospace" FontSize="12.5" TextWrapping="Wrap" AcceptsReturn="True"/>
+                    <Border Classes="console" Padding="4">
+                        <TextBox x:Name="ShellOutput" IsReadOnly="True" Background="Transparent" Foreground="{DynamicResource ConsoleTextBrush}" BorderThickness="0" Padding="16,14"
+                                 FontFamily="{DynamicResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" AcceptsReturn="True"/>
                     </Border>
                 </DockPanel>
 
                 <!-- ==================== 5. SILENT DEPLOY VIEW ==================== -->
                 <DockPanel x:Name="DeployPanel" IsVisible="False">
-                    <Border DockPanel.Dock="Top" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="18,16" Margin="0,0,0,14">
+                    <Border DockPanel.Dock="Top" Classes="card" Padding="20,18" Margin="0,0,0,14">
                         <StackPanel>
-                            <DockPanel Margin="0,0,0,12">
-                                <Border DockPanel.Dock="Right" Background="#1F38BDF8" CornerRadius="6" Padding="10,3">
-                                    <TextBlock x:Name="DeployStatusBadge" Text="Ready" FontSize="11.5" FontWeight="SemiBold" Foreground="#38BDF8"/>
+                            <DockPanel Margin="0,0,0,14">
+                                <Border DockPanel.Dock="Right" Classes="pill accent" Padding="11,3">
+                                    <TextBlock x:Name="DeployStatusBadge" Text="Ready" FontSize="11.5" FontWeight="SemiBold" Classes="accent"/>
                                 </Border>
                                 <StackPanel>
-                                    <TextBlock Text="SILENT INSTALLER DEPLOY (.EXE / .MSI / .MSP / .PS1)" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,3"/>
-                                    <TextBlock Text="Stream any local installer over mTLS to the remote PC and install silently." FontSize="12" Foreground="#94A3B8"/>
+                                    <TextBlock Text="SILENT INSTALLER DEPLOY  ·  EXE / MSI / MSP / PS1" Classes="label" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Stream any local installer over mTLS to the remote PC and install it silently." FontSize="12.5" Classes="sub"/>
                                 </StackPanel>
                             </DockPanel>
 
-                            <Grid ColumnDefinitions="2*,10,Auto,14,1.2*,14,Auto" Margin="0,0,0,12">
+                            <Grid ColumnDefinitions="2*,10,Auto,16,1.2*,16,Auto" Margin="0,0,0,14">
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Installer File" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="DeployFilePathBox"/>
+                                    <TextBlock Text="INSTALLER FILE" Classes="label" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="DeployFilePathBox" Classes="mono"/>
                                 </StackPanel>
-                                <Button Grid.Column="2" Content="📂 Browse…" VerticalAlignment="Bottom" Click="OnBrowseDeployFileClick"/>
+                                <Button Grid.Column="2" Content="Browse…" VerticalAlignment="Bottom" Click="OnBrowseDeployFileClick"/>
                                 <StackPanel Grid.Column="4">
-                                    <TextBlock Text="Silent Flags (AUTO)" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="DeployArgsBox" Text="AUTO"/>
+                                    <TextBlock Text="SILENT FLAGS" Classes="label" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="DeployArgsBox" Classes="mono" Text="AUTO"/>
                                 </StackPanel>
-                                <Button x:Name="DeployRunBtn" Grid.Column="6" Content="🚀 Install Silently"
-                                        Background="#0284C7" BorderBrush="#38BDF8" Foreground="White" VerticalAlignment="Bottom" Click="OnStartDeployClick"/>
+                                <Button x:Name="DeployRunBtn" Grid.Column="6" Classes="primary" Content="Install silently"
+                                        VerticalAlignment="Bottom" Click="OnStartDeployClick"/>
                             </Grid>
 
                             <WrapPanel>
-                                <Button Content="AUTO" Tag="AUTO" Margin="0,0,6,0" Click="OnDeployPresetFlagClick"/>
-                                <Button Content="NSIS (/S)" Tag="/S" Margin="0,0,6,0" Click="OnDeployPresetFlagClick"/>
-                                <Button Content="Inno (/VERYSILENT)" Tag="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" Margin="0,0,6,0" Click="OnDeployPresetFlagClick"/>
-                                <Button Content="MSI (/qn /norestart)" Tag="/qn /norestart" Margin="0,0,6,0" Click="OnDeployPresetFlagClick"/>
-                                <Button Content="WiX (/quiet /norestart)" Tag="/quiet /norestart" Click="OnDeployPresetFlagClick"/>
+                                <Button Classes="chip" Content="AUTO" Tag="AUTO" Margin="0,0,6,0" Click="OnDeployPresetFlagClick"/>
+                                <Button Classes="chip" Content="NSIS /S" Tag="/S" Margin="0,0,6,0" Click="OnDeployPresetFlagClick"/>
+                                <Button Classes="chip" Content="Inno /VERYSILENT" Tag="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" Margin="0,0,6,0" Click="OnDeployPresetFlagClick"/>
+                                <Button Classes="chip" Content="MSI /qn /norestart" Tag="/qn /norestart" Margin="0,0,6,0" Click="OnDeployPresetFlagClick"/>
+                                <Button Classes="chip" Content="WiX /quiet /norestart" Tag="/quiet /norestart" Click="OnDeployPresetFlagClick"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
 
-                    <Border DockPanel.Dock="Top" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="14,10" Margin="0,0,0,14">
+                    <Border DockPanel.Dock="Top" Classes="card" Padding="14,10" Margin="0,0,0,14">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Clear" Click="OnClearDeployLogClick"/>
-                            <Button DockPanel.Dock="Right" x:Name="UpgradeAllBtn" Content="⬆ Update All Packages" Margin="0,0,8,0"
-                                    Background="#0284C7" BorderBrush="#38BDF8" Foreground="White" Click="OnUpgradeAllClick"/>
+                            <Button DockPanel.Dock="Right" x:Name="UpgradeAllBtn" Classes="primary" Content="Update all packages" Margin="0,0,8,0"
+                                    Click="OnUpgradeAllClick"/>
                             <WrapPanel VerticalAlignment="Center">
-                                <TextBlock Text="WINGET 1-CLICK:" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <Button Content="7-Zip" Tag="7zip.7zip" Margin="0,0,6,0" Click="OnWingetQuickInstallClick"/>
-                                <Button Content="Chrome" Tag="Google.Chrome" Margin="0,0,6,0" Click="OnWingetQuickInstallClick"/>
-                                <Button Content="Firefox" Tag="Mozilla.Firefox" Margin="0,0,6,0" Click="OnWingetQuickInstallClick"/>
-                                <Button Content="VLC" Tag="VideoLAN.VLC" Margin="0,0,6,0" Click="OnWingetQuickInstallClick"/>
-                                <Button Content="Notepad++" Tag="Notepad++.Notepad++" Margin="0,0,6,0" Click="OnWingetQuickInstallClick"/>
-                                <Button Content="VS Code" Tag="Microsoft.VisualStudioCode" Click="OnWingetQuickInstallClick"/>
+                                <TextBlock Text="WINGET 1-CLICK" Classes="label" VerticalAlignment="Center" Margin="4,0,12,0"/>
+                                <Button Classes="chip" Content="7-Zip" Tag="7zip.7zip" Margin="0,0,6,0" Click="OnWingetQuickInstallClick"/>
+                                <Button Classes="chip" Content="Chrome" Tag="Google.Chrome" Margin="0,0,6,0" Click="OnWingetQuickInstallClick"/>
+                                <Button Classes="chip" Content="Firefox" Tag="Mozilla.Firefox" Margin="0,0,6,0" Click="OnWingetQuickInstallClick"/>
+                                <Button Classes="chip" Content="VLC" Tag="VideoLAN.VLC" Margin="0,0,6,0" Click="OnWingetQuickInstallClick"/>
+                                <Button Classes="chip" Content="Notepad++" Tag="Notepad++.Notepad++" Margin="0,0,6,0" Click="OnWingetQuickInstallClick"/>
+                                <Button Classes="chip" Content="VS Code" Tag="Microsoft.VisualStudioCode" Click="OnWingetQuickInstallClick"/>
                             </WrapPanel>
                         </DockPanel>
                     </Border>
 
-                    <Border Background="#07090F" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="4">
-                        <TextBox x:Name="DeployOutputBox" IsReadOnly="True" Background="Transparent" Foreground="#E2E8F0" BorderThickness="0" Padding="14,12"
-                                 FontFamily="Menlo, Consolas, monospace" FontSize="12.5" TextWrapping="Wrap" AcceptsReturn="True"/>
+                    <Border Classes="console" Padding="4">
+                        <TextBox x:Name="DeployOutputBox" IsReadOnly="True" Background="Transparent" Foreground="{DynamicResource ConsoleTextBrush}" BorderThickness="0" Padding="16,14"
+                                 FontFamily="{DynamicResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" AcceptsReturn="True"/>
                     </Border>
                 </DockPanel>
 
-                <!-- ==================== 6. WINDOWS 11 SETTINGS & UPDATES VIEW ==================== -->
-                <Grid x:Name="SystemPanel" IsVisible="False" ColumnDefinitions="228,14,*">
-                    <Border Grid.Column="0" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="12">
+                <!-- ==================== 6. WINDOWS SETTINGS & UPDATES VIEW ==================== -->
+                <Grid x:Name="SystemPanel" IsVisible="False" ColumnDefinitions="232,16,*">
+                    <Border Grid.Column="0" Classes="card" Padding="12">
                         <DockPanel>
-                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12" Spacing="6">
-                                <TextBlock Text="WINDOWS SETTINGS" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="2,0,0,0"/>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,2,0,12" Spacing="8">
+                                <TextBlock Text="WINDOWS SETTINGS" Classes="label" Margin="4,0,0,0"/>
                                 <TextBox x:Name="SettingsSearchBox" Watermark="Find a setting…" TextChanged="OnSettingsSearchChanged"/>
                             </StackPanel>
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -440,42 +462,42 @@
                     </Border>
 
                     <DockPanel Grid.Column="2" LastChildFill="True">
-                        <Border DockPanel.Dock="Top" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="16,12" Margin="0,0,0,12">
+                        <Border DockPanel.Dock="Top" Classes="card" Padding="20,14" Margin="0,0,0,14">
                             <DockPanel>
-                                <Border x:Name="SystemAdminBadge" DockPanel.Dock="Right" Background="#24F59E0B" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
-                                    <TextBlock x:Name="SystemAdminText" Text="⚠ Agent: Standard User" FontSize="11.5" FontWeight="SemiBold" Foreground="#FBBF24"/>
+                                <Border x:Name="SystemAdminBadge" DockPanel.Dock="Right" Background="{DynamicResource WarningSoftBrush}" CornerRadius="999" Padding="11,4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SystemAdminText" Text="⚠ Agent: Standard User" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}"/>
                                 </Border>
                                 <StackPanel>
-                                    <TextBlock x:Name="Win11PageTitle" Text="Home" FontSize="18" FontWeight="Bold"/>
-                                    <TextBlock x:Name="Win11PageSubtitle" Text="Device overview and remote settings" FontSize="12" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                                    <TextBlock x:Name="Win11PageTitle" Text="Home" Classes="display" FontSize="22"/>
+                                    <TextBlock x:Name="Win11PageSubtitle" Text="Device overview and remote settings" FontSize="12.5" Classes="sub" Margin="0,2,0,0"/>
                                 </StackPanel>
                             </DockPanel>
                         </Border>
 
-                        <Border DockPanel.Dock="Top" Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="14,10" Margin="0,0,0,12">
+                        <Border DockPanel.Dock="Top" Classes="card" Padding="16,12" Margin="0,0,0,14">
                             <Grid ColumnDefinitions="1.4*,12,*">
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="SystemTargetLabel" Text="Target" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="SystemTargetBox"/>
+                                    <TextBlock x:Name="SystemTargetLabel" Text="Target" FontSize="11" Classes="muted" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="SystemTargetBox" Classes="mono"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="SystemExtraLabel" Text="Extra" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="SystemExtraBox"/>
+                                    <TextBlock x:Name="SystemExtraLabel" Text="Extra" FontSize="11" Classes="muted" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="SystemExtraBox" Classes="mono"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <Border DockPanel.Dock="Bottom" Background="#07090F" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="4" Height="210" Margin="0,12,0,0">
+                        <Border DockPanel.Dock="Bottom" Classes="console" Padding="4" Height="210" Margin="0,14,0,0">
                             <DockPanel>
-                                <DockPanel DockPanel.Dock="Top" Margin="12,8,12,6">
+                                <DockPanel DockPanel.Dock="Top" Margin="14,10,12,6">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="Filter:" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                        <TextBlock Text="FILTER" Classes="label" VerticalAlignment="Center"/>
                                         <TextBox x:Name="SystemFilterBox" Width="170" TextChanged="OnSystemFilterChanged"/>
                                     </StackPanel>
-                                    <TextBlock x:Name="SystemMessageText" Text="Click any setting action above to execute on the remote PC." Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="SystemMessageText" Text="Click any setting action above to run it on the remote PC." Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
-                                <TextBlock x:Name="SystemHeaderText" DockPanel.Dock="Top" FontFamily="Menlo, Consolas, monospace" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" Margin="12,0,12,4"/>
-                                <ListBox x:Name="SystemRowsList" Background="Transparent" BorderThickness="0" FontFamily="Menlo, Consolas, monospace" FontSize="12" SelectionChanged="OnSystemRowSelected"/>
+                                <TextBlock x:Name="SystemHeaderText" DockPanel.Dock="Top" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="Bold" Classes="accent" Margin="14,0,12,4"/>
+                                <ListBox x:Name="SystemRowsList" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource ConsoleTextBrush}" FontFamily="{DynamicResource MonoFont}" FontSize="12" SelectionChanged="OnSystemRowSelected"/>
                             </DockPanel>
                         </Border>
 
@@ -487,21 +509,25 @@
 
             </Grid>
         </Grid>
+
         <!-- ==================== 2FA PAIRING OVERLAY ==================== -->
-        <Grid x:Name="AgentPair2FaOverlay" Grid.RowSpan="2" IsVisible="False" Background="#B0050609">
-            <Border Width="380" VerticalAlignment="Center" HorizontalAlignment="Center"
-                    Background="#151926" BorderBrush="#23293B" BorderThickness="1" CornerRadius="14" Padding="22">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Endpoint 2FA Pairing" FontSize="16" FontWeight="Bold"/>
+        <Grid x:Name="AgentPair2FaOverlay" Grid.RowSpan="2" IsVisible="False" Background="{DynamicResource OverlayBrush}">
+            <Border Width="400" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1" CornerRadius="16" Padding="24">
+                <StackPanel Spacing="14">
+                    <Border Classes="pill accent" HorizontalAlignment="Left" Padding="10,3">
+                        <TextBlock Text="2FA PAIRING" Classes="label accent"/>
+                    </Border>
+                    <TextBlock Text="Verify this endpoint" Classes="display" FontSize="20"/>
                     <TextBlock x:Name="AgentPairPromptText" Text="Enter the 6-digit 2FA code displayed on the remote endpoint:"
-                               FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
-                    <TextBox x:Name="Agent2FaCodeBox" FontFamily="Menlo, Consolas, monospace" FontSize="20"
-                             TextAlignment="Center" Height="42"/>
+                               FontSize="12.5" Classes="sub" TextWrapping="Wrap"/>
+                    <TextBox x:Name="Agent2FaCodeBox" FontFamily="{DynamicResource MonoFont}" FontSize="24"
+                             TextAlignment="Center" Height="52"/>
                     <Grid ColumnDefinitions="*,10,*">
-                        <Button Grid.Column="0" Content="Verify &amp; Pair" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                Background="#0284C7" BorderBrush="#38BDF8" Foreground="White" Click="OnSubmitAgent2FaClick"/>
-                        <Button Grid.Column="2" Content="Cancel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        <Button Grid.Column="0" Content="Cancel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                 Click="OnCancelAgent2FaClick"/>
+                        <Button Grid.Column="2" Classes="primary" Content="Verify &amp; pair" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Click="OnSubmitAgent2FaClick"/>
                     </Grid>
                 </StackPanel>
             </Border>

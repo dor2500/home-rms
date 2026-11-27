@@ -100,8 +100,7 @@ public partial class MainWindow : Window
             {
                 _pendingUpdateTag = tag;
                 UpdateBtn.Content = $"⬇ Update {tag}";
-                UpdateBtn.Background = new SolidColorBrush(Color.FromRgb(16, 185, 129));
-                UpdateBtn.Foreground = Brushes.White;
+                UpdateBtn.Classes.Set("primary", true);
             }
             else
             {
@@ -252,6 +251,7 @@ public partial class MainWindow : Window
                 Padding = new Thickness(12, 8, 12, 8),
                 BorderThickness = new Thickness(0)
             };
+            btn.Classes.Add("side");
             btn.Click += (_, _) => SelectWin11Page(page);
             Win11SidebarPanel.Children.Add(btn);
         }
@@ -264,8 +264,7 @@ public partial class MainWindow : Window
         foreach (var b in Win11SidebarPanel.Children.OfType<Button>())
         {
             var active = ReferenceEquals(b.Tag, page);
-            b.Background = new SolidColorBrush(active ? Color.FromArgb(51, 139, 92, 246) : Colors.Transparent);
-            b.Foreground = new SolidColorBrush(active ? Colors.White : Color.FromRgb(155, 161, 185));
+            b.Classes.Set("active", active);
         }
 
         Win11PageTitle.Text = $"{page.Icon}  {page.Title}";
@@ -304,30 +303,28 @@ public partial class MainWindow : Window
         {
             var card = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(13, 255, 255, 255)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(23, 255, 255, 255)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(16, 12, 16, 12),
-                Margin = new Thickness(0, 0, 0, 8)
+                Padding = new Thickness(18, 14, 18, 14),
+                Margin = new Thickness(0, 0, 0, 10)
             };
+            card.Classes.Add("card");
 
             var dock = new DockPanel();
             var btn = new Button
             {
                 Content = item.ButtonLabel,
-                Background = item.Dangerous ? new SolidColorBrush(Color.FromRgb(244, 63, 94)) : AccentBrush(),
-                Foreground = Brushes.White,
                 Padding = new Thickness(14, 7, 14, 7),
                 FontSize = 12,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
             };
+            btn.Classes.Add(item.Dangerous ? "danger" : "primary");
             DockPanel.SetDock(btn, Dock.Right);
             btn.Click += async (_, _) => await RunWin11ItemAsync(item);
 
             var textStack = new StackPanel { VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
-            textStack.Children.Add(new TextBlock { Text = item.Title, FontSize = 13.5, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(244, 245, 250)) });
-            textStack.Children.Add(new TextBlock { Text = item.Subtitle, FontSize = 11.5, Foreground = new SolidColorBrush(Color.FromRgb(155, 161, 185)), Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
+            textStack.Children.Add(new TextBlock { Text = item.Title, FontSize = 13.5, FontWeight = FontWeight.SemiBold });
+            var subtitle = new TextBlock { Text = item.Subtitle, FontSize = 11.5, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
+            subtitle.Classes.Add("sub");
+            textStack.Children.Add(subtitle);
 
             dock.Children.Add(btn);
             dock.Children.Add(textStack);
@@ -348,7 +345,7 @@ public partial class MainWindow : Window
         if (item.NeedsTarget && target.Length == 0)
         {
             SystemMessageText.Text = $"'{item.Title}' needs a Target ({_win11Page?.TargetHint}).";
-            SystemMessageText.Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36));
+            SystemMessageText.Foreground = ThemeBrush("WarningBrush", Color.FromRgb(251, 191, 36));
             return;
         }
 
@@ -359,23 +356,23 @@ public partial class MainWindow : Window
         try
         {
             SystemMessageText.Text = $"Running {item.Area}/{item.Action}…";
-            SystemMessageText.Foreground = new SolidColorBrush(Color.FromRgb(155, 161, 185));
+            SystemMessageText.Foreground = ThemeBrush("MutedBrush", Color.FromRgb(133, 131, 122));
             var res = await _conn!.Client.SystemOpAsync(
                 new SystemOpRequest { Area = item.Area, Action = item.Action, Target = target, Extra = extra },
                 deadline: DateTime.UtcNow.AddMinutes(item.LongRunning ? 50 : 2.2));
 
             SystemAdminText.Text = res.IsElevated ? "🛡 Agent: Administrator" : "⚠ Agent: Standard User (--elevate)";
-            SystemAdminBadge.Background = new SolidColorBrush(res.IsElevated ? Color.FromArgb(31, 52, 211, 153) : Color.FromArgb(40, 245, 158, 11));
-            SystemAdminText.Foreground = new SolidColorBrush(res.IsElevated ? Color.FromRgb(52, 211, 153) : Color.FromRgb(251, 191, 36));
+            SystemAdminBadge.Background = res.IsElevated ? ThemeBrush("SuccessSoftBrush", Color.FromArgb(31, 74, 222, 128)) : ThemeBrush("WarningSoftBrush", Color.FromArgb(36, 251, 191, 36));
+            SystemAdminText.Foreground = res.IsElevated ? ThemeBrush("SuccessBrush", Color.FromRgb(74, 222, 128)) : ThemeBrush("WarningBrush", Color.FromRgb(251, 191, 36));
 
             SetSystemTable(SystemCatalog.ParseTable(res.JsonData));
             SystemMessageText.Text = (res.Success ? "✔ " : "✖ ") + res.Message;
-            SystemMessageText.Foreground = new SolidColorBrush(res.Success ? Color.FromRgb(52, 211, 153) : Color.FromRgb(251, 113, 133));
+            SystemMessageText.Foreground = res.Success ? ThemeBrush("SuccessBrush", Color.FromRgb(74, 222, 128)) : ThemeBrush("DangerBrush", Color.FromRgb(255, 90, 95));
         }
         catch (Exception ex)
         {
             SystemMessageText.Text = "✖ " + Short(ex);
-            SystemMessageText.Foreground = new SolidColorBrush(Color.FromRgb(251, 113, 133));
+            SystemMessageText.Foreground = ThemeBrush("DangerBrush", Color.FromRgb(255, 90, 95));
         }
     }
 
@@ -392,7 +389,7 @@ public partial class MainWindow : Window
         }
         _armedAction = key;
         _armedAt = DateTime.UtcNow;
-        SystemMessageText.Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36));
+        SystemMessageText.Foreground = ThemeBrush("WarningBrush", Color.FromRgb(251, 191, 36));
         SystemMessageText.Text = $"⚠ '{action.Label}' changes the remote PC. Click it again within 5 seconds to confirm.";
         return false;
     }
@@ -674,7 +671,7 @@ public partial class MainWindow : Window
         {
             ConnectBtn.IsEnabled = false;
             StatusText.Text = $"Establishing Mutual-TLS handshake with {host}:{port}…";
-            SetBadge("Connecting…", Color.FromArgb(45, 245, 158, 11), Color.FromRgb(251, 191, 36));
+            SetBadge("Connecting…", Color.FromArgb(36, 251, 191, 36), Color.FromRgb(251, 191, 36));
 
             var sw = Stopwatch.StartNew();
             var conn = new RmsConnection(host, port);
@@ -715,10 +712,10 @@ public partial class MainWindow : Window
             TargetTitleText.Text = $"{_agentInfo.MachineName} ({host}:{port})";
             StatusText.Text =
                 $"User: {_agentInfo.LoggedInUser}  •  Display: {_agentInfo.PrimaryScreenWidth}×{_agentInfo.PrimaryScreenHeight}  •  Ping: {sw.ElapsedMilliseconds} ms  •  OS: {_agentInfo.OsVersion}";
-            SetBadge($"Connected ({sw.ElapsedMilliseconds}ms)", Color.FromArgb(31, 52, 211, 153), Color.FromRgb(52, 211, 153));
+            SetBadge($"Connected ({sw.ElapsedMilliseconds}ms)", Color.FromArgb(31, 198, 244, 50), Color.FromRgb(198, 244, 50));
 
             ConnectBtn.Content = "Disconnect";
-            ConnectBtn.Background = new SolidColorBrush(Color.FromRgb(244, 63, 94));
+            SetButtonKind(ConnectBtn, danger: true);
 
             await RefreshInventoryCoreAsync();
             return true;
@@ -726,7 +723,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _conn = null;
-            SetBadge("Connection Failed", Color.FromArgb(31, 244, 63, 94), Color.FromRgb(251, 113, 133));
+            SetBadge("Connection Failed", Color.FromArgb(31, 255, 90, 95), Color.FromRgb(255, 90, 95));
             StatusText.Text = "Could not connect: " + Short(ex);
             return false;
         }
@@ -753,8 +750,8 @@ public partial class MainWindow : Window
         }
 
         ConnectBtn.Content = "Connect";
-        ConnectBtn.Background = AccentBrush();
-        SetBadge("Disconnected", Color.FromArgb(20, 255, 255, 255), Color.FromRgb(155, 161, 185));
+        SetButtonKind(ConnectBtn, danger: false);
+        SetBadge("Disconnected", Color.FromArgb(20, 255, 255, 255), Color.FromRgb(133, 131, 122));
         StatusText.Text = "Session closed. Click Connect to start a new session.";
     }
 
@@ -999,7 +996,7 @@ public partial class MainWindow : Window
         _streamCts = new CancellationTokenSource();
         var token = _streamCts.Token;
         StreamBtn.Content = "⏹  Stop Viewing";
-        StreamBtn.Background = new SolidColorBrush(Color.FromRgb(244, 63, 94));
+        SetButtonKind(StreamBtn, danger: true);
         StreamStatus.Text = "Awaiting on-machine consent…";
 
         var fps = int.TryParse(FpsBox.Text, out var f) ? Math.Clamp(f, 1, 60) : 60;
@@ -1083,7 +1080,7 @@ public partial class MainWindow : Window
         if (StreamBtn is not null)
         {
             StreamBtn.Content = "▶  Start Viewing";
-            StreamBtn.Background = AccentBrush();
+            SetButtonKind(StreamBtn, danger: false);
         }
         ResetRemoteCursor();
         if (StreamStatus is not null && !(StreamStatus.Text?.StartsWith("Access declined") ?? false) &&
