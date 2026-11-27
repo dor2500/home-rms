@@ -636,18 +636,70 @@ public partial class MainWindow : Window
     private DateTime _lastActivityUtc = DateTime.UtcNow;
     private System.Windows.Threading.DispatcherTimer? _inactivityTimer;
 
+    private int _autoLockMinutes = Util.AutoLockSetting.DefaultMinutes; // 0 = off
+    private long _lastActivityTick;
+
     private void StartInactivityTimer()
     {
+        _autoLockMinutes = Util.AutoLockSetting.Load();
+        BuildAutoLockSettingRow();
+
+        // Mouse presses arrive through the XAML PreviewMouseDown hook; keys through OnWindowPreviewKeyDown.
+        PreviewMouseMove += (_, _) => { if (IsActive) MarkActivity(); };
+        PreviewMouseWheel += (_, _) => MarkActivity();
+        PreviewTouchDown += (_, _) => MarkActivity();
+
         _inactivityTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _inactivityTimer.Tick += (_, _) =>
         {
-            if (!IsConsoleLocked &&
-                DateTime.UtcNow - _lastActivityUtc >= TimeSpan.FromMinutes(15))
+            var minutes = _autoLockMinutes;
+            if (minutes > 0 && !IsConsoleLocked &&
+                DateTime.UtcNow - _lastActivityUtc >= TimeSpan.FromMinutes(minutes))
             {
-                ShowLockOverlay("Locked after 15 minutes of inactivity.");
+                ShowLockOverlay($"Locked after {Util.AutoLockSetting.Label(minutes)} of inactivity.");
             }
         };
         _inactivityTimer.Start();
+    }
+
+    /// <summary>Records operator activity, at most once a second (mouse moves fire very often).</summary>
+    private void MarkActivity()
+    {
+        var now = Environment.TickCount64;
+        if (now - _lastActivityTick < 1000) return;
+        _lastActivityTick = now;
+        _lastActivityUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Adds an "Auto-lock after inactivity" choice below "Remember device (days)" in the security settings,
+    /// built in code (no XAML change). Saved to %AppData%\HomeRMS\auto-lock.json.
+    /// </summary>
+    private void BuildAutoLockSettingRow()
+    {
+        if (RememberDaysBox?.Parent is not Panel row || row.Parent is not Panel column) return;
+
+        var combo = new ComboBox { Width = 120, ToolTip = "Lock the console after this long without mouse or keyboard activity" };
+        foreach (var m in Util.AutoLockSetting.Choices)
+            combo.Items.Add(new ComboBoxItem { Content = Util.AutoLockSetting.Label(m), Tag = m });
+        combo.SelectedIndex = Math.Max(0, Util.AutoLockSetting.Choices.ToList().IndexOf(_autoLockMinutes));
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedItem is not ComboBoxItem { Tag: int minutes } || minutes == _autoLockMinutes) return;
+            _autoLockMinutes = minutes;
+            _lastActivityUtc = DateTime.UtcNow;
+            Util.AutoLockSetting.Save(minutes);
+            AddActivity("SECURITY", minutes == 0
+                ? "Console auto-lock turned off."
+                : $"Console auto-lock set to {Util.AutoLockSetting.Label(minutes)} of inactivity.");
+        };
+
+        var label = new TextBlock { Text = "Auto-lock after inactivity", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        if (TryFindResource("MetaText") is Style meta) label.Style = meta;
+        var newRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        newRow.Children.Add(label);
+        newRow.Children.Add(combo);
+        column.Children.Insert(column.Children.IndexOf(row) + 1, newRow);
     }
 
     private void OnDashboardActivity(object sender, MouseButtonEventArgs e) => _lastActivityUtc = DateTime.UtcNow;
