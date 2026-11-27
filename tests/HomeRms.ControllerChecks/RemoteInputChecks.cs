@@ -85,5 +85,13 @@ internal static class RemoteInputChecks
               && AutoLockSetting.Normalize(-1) == AutoLockSetting.DefaultMinutes,
             "auto-lock: stored values outside the choices fall back to 15 minutes");
         check(AutoLockSetting.Label(0) == "Off" && AutoLockSetting.Label(60) == "1 hour" && AutoLockSetting.Label(5) == "5 minutes", "auto-lock labels");
+
+        // File manager recursive download guards
+        const long gb = 1L << 30;
+        check(!HomeRms.Controller.Views.FileManagerView.NeedsDownloadConfirmation(gb, 100)
+              && HomeRms.Controller.Views.FileManagerView.NeedsDownloadConfirmation(3 * gb, 1)
+              && HomeRms.Controller.Views.FileManagerView.NeedsDownloadConfirmation(0, 20_000)
+              && HomeRms.Controller.Views.FileManagerView.MaxDownloadDepth == 32,
+            "folder download: confirmation above 2 GB or 5,000 files, depth capped at 32");
     }
 }
