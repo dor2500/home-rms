@@ -137,12 +137,42 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
     }
 
     // --- IConsentUi (marshalled to the UI thread) ---
-    public bool AskControlConsent(string operatorName, string action)
+    public bool AskControlConsent(string operatorName, string action) =>
+        AskControlConsent(operatorName, action, CancellationToken.None);
+
+    public bool AskControlConsent(string operatorName, string action, CancellationToken ct)
     {
+        // "Auto-approve" covers viewing/control of an already paired Controller only — never pairing.
         if (_autoConsent) return true;
-        var result = false;
-        _ui.Send(_ => result = ConsentPrompt.Show(operatorName, action), null);
-        return result;
+        return ShowSerializedPrompt(() => ConsentPrompt.Show(operatorName, action, ct), ct);
+    }
+
+    public bool AskPairingConsent(string operatorName, string fingerprint, string remoteAddress, CancellationToken ct) =>
+        ShowSerializedPrompt(() => ConsentPrompt.ShowPairing(operatorName, fingerprint, remoteAddress, ct), ct);
+
+    // One prompt at a time: concurrent requests queue (bounded) instead of stacking topmost dialogs.
+    private readonly SemaphoreSlim _promptGate = new(1, 1);
+    private static readonly TimeSpan PromptQueueTimeout = TimeSpan.FromSeconds(90);
+
+    private bool ShowSerializedPrompt(Func<bool> show, CancellationToken ct)
+    {
+        try
+        {
+            if (!_promptGate.Wait(PromptQueueTimeout, ct)) return false;
+        }
+        catch (OperationCanceledException) { return false; }
+
+        try
+        {
+            if (ct.IsCancellationRequested) return false;
+            var result = false;
+            _ui.Send(_ => result = show(), null);
+            return result && !ct.IsCancellationRequested;
+        }
+        finally
+        {
+            _promptGate.Release();
+        }
     }
 
     public void SetViewingActive(bool active, string? operatorName)
@@ -302,8 +332,10 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         dlg.ShowDialog();
     }
 
-    private static void ResetPinning()
+    private void ResetPinning()
     {
+        // Any grant / open session belongs to a controller that may be about to lose its pin
+        _consent.RevokeAll();
         var pins = TrustedControllerStore.Load();
         var count = pins.Count;
         if (pins.Any(p => p.Sha256 == TrustedControllerStore.UnreadableStoreMarker))

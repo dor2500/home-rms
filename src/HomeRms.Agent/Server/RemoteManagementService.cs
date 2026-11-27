@@ -24,19 +24,24 @@ public sealed class RemoteManagementService(
     // outlive that call for SendInput (a separate call) to map clicks onto the same display.
     private static volatile int _activeMonitorIndex;
 
+    /// <summary>Display name (certificate CN, sanitized). Never use it for authorization decisions.</summary>
     private static string OperatorOf(ServerCallContext ctx)
     {
         var cert = ctx.GetHttpContext().Connection.ClientCertificate;
-        return cert?.GetNameInfo(X509NameType.SimpleName, forIssuer: false) ?? "unknown";
+        return ConsentCoordinator.SanitizeName(cert?.GetNameInfo(X509NameType.SimpleName, forIssuer: false));
     }
+
+    /// <summary>Authorization identity: SHA-256 fingerprint of the caller's client certificate.</summary>
+    private static string KeyOf(ServerCallContext ctx) => ControllerPairing.ControllerKeyOf(ctx);
 
     public override Task<AgentInfo> GetAgentInfo(Empty request, ServerCallContext context)
     {
         var op = OperatorOf(context);
 
-        // Unpinned caller while nothing is pinned yet: on-device consent (or 2FA) pins it.
-        // Every other RPC is refused by PinnedControllerInterceptor until this succeeds.
-        pairing.EnsurePairedViaConsent(context, consent.RequestGrant);
+        // Unpinned caller while nothing is pinned yet: a dedicated on-device pairing prompt (never
+        // auto-approved, no control grant) or 2FA pins it. Every other RPC is refused by
+        // PinnedControllerInterceptor until this succeeds.
+        pairing.EnsurePairedViaPrompt(context, consent.RequestPairing);
 
         log.Write($"[info] '{op}' connected and requested agent info");
         using var cap = new ScreenCapturer();
@@ -64,7 +69,8 @@ public sealed class RemoteManagementService(
         ScreenRequest request, IServerStreamWriter<ScreenFrame> responseStream, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        if (!consent.RequestGrant(op, "view your screen"))
+        var key = KeyOf(context);
+        if (!consent.RequestGrant(key, op, "view your screen", context.CancellationToken))
             throw new RpcException(new Status(StatusCode.PermissionDenied, "Screen sharing was declined on the device."));
 
         // Older controllers send only fps/quality; every newer field defaults to the original behaviour
@@ -75,7 +81,7 @@ public sealed class RemoteManagementService(
         var options = new TileOptions(quality, fullChroma, request.LosslessRefine, request.RefineDelayMs);
 
         _activeMonitorIndex = request.MonitorIndex;
-        using var _ = consent.BeginViewing(op);
+        using var _ = consent.BeginViewing(key, op);
         using var cap = new ScreenCapturer { MonitorIndex = request.MonitorIndex, FullChroma = fullChroma };
         if (request.RefineDelayMs > 0) cap.RefineAfterMs = Math.Clamp(request.RefineDelayMs, 30, 10_000);
         using var pacer = new FramePacer(fps);
@@ -89,14 +95,14 @@ public sealed class RemoteManagementService(
             {
                 log.Write($"[screen] '{op}': tiles, up to {fps} fps, q{quality}, {(fullChroma ? "4:4:4" : "4:2:0")}" +
                           $"{(options.LosslessRefine ? ", lossless refine" : "")}, refine after {(options.RefineDelayMs > 0 ? options.RefineDelayMs : TileStreamer.DefaultRefineDelayMs)} ms");
-                await StreamTilesAsync(op, tiles, cap, options, pacer, responseStream, context);
+                await StreamTilesAsync(op, key, tiles, cap, options, pacer, responseStream, context);
                 return;
             }
         }
 
         while (!context.CancellationToken.IsCancellationRequested)
         {
-            if (!consent.HasActiveGrant(op))
+            if (!consent.HasActiveGrant(key))
             {
                 log.Write($"[screen] grant for '{op}' expired/revoked — stopping stream");
                 break;
@@ -133,7 +139,7 @@ public sealed class RemoteManagementService(
     /// caps the rate (high-resolution timer, so 60–120 fps really are 60–120 fps).
     /// Falls back to full GDI frames while GPU capture is unavailable (UAC prompt, lock screen).
     /// </summary>
-    private async Task StreamTilesAsync(string op, TileStreamer tiles, ScreenCapturer cap, TileOptions options, FramePacer pacer,
+    private async Task StreamTilesAsync(string op, string key, TileStreamer tiles, ScreenCapturer cap, TileOptions options, FramePacer pacer,
         IServerStreamWriter<ScreenFrame> responseStream, ServerCallContext context)
     {
         long seq = 0;
@@ -143,7 +149,7 @@ public sealed class RemoteManagementService(
 
         while (!context.CancellationToken.IsCancellationRequested)
         {
-            if (!consent.HasActiveGrant(op))
+            if (!consent.HasActiveGrant(key))
             {
                 log.Write($"[screen] grant for '{op}' expired/revoked — stopping stream");
                 break;
@@ -190,17 +196,22 @@ public sealed class RemoteManagementService(
         IAsyncStreamReader<InputEvent> requestStream, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        if (!consent.HasActiveGrant(op))
-            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active control grant. Start screen sharing first."));
+        var key = KeyOf(context);
+        // Input is only injected while this controller's screen stream is open, i.e. while the red
+        // "being viewed" banner is on screen — a bare grant (or merely being paired) is not enough.
+        if (!consent.HasActiveGrant(key) || !consent.IsViewing(key))
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active viewing session. Start screen sharing first."));
 
-        long applied = 0;
+        long applied = 0, dropped = 0;
         await foreach (var ev in requestStream.ReadAllAsync(context.CancellationToken))
         {
-            if (!consent.HasActiveGrant(op)) break;
+            if (!consent.HasActiveGrant(key)) break;
+            // Between two streams (display / preset switch) no banner is shown: drop, don't inject
+            if (!consent.IsViewing(key)) { dropped++; continue; }
             InputInjector.Apply(ev, _activeMonitorIndex);
             applied++;
         }
-        log.Write($"[input] applied {applied} input events from '{op}'");
+        log.Write($"[input] applied {applied} input events from '{op}'{(dropped > 0 ? $" ({dropped} dropped outside a viewing session)" : "")}");
         return new InputAck { EventsApplied = applied };
     }
 
@@ -507,6 +518,9 @@ public sealed class RemoteManagementService(
     public override Task<ClipboardData> GetClipboard(Empty request, ServerCallContext context)
     {
         var op = OperatorOf(context);
+        // Reading the clipboard (passwords, files) needs the same on-device grant as live clipboard sync
+        if (!consent.HasActiveGrant(KeyOf(context)))
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active grant. Start screen sharing first."));
         var data = RunSta(() =>
         {
             var res = new ClipboardData();
@@ -595,17 +609,24 @@ public sealed class RemoteManagementService(
     public override async Task WatchClipboard(Empty request, IServerStreamWriter<ClipboardData> responseStream, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        if (!consent.HasActiveGrant(op))
-            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active grant. Start screen sharing first."));
+        var key = KeyOf(context);
+        if (!consent.HasActiveGrant(key) || !consent.IsViewing(key))
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active viewing session. Start screen sharing first."));
 
         log.Write($"[clipboard] live copy/paste sync started for '{op}'");
         var lastSeq = GetClipboardSequenceNumber();
         string? lastSent = null;
+        var lastViewing = Stopwatch.StartNew();
         try
         {
-            while (!context.CancellationToken.IsCancellationRequested && consent.HasActiveGrant(op))
+            while (!context.CancellationToken.IsCancellationRequested && consent.HasActiveGrant(key))
             {
                 await Task.Delay(250, context.CancellationToken);
+
+                // Only while the banner is up (short grace for a display / preset switch)
+                if (consent.IsViewing(key)) lastViewing.Restart();
+                else if (lastViewing.Elapsed > TimeSpan.FromSeconds(5)) break;
+                else continue;
 
                 var seq = GetClipboardSequenceNumber();
                 if (seq == lastSeq) continue;
@@ -691,7 +712,7 @@ public sealed class RemoteManagementService(
     public override Task<ClipboardAck> SetPrivacyMode(PrivacyModeRequest request, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        if (!consent.RequestGrant(op, request.Enabled ? "enable privacy mode (blank screen & lock input)" : "disable privacy mode"))
+        if (!consent.RequestGrant(KeyOf(context), op, request.Enabled ? "enable privacy mode (blank screen & lock input)" : "disable privacy mode", context.CancellationToken))
             throw new RpcException(new Status(StatusCode.PermissionDenied, "Privacy mode was declined."));
 
         if (request.Enabled)

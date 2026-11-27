@@ -23,6 +23,14 @@ public sealed class AgentSecurityOptions
 
     /// <summary>How long a peer is locked out of PairWith2Fa once it exceeded the failure budget.</summary>
     public TimeSpan PairingLockout { get; init; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>On-device pairing prompts allowed per peer address inside <see cref="PairingPromptWindow"/>.</summary>
+    public int MaxPairingPrompts { get; init; } = 3;
+
+    public TimeSpan PairingPromptWindow { get; init; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>Quiet period for a peer address after its pairing prompt was declined / timed out.</summary>
+    public TimeSpan PairingPromptCooldown { get; init; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>
@@ -35,6 +43,7 @@ public sealed class PinnedControllerAuthorizer(AgentSecurityOptions options, Act
     private (DateTime Stamp, long Length, HashSet<string> Fingerprints)? _cache;
 
     public string? StorePath => options.TrustedStorePath;
+    public AgentSecurityOptions Options => options;
     public Action<string> Log => log;
 
     public bool HasAnyPinned => Current().Count > 0;
@@ -202,6 +211,54 @@ public sealed class PairingRateLimiter(AgentSecurityOptions options)
 }
 
 /// <summary>
+/// Limits on-device pairing prompts per remote address so a LAN peer cannot spam (or wear down)
+/// the person at the PC: one prompt at a time per address, at most <see cref="MaxPrompts"/> per
+/// <see cref="Window"/>, and a <see cref="DenyCooldown"/> after every declined / timed-out prompt.
+/// </summary>
+public sealed class PairingPromptLimiter
+{
+    public int MaxPrompts { get; init; } = 3;
+    public TimeSpan Window { get; init; } = TimeSpan.FromMinutes(10);
+    public TimeSpan DenyCooldown { get; init; } = TimeSpan.FromSeconds(30);
+
+    private sealed class Entry
+    {
+        public readonly Queue<DateTimeOffset> Prompts = new();
+        public bool Pending;
+        public DateTimeOffset CooldownUntil = DateTimeOffset.MinValue;
+    }
+
+    private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Returns null when a prompt may be shown now (and marks it pending), else the reason.</summary>
+    public string? TryBegin(string peer)
+    {
+        var e = _entries.GetOrAdd(peer, _ => new Entry());
+        lock (e)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (e.Pending) return "a pairing prompt from this address is already waiting for an answer";
+            if (e.CooldownUntil > now) return $"the last request was declined; try again in {Math.Ceiling((e.CooldownUntil - now).TotalSeconds)} s";
+            while (e.Prompts.Count > 0 && now - e.Prompts.Peek() > Window) e.Prompts.Dequeue();
+            if (e.Prompts.Count >= MaxPrompts) return $"too many pairing requests; try again in {Math.Ceiling((Window - (now - e.Prompts.Peek())).TotalMinutes)} min";
+            e.Prompts.Enqueue(now);
+            e.Pending = true;
+            return null;
+        }
+    }
+
+    public void End(string peer)
+    {
+        if (_entries.TryGetValue(peer, out var e)) lock (e) e.Pending = false;
+    }
+
+    public void RecordDenied(string peer)
+    {
+        if (_entries.TryGetValue(peer, out var e)) lock (e) e.CooldownUntil = DateTimeOffset.UtcNow + DenyCooldown;
+    }
+}
+
+/// <summary>
 /// Pairing logic shared by both agents: consent-based pinning on GetAgentInfo and
 /// rate-limited TOTP pinning via PairWith2Fa.
 /// </summary>
@@ -213,15 +270,51 @@ public sealed class ControllerPairing(PinnedControllerAuthorizer auth, PairingRa
         return cert?.GetNameInfo(X509NameType.SimpleName, forIssuer: false) ?? "unknown";
     }
 
-    private static string PeerKey(ServerCallContext ctx) =>
+    /// <summary>
+    /// Stable identity of the caller: the normalized SHA-256 fingerprint of its client certificate.
+    /// Grants and sessions are keyed by this, never by the certificate's (self-chosen) CN.
+    /// </summary>
+    public static string ControllerKeyOf(ServerCallContext ctx)
+    {
+        var cert = ctx.GetHttpContext().Connection.ClientCertificate;
+        return cert is null ? "no-certificate" : ControllerIdentity.NormalizeFingerprint(ControllerIdentity.GetSha256Fingerprint(cert));
+    }
+
+    public static string PeerKey(ServerCallContext ctx) =>
         ctx.GetHttpContext().Connection.RemoteIpAddress?.ToString() ?? ctx.Peer ?? "unknown";
+
+    private readonly PairingPromptLimiter _promptLimiter = new()
+    {
+        MaxPrompts = auth.Options.MaxPairingPrompts,
+        Window = auth.Options.PairingPromptWindow,
+        DenyCooldown = auth.Options.PairingPromptCooldown,
+    };
+
+    /// <summary>
+    /// Asks the person at the device whether to pin a new controller:
+    /// (operator name, full SHA-256 fingerprint, remote address, cancellation) -> approved.
+    /// The callback must always show a prompt; it must never be auto-approved or reuse a grant.
+    /// </summary>
+    public delegate bool PairingPrompt(string operatorName, string fingerprint, string remoteAddress, CancellationToken ct);
 
     /// <summary>
     /// Called from GetAgentInfo. When no controller is pinned yet, the caller (which already passed
-    /// the TLS handshake) is pinned after explicit on-device consent, or told to use 2FA pairing when
-    /// the agent requires it. Throws an <see cref="RpcException"/> when pairing is not granted.
+    /// the TLS handshake) is pinned after explicit on-device approval of a dedicated pairing prompt,
+    /// or told to use 2FA pairing when the agent requires it. Prompts are rate limited per remote
+    /// address. Throws an <see cref="RpcException"/> when pairing is not granted.
     /// </summary>
-    public void EnsurePairedViaConsent(ServerCallContext context, Func<string, string, bool> requestGrant)
+    public void EnsurePairedViaPrompt(ServerCallContext context, PairingPrompt askPairing) =>
+        EnsurePairedCore(context, (op, fp, peer) => askPairing(op, fp, peer, context.CancellationToken));
+
+    /// <summary>
+    /// Legacy form used by the Linux agent: <paramref name="requestGrant"/> receives (operator, action).
+    /// Prefer <see cref="EnsurePairedViaPrompt"/>, which guarantees a dedicated prompt that is never
+    /// satisfied by an existing control grant or an "auto-approve" setting.
+    /// </summary>
+    public void EnsurePairedViaConsent(ServerCallContext context, Func<string, string, bool> requestGrant) =>
+        EnsurePairedCore(context, (op, fp, peer) => requestGrant(op, $"pair & permanently pin this Controller\n({fp})"));
+
+    private void EnsurePairedCore(ServerCallContext context, Func<string, string, string, bool> ask)
     {
         var cert = context.GetHttpContext().Connection.ClientCertificate;
         if (cert is null)
@@ -243,12 +336,26 @@ public sealed class ControllerPairing(PinnedControllerAuthorizer auth, PairingRa
             throw new RpcException(new Status(StatusCode.Unauthenticated, "2FA_REQUIRED"));
         }
 
+        var peer = PeerKey(context);
+        if (_promptLimiter.TryBegin(peer) is { } refusal)
+        {
+            auth.Log($"[security] pairing prompt for '{op}' ({peer}) suppressed: {refusal}");
+            throw new RpcException(new Status(StatusCode.ResourceExhausted, $"Pairing request refused: {refusal}"));
+        }
+
         var fp = ControllerIdentity.GetSha256Fingerprint(cert);
-        if (!requestGrant(op, $"pair & permanently pin this Controller\n({fp[..23]}...)"))
+        bool approved;
+        try { approved = ask(op, fp, peer); }
+        finally { _promptLimiter.End(peer); }
+
+        if (!approved)
+        {
+            _promptLimiter.RecordDenied(peer);
             throw new RpcException(new Status(StatusCode.PermissionDenied, "Controller pairing was declined."));
+        }
 
         auth.Pin(cert, op);
-        auth.Log($"[security] pinned Controller '{op}' ({fp[..23]}...)");
+        auth.Log($"[security] pinned Controller '{op}' ({fp})");
     }
 
     public PairResult PairWith2Fa(PairRequest request, ServerCallContext context)

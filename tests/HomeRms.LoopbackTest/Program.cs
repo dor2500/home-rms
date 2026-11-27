@@ -40,14 +40,20 @@ DevCertificates.EnsureDeploymentCertificates(RmsPaths.CertDir, RmsPaths.CertPass
 // U) offline unit checks for the updater's version logic
 RunUpdaterUnitChecks(failures);
 ScreenStreamChecks.RunEncoderUnitChecks(failures);
+SecurityUnitChecks.Run(failures);
 
-var log = new ActivityLog();
+var log = new ActivityLog(logDirectory: null); // memory only: keep test lines out of the real agent log
 log.LineAdded += line => Console.WriteLine("  agent| " + line);
 var consent = new ConsentCoordinator(log);
 
 var workDir = Path.Combine(Path.GetTempPath(), $"homerms-loopback-{Guid.NewGuid():N}");
 Directory.CreateDirectory(workDir);
-var security = new AgentSecurityOptions { TrustedStorePath = Path.Combine(workDir, "trusted-controllers.json") };
+// Short pairing-prompt cooldown so the test can verify it without waiting the default 30 s
+var security = new AgentSecurityOptions
+{
+    TrustedStorePath = Path.Combine(workDir, "trusted-controllers.json"),
+    PairingPromptCooldown = TimeSpan.FromSeconds(2),
+};
 
 // 13) "call home": a controller-side listener on a test port receives and verifies the agent's signed announce
 const int announcePort = 47445;
@@ -126,6 +132,15 @@ try
         failures.Add("GetAgentInfo paired without on-device approval");
 
     consent.AttachUi(new AutoApproveConsentUi());
+    var sharedKey = ControllerIdentity.NormalizeFingerprint(ControllerIdentity.GetSha256Fingerprint(sharedCtrlCert));
+    if (noUiStatus == StatusCode.PermissionDenied)
+    {
+        // a declined pairing prompt puts that address on a cooldown (no prompt spam)
+        var retryStatus = await StatusOf(() => client.GetAgentInfoAsync(new Empty(), deadline: Deadline(10)).ResponseAsync);
+        Console.WriteLine($"[test] Pairing retry right after a decline -> {retryStatus}");
+        if (retryStatus != StatusCode.ResourceExhausted) failures.Add($"pairing prompt was not rate limited after a decline (got {retryStatus})");
+        await Task.Delay(TimeSpan.FromSeconds(2.2));
+    }
     if (noUiStatus == StatusCode.Unauthenticated)
     {
         // This machine's agent 2FA config requires TOTP pairing; pin directly (equivalent end state).
@@ -139,6 +154,8 @@ try
     var pinned = TrustedControllerStore.IsPinned(sharedCtrlCert, security.TrustedStorePath);
     Console.WriteLine($"[test] Consent pairing OK -> controller pinned={pinned}");
     if (!pinned) failures.Add("controller was not pinned after approved pairing");
+    // pairing only establishes trust: it must not hand out a screen/input/clipboard grant
+    if (consent.HasActiveGrant(sharedKey)) failures.Add("pairing approval created a control grant");
 
     // From here on: no grant, and further consent prompts are declined until step 5
     consent.RevokeAll();
@@ -180,6 +197,11 @@ try
     await shell.RequestStream.WriteAsync(new ShellInput { Close = true });
     try { await shell.RequestStream.CompleteAsync(); } catch { }
 
+    // 3c) clipboard read without an on-device grant must be denied
+    var clipNoGrant = await StatusOf(() => client.GetClipboardAsync(new Empty(), deadline: Deadline(10)).ResponseAsync);
+    Console.WriteLine($"[test] GetClipboard without a grant -> {clipNoGrant}");
+    if (clipNoGrant != StatusCode.PermissionDenied) failures.Add($"GetClipboard without a grant was not denied (got {clipNoGrant})");
+
     // 4) screen without consent must be denied (proves the gate works)
     try
     {
@@ -209,6 +231,31 @@ try
             failures.Add("StreamScreen ended without delivering a frame");
         }
     }
+
+    // 5a) a grant alone is not enough to inject input: a viewing session (red banner) must be open
+    if (!consent.HasActiveGrant(sharedKey)) failures.Add("approved StreamScreen did not create a grant keyed by fingerprint");
+    for (var i = 0; i < 100 && consent.IsViewing(sharedKey); i++) await Task.Delay(50); // server notices the closed stream
+    if (consent.IsViewing(sharedKey)) failures.Add("viewing session still open 5 s after the stream was closed");
+    var inputNoView = await StatusOf(async () =>
+    {
+        using var call = client.SendInput(deadline: Deadline(10));
+        try
+        {
+            await call.RequestStream.WriteAsync(new InputEvent());
+            await call.RequestStream.CompleteAsync();
+        }
+        catch (RpcException) { }
+        catch (InvalidOperationException) { }
+        await call.ResponseAsync;
+    });
+    var watchNoView = await StatusOf(async () =>
+    {
+        using var call = client.WatchClipboard(new Empty(), deadline: Deadline(10));
+        await call.ResponseStream.MoveNext(CancellationToken.None);
+    });
+    Console.WriteLine($"[test] SendInput / WatchClipboard with a grant but no viewing session -> {inputNoView} / {watchNoView}");
+    if (inputNoView != StatusCode.PermissionDenied) failures.Add($"SendInput outside a viewing session was not denied (got {inputNoView})");
+    if (watchNoView != StatusCode.PermissionDenied) failures.Add($"WatchClipboard outside a viewing session was not denied (got {watchNoView})");
 
     // 5b) LAN quality fields (60 fps, 4:4:4, lossless PNG refine) + LAN HQ vs Balanced measurement
     await ScreenStreamChecks.RunStreamChecksAsync(client, failures);
