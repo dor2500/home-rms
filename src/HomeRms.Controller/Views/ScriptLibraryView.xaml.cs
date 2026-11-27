@@ -212,7 +212,7 @@ public partial class ScriptLibraryView : UserControl
         if (body.Trim().Length == 0) { RunCaption.Text = "Results — the script body is empty"; return; }
         var shell = SelectedShell();
         var title = NameBox.Text.Trim().Length > 0 ? NameBox.Text.Trim() : "Ad-hoc script";
-        var minutes = double.TryParse(TimeoutBox.Text, out var t) ? Math.Clamp(t, 1, 240) : 15;
+        var minutes = Util.UiParsing.TryParseDouble(TimeoutBox.Text, out var t) ? Math.Clamp(t, 1, 240) : 15;
 
         var names = string.Join("\n", targets.Take(12).Select(m => "  • " + m.DisplayTitle));
         if (targets.Count > 12) names += $"\n  … and {targets.Count - 12} more";

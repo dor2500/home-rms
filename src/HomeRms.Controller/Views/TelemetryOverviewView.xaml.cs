@@ -53,9 +53,10 @@ public partial class TelemetryOverviewView : UserControl
     {
         if (_ctx is null) return;
         var t = _ctx.Alerts.Thresholds;
-        if (double.TryParse(CpuBox.Text, out var cpu)) t.CpuThresholdPercent = Math.Clamp(cpu, 10, 100);
-        if (double.TryParse(RamBox.Text, out var ram)) t.RamThresholdPercent = Math.Clamp(ram, 10, 100);
-        if (double.TryParse(DiskBox.Text, out var dsk)) t.DiskFreeMinPercent = Math.Clamp(dsk, 1, 90);
+        // '.' or ',' as decimal separator, whatever the Windows region.
+        if (Util.UiParsing.TryParseDouble(CpuBox.Text, out var cpu)) t.CpuThresholdPercent = Math.Clamp(cpu, 10, 100);
+        if (Util.UiParsing.TryParseDouble(RamBox.Text, out var ram)) t.RamThresholdPercent = Math.Clamp(ram, 10, 100);
+        if (Util.UiParsing.TryParseDouble(DiskBox.Text, out var dsk)) t.DiskFreeMinPercent = Math.Clamp(dsk, 1, 90);
         t.AlertOnOffline = OfflineCheck.IsChecked == true;
         _ctx.Alerts.SaveThresholds();
         foreach (var et in _ctx.Telemetry.Endpoints)

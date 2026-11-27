@@ -55,4 +55,35 @@ internal static class RemoteInputChecks
         check(!RemoteScreenMath.TryMap(10, 10, 0, 100, 1920, 1080, out _, out _) && !RemoteScreenMath.TryMap(double.NaN, 1, 100, 100, 1920, 1080, out _, out _),
             "screen mapping: zero-size view / NaN point refused");
     }
+
+    /// <summary>Settings-field parsing that does not depend on the Windows region, and the auto-lock choices.</summary>
+    public static void RunSettings(Action<bool, string> check)
+    {
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            foreach (var culture in new[] { "en-US", "de-DE", "he-IL", "fr-FR" })
+            {
+                System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
+                var ok = UiParsing.TryParseDouble("85.5", out var a) && a == 85.5
+                         && UiParsing.TryParseDouble("85,5", out var b) && b == 85.5
+                         && UiParsing.TryParseDouble(" 90 ", out var c) && c == 90
+                         && UiParsing.TryParseDouble("-3", out var d) && d == -3;
+                check(ok, $"number fields ({culture}): '85.5' and '85,5' both parse as 85.5");
+            }
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = saved;
+        }
+        check(!UiParsing.TryParseDouble("1.000,5", out _) && !UiParsing.TryParseDouble("", out _) && !UiParsing.TryParseDouble("abc", out _)
+              && !UiParsing.TryParseDouble("NaN", out _) && !UiParsing.TryParseDouble("1e400", out _),
+            "number fields: ambiguous separators, empty, text, NaN and overflow are rejected");
+
+        check(AutoLockSetting.Choices.SequenceEqual([0, 5, 15, 30, 60]), "auto-lock choices: Off / 5 / 15 / 30 / 60 minutes");
+        check(AutoLockSetting.Normalize(30) == 30 && AutoLockSetting.Normalize(0) == 0 && AutoLockSetting.Normalize(7) == AutoLockSetting.DefaultMinutes
+              && AutoLockSetting.Normalize(-1) == AutoLockSetting.DefaultMinutes,
+            "auto-lock: stored values outside the choices fall back to 15 minutes");
+        check(AutoLockSetting.Label(0) == "Off" && AutoLockSetting.Label(60) == "1 hour" && AutoLockSetting.Label(5) == "5 minutes", "auto-lock labels");
+    }
 }
