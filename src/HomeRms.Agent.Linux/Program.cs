@@ -47,6 +47,9 @@ Console.CancelKeyPress += (_, e) =>
     exit.Set();
 };
 AppDomain.CurrentDomain.ProcessExit += (_, _) => exit.Set();
+// SIGTERM (systemctl stop) is taken by the host's console lifetime, which stops the host instead of
+// raising ProcessExit: wake up then too, or the process would hang until systemd SIGKILLs it.
+host.Lifetime.ApplicationStopping.Register(exit.Set);
 
 exit.Wait();
 log.Write("[agent-linux] shutting down");
