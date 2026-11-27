@@ -81,7 +81,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         };
         startupItem.CheckedChanged += (_, _) => SetStartupEnabled(startupItem.Checked);
         menu.Items.Add(startupItem);
-        menu.Items.Add("🔐 2FA Security Setup", null, (_, _) => Show2FaDialog());
+        menu.Items.Add("2FA Security Setup", null, (_, _) => Show2FaDialog());
         menu.Items.Add("Security: Reset Pinned Controllers", null, (_, _) => ResetPinning());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Check for updates…", null, (_, _) => { ShowMain(); _form.StartUpdateCheck(); });
@@ -91,6 +91,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         menu.Items.Add("About Home RMS Agent", null, (_, _) => ShowAbout());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit agent", null, (_, _) => ExitThread());
+        Theme.StyleMenu(menu);
 
         _tray = new NotifyIcon
         {
@@ -191,7 +192,8 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         using var dlg = new Form
         {
             Text = "Home RMS Agent — 2FA Security",
-            ClientSize = new Size(560, 320),
+            AutoScaleMode = AutoScaleMode.None,
+            ClientSize = new Size(600, 360),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
@@ -216,18 +218,19 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
             Image = LoadQr(cfg.TotpSecret),
             SizeMode = PictureBoxSizeMode.Zoom,
             BackColor = Color.White,
-            Padding = new Padding(4),
-            Size = new Size(150, 150),
-            Location = new Point(386, 56)
+            Padding = new Padding(6),
+            Size = new Size(168, 168),
+            Location = new Point(400, 72)
         };
 
-        var reqCheck = new CheckBox
+        var heading = Theme.SectionLabel("Two-factor pairing");
+        heading.Location = new Point(32, 28);
+        var reqCheck = new LimeCheckBox
         {
             Text = "Require 2FA code for initial Controller pairing",
             Checked = cfg.RequireOnStartupOrPair,
-            ForeColor = Theme.Text,
-            Location = new Point(22, 20),
-            AutoSize = true
+            BackColor = Theme.Bg,
+            Location = new Point(30, 50),
         };
         reqCheck.CheckedChanged += (_, _) =>
         {
@@ -238,24 +241,25 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         var codeLabel = new Label
         {
             Text = TotpHelper.ComputeCode(cfg.TotpSecret),
-            Font = new Font("Cascadia Mono", 26f, FontStyle.Bold),
+            Font = new Font(Theme.MonoFont.FontFamily, 40f, FontStyle.Bold, GraphicsUnit.Pixel),
             ForeColor = Theme.Accent,
-            Location = new Point(22, 58),
+            Location = new Point(26, 90),
             AutoSize = true
         };
         var timerLabel = new Label
         {
             Text = $"Refreshes in {TotpHelper.SecondsRemaining()}s",
             ForeColor = Theme.Muted,
-            Location = new Point(22, 112),
+            Location = new Point(32, 146),
             AutoSize = true
         };
 
         var secLabel = new Label
         {
-            Text = "Authenticator Secret (Base32):",
+            Text = Theme.Spaced("Authenticator secret (Base32)"),
+            Font = Theme.CaptionFont,
             ForeColor = Theme.Muted,
-            Location = new Point(22, 146),
+            Location = new Point(32, 186),
             AutoSize = true
         };
         var secBox = new TextBox
@@ -265,18 +269,18 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
             BackColor = Theme.Field,
             ForeColor = Theme.Text,
             BorderStyle = BorderStyle.FixedSingle,
-            Location = new Point(22, 168),
+            Location = new Point(32, 208),
             Width = 344,
             Font = Theme.MonoFont
         };
 
-        var copyUriBtn = Theme.Flat("Copy Authenticator URI", Theme.Card, Theme.Text, (_, _) =>
+        var copyUriBtn = Theme.Make("Copy Authenticator URI", ButtonKind.Secondary, (_, _) =>
         {
             Clipboard.SetText(TotpHelper.BuildOtpAuthUri("HomeRMS-Agent", Environment.MachineName, cfg.TotpSecret));
-        }, 175);
-        copyUriBtn.Location = new Point(22, 212);
+        }, 196);
+        copyUriBtn.Location = new Point(32, 250);
 
-        var regenBtn = Theme.Flat("Regenerate Secret", Theme.Danger, Color.White, (_, _) =>
+        var regenBtn = Theme.Make("Regenerate Secret", ButtonKind.DangerOutline, (_, _) =>
         {
             cfg = cfg with { TotpSecret = TotpHelper.GenerateSecretBase32() };
             TwoFactorStore.SaveAgent(cfg);
@@ -284,11 +288,11 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
             codeLabel.Text = TotpHelper.ComputeCode(cfg.TotpSecret);
             qrBox.Image?.Dispose();
             qrBox.Image = LoadQr(cfg.TotpSecret);
-        }, 155);
-        regenBtn.Location = new Point(210, 212);
+        }, 160);
+        regenBtn.Location = new Point(238, 250);
 
-        var closeBtn = Theme.Flat("Close", Theme.Accent, Color.White, (_, _) => dlg.Close(), 110);
-        closeBtn.Location = new Point(426, 265);
+        var closeBtn = Theme.Make("Close", ButtonKind.Primary, (_, _) => dlg.Close(), 110);
+        closeBtn.Location = new Point(458, 300);
 
         using var tick = new System.Windows.Forms.Timer { Interval = 1000 };
         tick.Tick += (_, _) =>
@@ -298,7 +302,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         };
         tick.Start();
 
-        dlg.Controls.AddRange([reqCheck, codeLabel, timerLabel, secLabel, secBox, qrBox, copyUriBtn, regenBtn, closeBtn]);
+        dlg.Controls.AddRange([heading, reqCheck, codeLabel, timerLabel, secLabel, secBox, qrBox, copyUriBtn, regenBtn, closeBtn]);
         dlg.ShowDialog();
     }
 
@@ -335,7 +339,8 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         using var dlg = new Form
         {
             Text = "About Home RMS Agent",
-            ClientSize = new Size(420, 220),
+            AutoScaleMode = AutoScaleMode.None,
+            ClientSize = new Size(460, 250),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
@@ -350,32 +355,35 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         var title = new Label
         {
             Text = "Home RMS Endpoint Agent",
-            Font = new Font(Theme.UiFont.FontFamily, 14f, FontStyle.Bold),
+            Font = Theme.HeadingFont,
             ForeColor = Theme.Text,
-            Location = new Point(24, 22),
+            Location = new Point(30, 28),
             AutoSize = true
         };
         var version = new Label
         {
             Text = $"Version: {verStr} (.NET 11.0 Self-Contained)",
-            ForeColor = Theme.Muted,
-            Location = new Point(24, 56),
+            Font = Theme.MonoFont,
+            ForeColor = Theme.Text2,
+            Location = new Point(32, 68),
             AutoSize = true
         };
         var repoLabel = new Label
         {
-            Text = "Project Repository:",
+            Text = Theme.Spaced("Project repository"),
+            Font = Theme.CaptionFont,
             ForeColor = Theme.Muted,
-            Location = new Point(24, 92),
+            Location = new Point(32, 108),
             AutoSize = true
         };
         var link = new LinkLabel
         {
             Text = "https://github.com/dor2500/home-rms",
             LinkColor = Theme.Accent,
-            ActiveLinkColor = Color.White,
+            ActiveLinkColor = Theme.AccentHover,
             VisitedLinkColor = Theme.Accent,
-            Location = new Point(24, 114),
+            LinkBehavior = LinkBehavior.HoverUnderline,
+            Location = new Point(32, 130),
             AutoSize = true
         };
         link.LinkClicked += (_, _) =>
@@ -383,17 +391,9 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
             try { Process.Start(new ProcessStartInfo(link.Text) { UseShellExecute = true }); } catch { }
         };
 
-        var closeBtn = new Button
-        {
-            Text = "Close",
-            DialogResult = DialogResult.OK,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Theme.Accent,
-            ForeColor = Color.White,
-            Size = new Size(96, 32),
-            Location = new Point(300, 164)
-        };
-        closeBtn.FlatAppearance.BorderSize = 0;
+        var closeBtn = Theme.Make("Close", ButtonKind.Primary, (_, _) => { }, 104);
+        closeBtn.DialogResult = DialogResult.OK;
+        closeBtn.Location = new Point(326, 180);
 
         dlg.Controls.AddRange([title, version, repoLabel, link, closeBtn]);
         dlg.AcceptButton = closeBtn;

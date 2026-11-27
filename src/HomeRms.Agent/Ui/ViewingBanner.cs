@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace HomeRms.Agent.Ui;
@@ -12,6 +13,8 @@ internal sealed class ViewingBanner : Form
 {
     private readonly Label _label;
     private readonly Action _onStop;
+    private readonly System.Windows.Forms.Timer _pulse = new() { Interval = 650 };
+    private bool _pulseOn = true;
 
     public ViewingBanner(Action onStop)
     {
@@ -20,35 +23,49 @@ internal sealed class ViewingBanner : Form
         StartPosition = FormStartPosition.Manual;
         TopMost = true;
         ShowInTaskbar = false;
-        BackColor = Color.FromArgb(26, 9, 15);
-        Width = 560;
-        Height = 46;
-        Padding = new Padding(1);
-        Theme.ApplyWindowChrome(this);
+        // Solid safety red: the one place the UI deliberately breaks from the quiet obsidian palette
+        BackColor = Theme.Danger;
+        Width = 620;
+        Height = 52;
+        Theme.ApplyWindowChrome(this, Theme.Danger);
 
         _label = new Label
         {
             AutoSize = false,
             Dock = DockStyle.Fill,
-            ForeColor = Color.White,
-            BackColor = Color.Transparent,
-            Font = new Font("Segoe UI Semibold", 10f, FontStyle.Bold),
+            ForeColor = Theme.OnAccent,
+            BackColor = Theme.Danger,
+            Font = new Font(Theme.ButtonFont.FontFamily, 14.5f, FontStyle.Bold, GraphicsUnit.Pixel),
             TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(36, 0, 0, 0)
+            Padding = new Padding(94, 0, 0, 0),
+            AutoEllipsis = true,
+            UseMnemonic = false,
         };
-        // Red "live" dot drawn left of the text
+        // Black "● LIVE" pill on the left; the dot pulses so the banner catches the eye
         _label.Paint += (_, e) =>
         {
-            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using var glow = new SolidBrush(Color.FromArgb(70, Theme.Danger));
-            e.Graphics.FillEllipse(glow, 10, _label.Height / 2 - 9, 18, 18);
-            using var dot = new SolidBrush(Theme.Danger);
-            e.Graphics.FillEllipse(dot, 14, _label.Height / 2 - 5, 10, 10);
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var pill = new RectangleF(12, _label.Height / 2f - 14, 70, 28);
+            using (var path = Theme.RoundRect(pill, 14))
+            using (var fill = new SolidBrush(Theme.Bg))
+                g.FillPath(fill, path);
+            var cy = pill.Y + pill.Height / 2f;
+            if (_pulseOn)
+            {
+                using var halo = new SolidBrush(Color.FromArgb(90, Theme.Danger));
+                g.FillEllipse(halo, pill.X + 8, cy - 7, 14, 14);
+            }
+            using (var dot = new SolidBrush(Theme.Danger)) g.FillEllipse(dot, pill.X + 11, cy - 4, 8, 8);
+            TextRenderer.DrawText(g, "LIVE", Theme.CaptionFont, new Rectangle((int)pill.X + 26, (int)pill.Y, 40, (int)pill.Height),
+                Theme.Text, Theme.Bg, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         };
+        _pulse.Tick += (_, _) => { _pulseOn = !_pulseOn; _label.Invalidate(new Rectangle(12, 0, 72, _label.Height)); };
 
-        var stop = Theme.Flat("Stop", Theme.Danger, Color.White, (_, _) => _onStop(), 88);
+        var stop = Theme.Make("Stop", ButtonKind.Inverse, (_, _) => _onStop(), 92);
         stop.Dock = DockStyle.Right;
-        var stopWrap = new Panel { Dock = DockStyle.Right, Width = 100, Padding = new Padding(0, 6, 8, 6), BackColor = BackColor };
+        stop.Surround = Theme.Danger;
+        var stopWrap = new Panel { Dock = DockStyle.Right, Width = 104, Padding = new Padding(0, 8, 10, 8), BackColor = Theme.Danger };
         stopWrap.Controls.Add(stop);
 
         Controls.Add(_label);
@@ -59,8 +76,20 @@ internal sealed class ViewingBanner : Form
     {
         _label.Text = $"\"{operatorName}\" is viewing this screen";
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
-        Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + 8);
+        Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + 10);
         Show();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        _pulse.Enabled = Visible;
+        base.OnVisibleChanged(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _pulse.Dispose();
+        base.Dispose(disposing);
     }
 
     protected override bool ShowWithoutActivation => true;
