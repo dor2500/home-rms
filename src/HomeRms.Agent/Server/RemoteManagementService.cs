@@ -774,16 +774,63 @@ public sealed class RemoteManagementService(
     public override Task<ClipboardAck> SetPrivacyMode(PrivacyModeRequest request, ServerCallContext context)
     {
         var op = OperatorOf(context);
-        if (!consent.RequestGrant(KeyOf(context), op, request.Enabled ? "enable privacy mode (blank screen & lock input)" : "disable privacy mode", context.CancellationToken))
+        var key = KeyOf(context);
+        if (!request.Enabled)
+        {
+            // Turning the curtain OFF never needs a prompt
+            PrivacyCurtain.Disable();
+            log.Write($"[privacy] '{op}' set Privacy Mode = False");
+            return Task.FromResult(new ClipboardAck { Success = true });
+        }
+
+        if (!consent.RequestGrant(key, op, "enable privacy mode (blank screen & lock input)", context.CancellationToken))
             throw new RpcException(new Status(StatusCode.PermissionDenied, "Privacy mode was declined."));
 
-        if (request.Enabled)
-            PrivacyCurtain.Enable(request.BannerText);
-        else
-            PrivacyCurtain.Disable();
-
-        log.Write($"[privacy] '{op}' set Privacy Mode = {request.Enabled}");
+        var generation = PrivacyCurtain.Enable(PrivacyCurtain.BuildBannerText(op, request.BannerText), onLocalEscape: () =>
+        {
+            log.Write("[privacy] curtain removed with the local escape hotkey — stopping the session");
+            consent.RevokeAll();
+        });
+        StartCurtainWatchdog(key, op, generation);
+        log.Write($"[privacy] '{op}' set Privacy Mode = True");
         return Task.FromResult(new ClipboardAck { Success = true });
+    }
+
+    /// <summary>Grace for a curtain without an open viewing stream (enable before viewing, display switch).</summary>
+    private static readonly TimeSpan CurtainNoViewerGrace = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// The curtain lives only as long as the session: it is lifted on Stop session, when the grant
+    /// expires, and when the controller has had no viewing stream open for a short while (call ended /
+    /// controller disconnected).
+    /// </summary>
+    private void StartCurtainWatchdog(string key, string op, long generation)
+    {
+        var revocation = consent.RegisterRevocable(() =>
+        {
+            if (PrivacyCurtain.Generation == generation) PrivacyCurtain.Disable();
+        });
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var lastViewing = Stopwatch.StartNew();
+                while (PrivacyCurtain.Generation == generation)
+                {
+                    await Task.Delay(1000);
+                    if (PrivacyCurtain.Generation != generation) break;
+                    string? reason = null;
+                    if (!consent.HasActiveGrant(key)) reason = "the grant expired or was revoked";
+                    else if (consent.IsViewing(key)) lastViewing.Restart();
+                    else if (lastViewing.Elapsed > CurtainNoViewerGrace) reason = "the remote session ended";
+                    if (reason is null) continue;
+                    PrivacyCurtain.Disable();
+                    log.Write($"[privacy] curtain of '{op}' lifted: {reason}");
+                    break;
+                }
+            }
+            finally { revocation.Dispose(); }
+        });
     }
 
     public override async Task<SystemOpResult> SystemOp(SystemOpRequest request, ServerCallContext context)
