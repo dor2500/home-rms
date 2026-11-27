@@ -15,6 +15,18 @@ internal static class AgentPinChecks
 {
     public static async Task RunAsync(Action<bool, string> check)
     {
+        // SSH host keys: trust on first use, then only the pinned key.
+        var nas = new HomeRms.Controller.Models.MachineProfile { Name = "nas", Host = "192.168.1.9", Kind = HomeRms.Controller.Models.EndpointKind.Nas };
+        var pinnedEvents = 0;
+        void OnPinned(HomeRms.Controller.Models.MachineProfile _) => pinnedEvents++;
+        SshApplianceService.HostKeyPinned += OnPinned;
+        check(SshApplianceService.CheckHostKey(nas, "ssh-ed25519", "SHA256:AAAA") && nas.SshHostKeyFingerprint == "SHA256:AAAA" && pinnedEvents == 1,
+            "SSH: first host key is pinned (TOFU) and the profile is flagged for saving");
+        check(SshApplianceService.CheckHostKey(nas, "ssh-ed25519", "SHA256:AAAA"), "SSH: the pinned host key is accepted again");
+        check(!SshApplianceService.CheckHostKey(nas, "ssh-ed25519", "SHA256:BBBB") && nas.SshHostKeyFingerprint == "SHA256:AAAA" && pinnedEvents == 1,
+            "SSH: a different host key is refused and the pin is kept");
+        SshApplianceService.HostKeyPinned -= OnPinned;
+
         System.Security.Cryptography.X509Certificates.X509Certificate2 agentCert;
         try
         {

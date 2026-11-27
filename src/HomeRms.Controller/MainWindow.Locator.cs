@@ -50,6 +50,7 @@ public partial class MainWindow
         });
         _pool.ConfirmCertificateChange = (m, pinned, cert) =>
             Dispatcher.InvokeAsync(() => ConfirmAgentCertificateChange(m, pinned, cert)).Task;
+        SshApplianceService.HostKeyPinned += _ => Dispatcher.BeginInvoke(() => { if (!IsScreenshotRun) MachineStore.Save(_machines); });
         foreach (var m in _machines) RememberAgentCert(m);
         SyncCertificatePins();
         if (IsScreenshotRun) return; // screenshots: no background discovery, no listener, nothing persisted
