@@ -161,6 +161,16 @@ if [[ ! -f "$DEFAULTS" ]]; then
       echo "HOMERMS_DESKTOP_USER=$DESK_USER"
     } >> "$DEFAULTS"
     say "Desktop session found: $DESK_USER on $DESK_DISPLAY (prompts / screen viewing enabled)"
+    # Remote mouse / keyboard control needs xdotool (X11)
+    if ! command -v xdotool >/dev/null 2>&1; then
+      say "Installing xdotool (remote mouse / keyboard control)"
+      if command -v apt-get >/dev/null 2>&1; then DEBIAN_FRONTEND=noninteractive apt-get install -y xdotool >/dev/null 2>&1 || true
+      elif command -v dnf >/dev/null 2>&1; then dnf install -y xdotool >/dev/null 2>&1 || true
+      elif command -v pacman >/dev/null 2>&1; then pacman -S --noconfirm xdotool >/dev/null 2>&1 || true
+      elif command -v zypper >/dev/null 2>&1; then zypper -n install xdotool >/dev/null 2>&1 || true
+      fi
+      command -v xdotool >/dev/null 2>&1 || say "WARNING: xdotool missing: screen viewing works but remote control will not. Install it manually."
+    fi
   else
     {
       echo "# Headless: no X11 desktop was logged in at install time. For a desktop, add e.g.:"

@@ -8,6 +8,9 @@ public static class LinuxInputInjector
 {
     private static readonly bool HasXdotool = CheckXdotool();
 
+    /// <summary>False when xdotool is missing: remote mouse/keyboard input cannot be applied.</summary>
+    public static bool IsAvailable => HasXdotool;
+
     public static void Apply(InputEvent e, int screenWidth, int screenHeight)
     {
         if (!HasXdotool) return;

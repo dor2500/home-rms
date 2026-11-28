@@ -192,6 +192,13 @@ public sealed class RemoteManagementService(
         var (w, h) = cap.PrimaryBounds;
         long applied = 0;
 
+        if (!LinuxInputInjector.IsAvailable)
+        {
+            // Fail loudly instead of reporting events as applied while nothing reaches the desktop.
+            log.Write($"[input] cannot control the screen for '{op}': xdotool is not installed (sudo apt install xdotool)");
+            throw new RpcException(new Status(StatusCode.FailedPrecondition,
+                "Remote input is unavailable on this Linux agent: xdotool is not installed. Run 'sudo apt install xdotool' on the agent and reconnect."));
+        }
         using var session = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, consent.SessionToken);
         try
         {
