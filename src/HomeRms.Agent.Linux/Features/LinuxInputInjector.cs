@@ -42,15 +42,50 @@ public static class LinuxInputInjector
         }
     }
 
-    private static string? MapKey(int vk) => vk switch
+    /// <summary>
+    /// Windows virtual-key code -> X keysym name for xdotool. Includes the left/right modifier codes the WPF
+    /// controller sends (VK_LCONTROL...), the Windows keys (Super, so the full-screen viewer's captured Win key
+    /// opens the Cinnamon menu), PrintScreen, numpad and punctuation keys. Null = not mapped (ignored).
+    /// </summary>
+    public static string? MapKey(int vk) => vk switch
     {
         0x08 => "BackSpace",
         0x09 => "Tab",
+        0x0C => "Clear",
         0x0D => "Return",
-        0x10 => "Shift_L",
-        0x11 => "Control_L",
-        0x12 => "Alt_L",
+        0x10 or 0xA0 => "Shift_L",
+        0xA1 => "Shift_R",
+        0x11 or 0xA2 => "Control_L",
+        0xA3 => "Control_R",
+        0x12 or 0xA4 => "Alt_L",
+        0xA5 => "ISO_Level3_Shift", // AltGr
+        0x13 => "Pause",
+        0x14 => "Caps_Lock",
         0x1B => "Escape",
+        0x2C => "Print",
+        0x5B => "Super_L",
+        0x5C => "Super_R",
+        0x5D => "Menu",
+        0x90 => "Num_Lock",
+        0x91 => "Scroll_Lock",
+        >= 0x60 and <= 0x69 => $"KP_{vk - 0x60}",
+        0x6A => "KP_Multiply",
+        0x6B => "KP_Add",
+        0x6D => "KP_Subtract",
+        0x6E => "KP_Decimal",
+        0x6F => "KP_Divide",
+        0xBA => "semicolon",
+        0xBB => "equal",
+        0xBC => "comma",
+        0xBD => "minus",
+        0xBE => "period",
+        0xBF => "slash",
+        0xC0 => "grave",
+        0xDB => "bracketleft",
+        0xDC => "backslash",
+        0xDD => "bracketright",
+        0xDE => "apostrophe",
+        0xE2 => "less",
         0x20 => "space",
         0x21 => "Prior",
         0x22 => "Next",
@@ -64,7 +99,7 @@ public static class LinuxInputInjector
         0x2E => "Delete",
         >= 0x30 and <= 0x39 => ((char)vk).ToString(),
         >= 0x41 and <= 0x5A => ((char)(vk + 32)).ToString(),
-        >= 0x70 and <= 0x7B => $"F{vk - 0x6F}",
+        >= 0x70 and <= 0x87 => $"F{vk - 0x6F}",
         _ => null
     };
 

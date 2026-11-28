@@ -38,13 +38,13 @@ public static partial class XrandrModes
     [GeneratedRegex(@"^(?<w>\d+)x(?<h>\d+)")]
     private static partial Regex ModeSize();
 
-    [GeneratedRegex(@"^\d{1,4}\.\d{1,3}$")]
+    [GeneratedRegex(@"^\d{1,4}\.\d{1,3}\z")]
     private static partial Regex Rate();
 
     [GeneratedRegex("^Modeline\\s+\"(?<name>\\d{3,4}x\\d{3,4}_\\d{1,3}\\.\\d{2})\"\\s+(?<clock>\\d{1,4}\\.\\d{1,3})\\s+(?<rest>.+)$", RegexOptions.Multiline)]
     private static partial Regex CvtLine();
 
-    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z")]
     private static partial Regex SafeName();
 
     /// <summary>Output names and mode names that may be passed to xrandr (no option-like or odd values).</summary>
