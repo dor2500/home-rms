@@ -339,7 +339,7 @@ public partial class MainWindow
 
         RefreshBuiltInVersionsFromIndex();
         UpdateWingetSourceStatus();
-        DeployStatusBadge.Text = _wingetDeployCts is null ? "READY" : "DEPLOYING...";
+        DeployStatusBadge.Text = _wingetDeployCts is null ? L.T("READY") : L.T("DEPLOYING...");
         if (_appsLoaded && _appsResults.Count == 0) _appsTask = RunAppsSearchAsync(append: false);
     }
 
@@ -368,7 +368,7 @@ public partial class MainWindow
             text = L.T("Official winget index (cdn.winget.microsoft.com), updated {0}.", updated);
             if (s.Error is not null) text += L.T(" Last refresh failed: {0} (using the cached copy).", s.Error);
             DiscoverV.PackageCountText.Text = s.PackageCount.ToString("N0");
-            DeployShell.TopSearchBox.Tag = $"Search {s.PackageCount / 50 * 50:N0}+ apps";
+            DeployShell.TopSearchBox.Tag = L.T("Search {0:N0}+ apps", s.PackageCount / 50 * 50);
         }
         else if (s.Error is not null)
         {

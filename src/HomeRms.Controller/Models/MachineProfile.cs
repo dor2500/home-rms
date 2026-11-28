@@ -516,11 +516,11 @@ public sealed class MachineProfile : INotifyPropertyChanged
             if (_lastSeenUtc is { } seen)
             {
                 var local = seen.ToLocalTime();
-                parts.Add(local.Date == DateTime.Today ? $"seen {local:HH:mm}" : $"seen {local:yyyy-MM-dd HH:mm}");
+                parts.Add(local.Date == DateTime.Today ? L.T("seen {0:HH:mm}", local) : L.T("seen {0:yyyy-MM-dd HH:mm}", local));
             }
             else
             {
-                parts.Add("never seen");
+                parts.Add(L.T("never seen"));
             }
             return string.Join("  ·  ", parts);
         }

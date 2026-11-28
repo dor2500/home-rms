@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
 using HomeRms.Controller.Services;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views;
 
@@ -74,7 +75,7 @@ public partial class TelemetryOverviewView : UserControl
             // With no tiles the empty-state panel below already explains it; do not say it twice.
             FleetTotalsText.Text = _ctx.Telemetry.Endpoints.Count == 0
                 ? ""
-                : $"{_ctx.Telemetry.Endpoints.Count} agent endpoint(s) tracked · none streaming";
+                : L.T("{0} agent endpoint(s) tracked · none streaming", _ctx.Telemetry.Endpoints.Count);
             return;
         }
         FleetTotalsText.Text =

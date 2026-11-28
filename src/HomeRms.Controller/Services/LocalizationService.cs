@@ -15,7 +15,7 @@ namespace HomeRms.Controller.Services;
 /// user-visible text properties (Text, Content, Header, ToolTip, search-box placeholders,
 /// DataGrid / GridView column headers, window titles) through the shared catalog in
 /// <see cref="L"/>. Elements that appear later (templates, tab pages, context menus, popups,
-/// dialogs) are translated as they load, via a class-wide Loaded handler.
+/// dialogs) are translated as they load or are first laid out, via class-wide Loaded / SizeChanged handlers.
 /// </para>
 /// The English original of every swapped value is remembered per element, so switching back
 /// to English restores the exact text; text that code-behind already produced through
@@ -79,6 +79,10 @@ public static class LocalizationService
         _hooked = true;
         EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.LoadedEvent,
             new RoutedEventHandler(OnElementLoaded), handledEventsToo: true);
+        // Loaded is only broadcast to elements with instance handlers, so views built in code (cards, rows,
+        // tab pages) are caught when they are first laid out instead: SizeChanged is raised on each element.
+        EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.SizeChangedEvent,
+            new SizeChangedEventHandler((s, e) => { if (e.PreviousSize == default || (e.WidthChanged && s is not Window)) OnElementLoaded(s, e); }), handledEventsToo: true);
         EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent,
             new RoutedEventHandler((s, _) => { if (s is DependencyObject d) TranslateTree(d); }), handledEventsToo: true);
         EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent,
@@ -221,7 +225,7 @@ public static class LocalizationService
     {
         var text = tb.Text;
         var marked = LatinLtr.TryGetValue(tb, out var stored);
-        var wantLtr = L.IsRightToLeft && !string.IsNullOrEmpty(text) && !HasHebrew(text) && text.Any(char.IsLetterOrDigit);
+        var wantLtr = L.IsRightToLeft && (marked || tb.FlowDirection == FlowDirection.RightToLeft) && !string.IsNullOrEmpty(text) && !HasHebrew(text) && text.Any(char.IsLetterOrDigit);
         if (!Watched.TryGetValue(tb, out _) && !DependencyPropertyHelper.GetValueSource(tb, TextBlock.TextProperty).IsExpression)
         {
             // Code-behind rewrites status texts: re-check the direction whenever the text changes.

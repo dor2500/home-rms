@@ -469,10 +469,10 @@ public partial class MainWindow : Window
         if (!string.IsNullOrEmpty(SettingsSearchBox.Text))
             SettingsSearchBox.Text = "";
 
-        Win11PageTitle.Text = page.Title;
-        Win11PageSubtitle.Text = page.Subtitle;
-        SystemTargetLabel.Text = "Target — " + page.TargetHint;
-        SystemExtraLabel.Text = "Extra — " + (page.Items.FirstOrDefault(i => i.ExtraHint is not null)?.ExtraHint ?? "(optional)");
+        Win11PageTitle.Text = L.T(page.Title);
+        Win11PageSubtitle.Text = L.T(page.Subtitle);
+        SystemTargetLabel.Text = L.T("Target — {0}", L.T(page.TargetHint));
+        SystemExtraLabel.Text = L.T("Extra — {0}", L.T(page.Items.FirstOrDefault(i => i.ExtraHint is not null)?.ExtraHint ?? "(optional)"));
         RenderWin11Cards(page.Items);
     }
 
@@ -482,8 +482,8 @@ public partial class MainWindow : Window
         var q = SettingsSearchBox.Text.Trim();
         if (string.IsNullOrEmpty(q))
         {
-            Win11PageTitle.Text = _win11Page.Title;
-            Win11PageSubtitle.Text = _win11Page.Subtitle;
+            Win11PageTitle.Text = L.T(_win11Page.Title);
+            Win11PageSubtitle.Text = L.T(_win11Page.Subtitle);
             RenderWin11Cards(_win11Page.Items);
             return;
         }
@@ -573,7 +573,7 @@ public partial class MainWindow : Window
 
         if (item.NeedsTarget && target.Length == 0)
         {
-            SystemMessageText.Text = L.T("[WARN] '{0}' requires a Target ({1}).", item.Title, _win11Page?.TargetHint);
+            SystemMessageText.Text = L.T("[WARN] '{0}' requires a Target ({1}).", L.T(item.Title), L.T(_win11Page?.TargetHint ?? ""));
             SystemMessageText.Foreground = ConsoleWarnBrush;
             return;
         }

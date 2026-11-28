@@ -141,6 +141,13 @@ internal static class LocalizationChecks
         yield return (search.Text == "192.168.1.20" && shell.FlowDirection == FlowDirection.LeftToRight,
             "Hebrew: input values are untouched and technical boxes stay left to right");
 
+        // Elements built in code after the switch are translated when they load
+        var late = new Button { Content = new StackPanel { Children = { new TextBlock { Text = "Device Specifications" } } }, ToolTip = "Refresh" };
+        panel.Children.Add(late);
+        DoEvents();
+        var lateText = ((TextBlock)((StackPanel)late.Content).Children[0]).Text;
+        yield return (lateText == "מפרט המכשיר" && (string)late.ToolTip == "רענן", $"Hebrew: views built in code after the switch are translated on load ({lateText})");
+
         // Text set by code-behind while Hebrew is active (already translated through L.T)
         title.Text = L.T("Stop viewing");
         LocalizationService.Apply(window, "en");

@@ -47,7 +47,7 @@
     'Scan / probe': 'סרוק / בדוק',
     'CRITICAL': 'קריטי',
     'WARNING': 'אזהרה',
-    ' ({0} Linux)': ' ({0} Linux)',
+    ' ({0} Linux)': ' ({0} עם Linux)',
 
     // ---- Endpoints list
     'Saved endpoints of this Controller': 'המחשבים השמורים בקונסולה הזו',

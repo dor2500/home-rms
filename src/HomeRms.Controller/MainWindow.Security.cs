@@ -478,7 +478,7 @@ public partial class MainWindow
             }
 
             ClearMasterPasswordButton.IsEnabled = TwoFactorStore.HasMasterPassword(cfg) && !_aboutSecurityBusy;
-            SetMasterPasswordButton.Content = TwoFactorStore.HasMasterPassword(cfg) ? "Change Password" : "Set Password";
+            SetMasterPasswordButton.Content = TwoFactorStore.HasMasterPassword(cfg) ? L.T("Change Password") : L.T("Set Password");
             ForgetDeviceButton.IsEnabled = TwoFactorStore.IsDeviceRemembered(cfg, LocalDeviceId);
 
             SecurityDiagText.Text = BuildSecurityDiagnostics(cfg, "checking...", null);
