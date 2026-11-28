@@ -86,8 +86,8 @@ public sealed class RemoteManagementService(
         log.Write($"[screen] '{op}' started viewing the screen ({fps} fps, q{quality}, {(fullChroma ? "4:4:4" : "4:2:0")}" +
                   $"{(request.LosslessRefine ? "; lossless refine not supported on Linux" : "")})");
         // Visible notice for whoever sits at this computer (critical notification / zenity box).
-        DesktopSession.Notify("Home RMS: screen is being viewed",
-            $"'{op}' is now viewing this screen remotely.\nStop it: sudo HomeRmsAgent --revoke-sessions", log.Write);
+        DesktopSession.Notify(PromptLanguage.T("Home RMS: screen is being viewed"),
+            PromptLanguage.T("'{0}' is now viewing this screen remotely.\nStop it: sudo HomeRmsAgent --revoke-sessions", op), log.Write);
         // Ends with the RPC or when the sessions are revoked (SIGUSR1 / --revoke-sessions / --reset-pins).
         using var session = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, consent.SessionToken);
         var ct = session.Token;
@@ -115,7 +115,7 @@ public sealed class RemoteManagementService(
             log.Write(session.IsCancellationRequested && !context.CancellationToken.IsCancellationRequested
                 ? $"[screen] '{op}' viewing session was revoked"
                 : $"[screen] '{op}' stopped viewing the screen");
-            DesktopSession.Notify("Home RMS: screen viewing ended", $"'{op}' is no longer viewing this screen.", log.Write);
+            DesktopSession.Notify(PromptLanguage.T("Home RMS: screen viewing ended"), PromptLanguage.T("'{0}' is no longer viewing this screen.", op), log.Write);
         }
     }
 

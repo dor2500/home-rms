@@ -62,6 +62,9 @@ public static class DesktopSession
         return Run(notify[0], notify[1..], TimeSpan.FromSeconds(10)) == 0;
     }
 
+    /// <summary>Numeric uid of the desktop user when the agent runs as root (null otherwise / unknown).</summary>
+    public static string? DesktopUserId() => Environment.IsPrivilegedProcess ? ResolveDesktopUser()?.Uid : null;
+
     /// <summary>HOMERMS_DESKTOP_USER, else the owner of $XAUTHORITY (the user whose X display this is).</summary>
     private static (string Name, string Uid)? ResolveDesktopUser()
     {
