@@ -14,7 +14,9 @@
                     <TextBlock Text="Disk free &lt;" Style="{StaticResource Caption}" Margin="0,0,4,0" VerticalAlignment="Center"/>
                     <TextBox x:Name="DiskBox" Width="38" FontFamily="{StaticResource MonoFont}" FontSize="11" Margin="0,0,8,0" ToolTip="Minimum free disk space %"/>
                     <CheckBox x:Name="OfflineCheck" Content="Offline" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Alert when an endpoint stops responding"/>
-                    <Button Content="Save" Style="{StaticResource SmallPillButton}" Click="OnSaveThresholdsClick"/>
+                    <Button Content="Save" Style="{StaticResource SmallPillButton}" Margin="0,0,6,0" Click="OnSaveThresholdsClick"/>
+                    <Button Content="AI Scan" Style="{StaticResource SmallPillButton}" Click="OnAiScanClick"
+                            ToolTip="Ask local AI Agent to diagnose all offline or high-load endpoints"/>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Live telemetry (5 min)" Style="{StaticResource Caption}" Margin="0,0,0,2"/>

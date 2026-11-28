@@ -27,6 +27,7 @@
     <Geometry x:Key="GeoFolder">M3,6 A1,1 0 0,1 4,5 H9 L11,7 H20 A1,1 0 0,1 21,8 V18 A1,1 0 0,1 20,19 H4 A1,1 0 0,1 3,18 Z</Geometry>
     <Geometry x:Key="GeoServices">M4,6 H14 M18,6 H20 M4,12 H6 M10,12 H20 M4,18 H12 M16,18 H20 M16,4 V8 M8,10 V14 M14,16 V20</Geometry>
     <Geometry x:Key="GeoScript">M8,8 L4,12 L8,16 M16,8 L20,12 L16,16 M13.5,6 L10.5,18</Geometry>
+    <Geometry x:Key="GeoAi">M12,2 L14.2,8.8 L21,11 L14.2,13.2 L12,20 L9.8,13.2 L3,11 L9.8,8.8 Z M19,3 L19.8,5.2 L22,6 L19.8,6.8 L19,9 L18.2,6.8 L16,6 L18.2,5.2 Z</Geometry>
     <Geometry x:Key="GeoGlobe">M12,3 A9,9 0 1,0 12,21 A9,9 0 1,0 12,3 M3,12 H21 M12,3 C15,6 15,18 12,21 C9,18 9,6 12,3</Geometry>
     <Geometry x:Key="GeoConsole">M3,5 H21 V19 H3 Z M7,10 L10,12.5 L7,15 M12,15 H16</Geometry>
     <Geometry x:Key="GeoBell">M6,16 V11 A6,6 0 0,1 18,11 V16 L20,18 H4 Z M10,21 H14</Geometry>

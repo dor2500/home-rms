@@ -28,4 +28,7 @@ public sealed class FeatureContext
     /// <summary>Windows and Linux agent endpoints that can run agent RPCs.</summary>
     public IEnumerable<MachineProfile> AgentEndpoints =>
         Machines.Where(m => m.Kind == EndpointKind.WindowsAgent || (m.Kind == EndpointKind.Linux && m.ConnectionMode == ConnectionMode.Agent));
+
+    /// <summary>Opens the local AI Diagnostics Agent tab and immediately diagnoses the given endpoint (or all unhealthy endpoints when scanAll is true).</summary>
+    public Action<MachineProfile?, AiDiagnosticFocus, bool>? OpenAiDiagnose { get; set; }
 }

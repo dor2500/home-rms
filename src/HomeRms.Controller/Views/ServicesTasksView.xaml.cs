@@ -141,6 +141,12 @@ public partial class ServicesTasksView : UserControl
 
     private async void OnLoadClick(object sender, RoutedEventArgs e) => await LoadAsync();
 
+    private void OnAiCheckServicesClick(object sender, RoutedEventArgs e)
+    {
+        var ep = EndpointCombo.SelectedItem as MachineProfile;
+        _ctx?.OpenAiDiagnose?.Invoke(ep, AiDiagnosticFocus.Services, ep is null);
+    }
+
     private async Task LoadAsync()
     {
         _tasksLoaded = false;

@@ -68,6 +68,13 @@
 
                     <Border Style="{StaticResource VDivider}" Margin="4,0,12,0"/>
 
+                    <Button x:Name="HeaderAiBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0"
+                            ToolTip="Open local AI Diagnostics Agent (no API)" Click="OnHeaderAiClick">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoAi}" Stroke="{DynamicResource AccentBrush}" Width="14" Height="14" Margin="0,0,6,0"/>
+                            <TextBlock Text="Ask AI" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ProbeBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Width="32" Padding="0"
                             ToolTip="Scan LAN: probe every saved endpoint and discover agents on the LAN" Click="OnProbeMachinesClick">
                         <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoRadar}" Width="15" Height="15"/>
@@ -263,6 +270,12 @@
                                 <Grid Width="40" Height="40">
                                     <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoScript}" Width="18" Height="18" HorizontalAlignment="Center"/>
                                     <TextBlock x:Name="NavLabelScripts" Text="Script library" Visibility="Collapsed"/>
+                                </Grid>
+                            </RadioButton>
+                            <RadioButton x:Name="NavAiAgent" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="AI Diagnostics Agent (local, no API)">
+                                <Grid Width="40" Height="40">
+                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoAi}" Width="18" Height="18" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="NavLabelAiAgent" Text="AI Assistant" Visibility="Collapsed"/>
                                 </Grid>
                             </RadioButton>
                         </StackPanel>
@@ -726,7 +739,9 @@
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="InventoryTimestampText" Text="" Style="{StaticResource MonoMeta}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                             <TextBox x:Name="SearchBox" Style="{StaticResource SearchBox}" Tag="Filter apps and processes" Width="260" Margin="0,0,8,0" TextChanged="OnSearchChanged"/>
-                            <Button x:Name="RefreshInvBtn" Content="Refresh inventory" Style="{StaticResource PrimaryButton}" Click="OnRefreshInventory"/>
+                            <Button x:Name="RefreshInvBtn" Content="Refresh inventory" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnRefreshInventory"/>
+                            <Button Content="AI Analyze" Style="{StaticResource HeaderPillButton}" Click="OnInventoryAiAnalyzeClick"
+                                    ToolTip="Ask local AI Agent to analyze CPU, RAM, disks, and top processes"/>
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Inventory &amp; processes" Style="{StaticResource PageTitle}"/>
@@ -825,7 +840,11 @@
                 <!-- ==================== 4. POWERSHELL ==================== -->
                 <DockPanel x:Name="ShellPanel" Visibility="Collapsed">
                     <DockPanel DockPanel.Dock="Top" Style="{StaticResource PageHeader}">
-                        <Button DockPanel.Dock="Right" Content="Clear buffer" Style="{StaticResource GhostButton}" VerticalAlignment="Center" Click="OnClearShellClick"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="AI Scan Errors" Style="{StaticResource HeaderPillButton}" Margin="0,0,8,0" Click="OnShellAiErrorsClick"
+                                    ToolTip="Ask local AI Agent to scan recent Event Log errors on this endpoint"/>
+                            <Button Content="Clear buffer" Style="{StaticResource GhostButton}" Click="OnClearShellClick"/>
+                        </StackPanel>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="PowerShell" Style="{StaticResource PageTitle}"/>
                             <TextBlock Text="Interactive remote shell over mTLS. Every command is recorded in the agent's activity log." Style="{StaticResource PageSubtitle}"/>
@@ -960,6 +979,7 @@
                 <ContentControl x:Name="ServicesHost" Visibility="Collapsed"/>
                 <ContentControl x:Name="ScriptsHost" Visibility="Collapsed"/>
                 <ContentControl x:Name="HostsHost" Visibility="Collapsed"/>
+                <ContentControl x:Name="AiAgentHost" Visibility="Collapsed"/>
 
             </Grid>
 

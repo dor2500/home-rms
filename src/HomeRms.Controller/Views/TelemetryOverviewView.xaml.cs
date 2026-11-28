@@ -50,6 +50,9 @@ public partial class TelemetryOverviewView : UserControl
         OfflineCheck.IsChecked = t.AlertOnOffline;
     }
 
+    private void OnAiScanClick(object sender, RoutedEventArgs e)
+        => _ctx?.OpenAiDiagnose?.Invoke(null, AiDiagnosticFocus.Full, true);
+
     private void OnSaveThresholdsClick(object sender, RoutedEventArgs e)
     {
         if (_ctx is null) return;

@@ -8,7 +8,9 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="Endpoint" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <ComboBox x:Name="EndpointCombo" Width="230" Margin="0,0,6,0" DisplayMemberPath="DisplayTitle"/>
-                <Button Content="Load" Style="{StaticResource PrimaryButton}" Padding="12,5" Click="OnLoadClick"/>
+                <Button Content="Load" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0" Padding="12,5" Click="OnLoadClick"/>
+                <Button Content="AI Check Services" Style="{StaticResource SmallPillButton}" Click="OnAiCheckServicesClick"
+                        ToolTip="Ask local AI Agent to find stopped automatic services and recent errors"/>
             </StackPanel>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="Services &amp; scheduled tasks" Style="{StaticResource PageTitle}"/>

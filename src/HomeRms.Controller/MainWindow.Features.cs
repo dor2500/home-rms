@@ -29,6 +29,7 @@ public partial class MainWindow
     private readonly ServicesTasksView _servicesView = new();
     private readonly ScriptLibraryView _scriptLibraryView = new();
     private readonly HostsBlockerView _hostsView = new();
+    private readonly AiAgentView _aiAgentView = new();
     private readonly EndpointActionBar _fleetActionBar = new();
 
     private void InitializeFeatureViews()
@@ -50,6 +51,7 @@ public partial class MainWindow
             SaveMachines = () => MachineStore.Save(_machines),
             FocusedEndpoint = () => _connectedProfile ?? SelectedMachine,
             SelectedEndpoints = SelectedFleetEndpoints,
+            OpenAiDiagnose = OpenAiDiagnose,
         };
 
         // Browser web console (Central Hub /api/v2): same pairing-aware pool, live telemetry, winget index.
@@ -68,6 +70,7 @@ public partial class MainWindow
         _servicesView.Initialize(_features);
         _scriptLibraryView.Initialize(_features);
         _hostsView.Initialize(_features);
+        _aiAgentView.Initialize(_features, NavigateFromAiAgent, ProbeAllMachinesAsync);
         _fleetActionBar.Context = _features;
         _fleetActionBar.TargetsProvider = SelectedFleetEndpoints;
 
@@ -76,6 +79,7 @@ public partial class MainWindow
         ServicesHost.Content = _servicesView;
         ScriptsHost.Content = _scriptLibraryView;
         HostsHost.Content = _hostsView;
+        AiAgentHost.Content = _aiAgentView;
         FleetPowerHost.Content = _fleetActionBar;
 
         // Telemetry & agent-event streams follow the fleet's online state (probes run on their own schedule).
@@ -139,11 +143,12 @@ public partial class MainWindow
     /// <summary>Shows / hides the feature views; called at the end of <c>OnNavTabChanged</c>.</summary>
     private void UpdateFeatureViewVisibility()
     {
-        if (FilesHost is null || ServicesHost is null || ScriptsHost is null || HostsHost is null) return;
+        if (FilesHost is null || ServicesHost is null || ScriptsHost is null || HostsHost is null || AiAgentHost is null) return;
         Show(FilesHost, NavFiles.IsChecked == true, _fileManagerView.OnShown);
         Show(ServicesHost, NavServices.IsChecked == true, _servicesView.OnShown);
         Show(ScriptsHost, NavScripts.IsChecked == true, _scriptLibraryView.OnShown);
         Show(HostsHost, NavHosts.IsChecked == true, _hostsView.OnShown);
+        Show(AiAgentHost, NavAiAgent.IsChecked == true, _aiAgentView.OnShown);
 
         static void Show(ContentControl host, bool visible, Action onShown)
         {
@@ -160,6 +165,44 @@ public partial class MainWindow
         NavLabelServices.Visibility = vis;
         NavLabelHosts.Visibility = vis;
         NavLabelScripts.Visibility = vis;
+        NavLabelAiAgent.Visibility = vis;
+    }
+
+    private void OpenAiDiagnose(MachineProfile? target, AiDiagnosticFocus focus, bool scanAll)
+    {
+        NavAiAgent.IsChecked = true;
+        _ = _aiAgentView.DiagnoseFromOutsideAsync(target, focus, scanAll);
+    }
+
+    private void OnHeaderAiClick(object sender, RoutedEventArgs e)
+    {
+        var target = _connectedProfile ?? SelectedMachine;
+        if (target is not null && !target.IsOnline && !target.IsConnected)
+            OpenAiDiagnose(target, AiDiagnosticFocus.Full, false);
+        else
+            NavAiAgent.IsChecked = true;
+    }
+
+    private void OnInventoryAiAnalyzeClick(object sender, RoutedEventArgs e)
+        => OpenAiDiagnose(_connectedProfile ?? SelectedMachine, AiDiagnosticFocus.Performance, false);
+
+    private void OnShellAiErrorsClick(object sender, RoutedEventArgs e)
+        => OpenAiDiagnose(_connectedProfile ?? SelectedMachine, AiDiagnosticFocus.Events, false);
+
+    private void NavigateFromAiAgent(string tab, MachineProfile? target)
+    {
+        if (target is not null)
+        {
+            MachinesList.SelectedItem = target;
+        }
+        switch (tab)
+        {
+            case "Fleet": NavFleet.IsChecked = true; break;
+            case "Services": NavServices.IsChecked = true; break;
+            case "Shell": NavShell.IsChecked = true; break;
+            case "Desktop": NavDesktop.IsChecked = true; break;
+            case "Files": NavFiles.IsChecked = true; break;
+        }
     }
 
     /// <summary>Interactive 2FA pairing prompt for the feature views (reuses the connect overlay).</summary>

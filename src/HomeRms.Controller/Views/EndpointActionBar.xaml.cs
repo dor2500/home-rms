@@ -40,6 +40,13 @@ public partial class EndpointActionBar : UserControl
         return true;
     }
 
+    private void OnAiDiagnoseClick(object sender, RoutedEventArgs e)
+    {
+        if (Context?.OpenAiDiagnose is null) return;
+        var target = Targets().FirstOrDefault();
+        Context.OpenAiDiagnose(target, AiDiagnosticFocus.Full, target is null);
+    }
+
     private void OnEditMacClick(object sender, RoutedEventArgs e)
     {
         var targets = Targets();
