@@ -511,14 +511,13 @@
     <!--  Floating icon rail navigation item (44x44, lime pill when active)     -->
     <!-- ===================================================================== -->
     <Style x:Key="RailTab" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Margin" Value="0,2"/>
-        <Setter Property="Padding" Value="0"/>
-        <Setter Property="Width" Value="40"/>
-        <Setter Property="Height" Value="40"/>
-        <Setter Property="HorizontalAlignment" Value="Center"/>
-        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="8,2"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="ToolTipService.Placement" Value="Right"/>
         <Setter Property="ToolTipService.HorizontalOffset" Value="10"/>
@@ -528,10 +527,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
                     <Grid>
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="14"/>
-                        <Border x:Name="Hover" Background="{DynamicResource HoverLayerBrush}" CornerRadius="14" Opacity="0"/>
-                        <!-- Active indicator: lime pill hugging the rail's inner edge -->
-                        <Border x:Name="Indicator" Width="4" Height="22" CornerRadius="2" Margin="-12,0,0,0"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"/>
+                        <Border x:Name="Hover" Background="{DynamicResource HoverLayerBrush}" CornerRadius="10" Opacity="0"/>
+                        <!-- Active indicator: accent pill hugging the rail's inner edge -->
+                        <Border x:Name="Indicator" Width="3" Height="18" CornerRadius="2" Margin="-8,0,0,0"
                                 Background="{DynamicResource AccentStrongBrush}" HorizontalAlignment="Left" VerticalAlignment="Center"
                                 Opacity="0" RenderTransformOrigin="0.5,0.5" Effect="{DynamicResource AccentGlowSoft}">
                             <Border.RenderTransform>
@@ -590,16 +589,15 @@
         </Setter>
     </Style>
 
-    <!-- Same look for plain Buttons in the rail (Server & PKI, lock) -->
+    <!-- Same look for plain Buttons in the rail (Server & PKI, lock, toggle) -->
     <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource SubtleButton}">
-        <Setter Property="Margin" Value="0,2"/>
-        <Setter Property="Padding" Value="0"/>
-        <Setter Property="Width" Value="40"/>
-        <Setter Property="Height" Value="40"/>
+        <Setter Property="Margin" Value="8,2"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="Height" Value="36"/>
         <Setter Property="MinHeight" Value="0"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
-        <Setter Property="HorizontalAlignment" Value="Center"/>
-        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="ToolTipService.Placement" Value="Right"/>
         <Setter Property="ToolTipService.HorizontalOffset" Value="10"/>
         <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
@@ -608,6 +606,37 @@
                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <!-- TextBox with Tag-based watermark placeholder (without search icon) -->
+    <Style x:Key="PromptInputBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource RadiusControl}">
+                        <Grid Margin="{TemplateBinding Padding}">
+                            <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Text" Value="">
+                            <Setter TargetName="Placeholder" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentLineBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- Live count badge on nav items (floats on the icon's top-right corner in the rail) -->

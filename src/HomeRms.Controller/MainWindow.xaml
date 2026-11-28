@@ -49,15 +49,6 @@
                         </StackPanel>
                     </Button>
 
-                    <Border Background="Transparent" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                            CornerRadius="{StaticResource RadiusPill}" Height="30" Padding="10,0" Margin="0,0,6,0" VerticalAlignment="Center"
-                            ToolTip="Every endpoint session uses mutual TLS (X.509 PKI)">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShield}" Stroke="{DynamicResource AccentBrush}" Width="12" Height="12" Margin="0,0,5,0"/>
-                            <TextBlock Text="mTLS" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
-
                     <Button x:Name="AlertBellBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="9,0"
                             ToolTip="Open the health &amp; alert center" Click="OnOpenAlertCenterClick">
                         <StackPanel Orientation="Horizontal">
@@ -68,9 +59,9 @@
                         </StackPanel>
                     </Button>
 
-                    <Border Style="{StaticResource VDivider}" Margin="2,0,8,0"/>
+                    <Border Style="{StaticResource VDivider}" Margin="4,0,8,0"/>
 
-                    <Button x:Name="HeaderAiBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="10,0"
+                    <Button x:Name="HeaderAiBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="11,0"
                             BorderBrush="{DynamicResource AccentLineBrush}" Background="{DynamicResource AccentSoftBrush}"
                             ToolTip="Open local AI Diagnostics Agent (no API)" Click="OnHeaderAiClick">
                         <StackPanel Orientation="Horizontal">
@@ -78,11 +69,11 @@
                             <TextBlock Text="Ask AI" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="ProbeBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,5,0" Width="30" Padding="0"
+                    <Button x:Name="ProbeBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,5,0" Width="32" Padding="0"
                             ToolTip="Scan LAN: probe every saved endpoint and discover agents on the LAN" Click="OnProbeMachinesClick">
                         <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoRadar}" Width="14" Height="14"/>
                     </Button>
-                    <Button x:Name="ConsoleToggleBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,5,0" Width="30" Padding="0"
+                    <Button x:Name="ConsoleToggleBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,5,0" Width="32" Padding="0"
                             ToolTip="Show or hide the live console (Ctrl+`)" Click="OnToggleConsoleClick">
                         <Grid>
                             <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoConsole}" Width="14" Height="14"/>
@@ -93,13 +84,13 @@
                     <Button x:Name="UpdateBtn" Content="Updates" Style="{StaticResource HeaderPillButton}" Padding="10,0"
                             Margin="0,0,6,0" ToolTip="Check GitHub Releases (dor2500/home-rms) for updates"
                             Click="OnCheckOrApplyUpdateClick"/>
-                    <ComboBox x:Name="LangCombo" Width="82" Height="30" Margin="0,0,6,0" VerticalContentAlignment="Center"
+                    <ComboBox x:Name="LangCombo" Width="76" Height="30" Margin="0,0,6,0" VerticalContentAlignment="Center"
                               ToolTip="Switch UI language (English / עברית)"
                               SelectionChanged="OnLangComboChanged">
                         <ComboBoxItem Content="English" Tag="en"/>
                         <ComboBoxItem Content="עברית" Tag="he"/>
                     </ComboBox>
-                    <ComboBox x:Name="ThemeCombo" Width="96" Height="30" Margin="0,0,8,0" VerticalContentAlignment="Center"
+                    <ComboBox x:Name="ThemeCombo" Width="88" Height="30" Margin="0,0,8,0" VerticalContentAlignment="Center"
                               ToolTip="Select theme (System, Obsidian, Bone, Midnight, Nordic, Emerald)"
                               SelectionChanged="OnThemeComboChanged">
                         <ComboBoxItem Content="System" Tag="System"/>
@@ -144,142 +135,156 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Slim icon-only rail, inset from the window edge (width fixed at 64 by MainWindow.Shell.cs) -->
-            <Border x:Name="RailBorder" Grid.Column="0" Width="64" Margin="14,14,0,14" VerticalAlignment="Stretch"
+            <!-- Collapsible navigation sidebar (212px expanded, 58px collapsed) -->
+            <Border x:Name="RailBorder" Grid.Column="0" Width="212" Margin="14,14,0,14" VerticalAlignment="Stretch"
                     Background="{DynamicResource RailBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
                     CornerRadius="16" Effect="{DynamicResource ShadowRail}">
                 <DockPanel Margin="0,10">
+                    <!-- Collapse / Expand toggle -->
+                    <Button DockPanel.Dock="Top" Style="{StaticResource RailButton}" Margin="8,0,8,6"
+                            ToolTip="Collapse or expand navigation sidebar" Click="OnToggleSidebarClick">
+                        <DockPanel>
+                            <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSidebar}" Width="16" Height="16"/>
+                            <TextBlock x:Name="SidebarBrandLabel" Text="Navigation" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextMutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Button>
+
                     <!-- Admin footer -->
                     <StackPanel DockPanel.Dock="Bottom">
                         <Grid>
-                            <TextBlock x:Name="NavGroupAdmin" Text="Admin" Style="{StaticResource NavGroupHeader}" Visibility="Collapsed"/>
-                            <Border x:Name="NavSepAdmin" Width="24" Height="1" Margin="0,8" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="NavGroupAdmin" Text="Admin" Style="{StaticResource NavGroupHeader}"/>
+                            <Border x:Name="NavSepAdmin" Width="24" Height="1" Margin="0,8" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center" Visibility="Collapsed"/>
                         </Grid>
                         <Button Style="{StaticResource RailButton}" ToolTip="Lock the console now (auto-locks after 15 minutes of inactivity)" Click="OnLockDashboardClick">
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoLock}" Width="18" Height="18"/>
+                            <DockPanel>
+                                <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoLock}" Width="16" Height="16"/>
+                                <TextBlock x:Name="NavLabelLock" Text="Lock console" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
                         </Button>
                         <Button Style="{StaticResource RailButton}" ToolTip="Server identity, PKI &amp; console 2FA" Click="OnOpenAboutClick">
-                            <Grid>
-                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoInfo}" Width="18" Height="18"/>
-                                <TextBlock x:Name="NavLabelAbout" Text="Server &amp; PKI" Visibility="Collapsed"/>
-                            </Grid>
+                            <DockPanel>
+                                <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoInfo}" Width="16" Height="16"/>
+                                <TextBlock x:Name="NavLabelAbout" Text="Server &amp; PKI" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
                         </Button>
-                        <Border x:Name="SidebarFooterBorder" Visibility="Collapsed" ToolTip="Central hub relay status">
-                            <TextBlock x:Name="SidebarFooterText" Text="Hub relay online"/>
+                        <Border x:Name="SidebarFooterBorder" Margin="10,8,10,2" Padding="10,6" CornerRadius="8"
+                                Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                                ToolTip="Central hub relay status">
+                            <TextBlock x:Name="SidebarFooterText" Text="Hub relay online" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
                         </Border>
                     </StackPanel>
 
-                    <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <!-- Monitor -->
                             <Grid>
-                                <TextBlock x:Name="SidebarSectionLabel" Text="Monitor" Style="{StaticResource NavGroupHeader}" Visibility="Collapsed"/>
+                                <TextBlock x:Name="SidebarSectionLabel" Text="Monitor" Style="{StaticResource NavGroupHeader}"/>
                                 <Border x:Name="NavSepMonitor" Height="0" Visibility="Collapsed"/>
                             </Grid>
                             <RadioButton x:Name="NavOverview" Style="{StaticResource RailTab}" IsChecked="True" Checked="OnNavTabChanged" ToolTip="Overview">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoOverview}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelOverview" Text="Overview" Visibility="Collapsed"/>
-                                    <Border x:Name="NavBadgeOverview" Style="{StaticResource NavBadge}" Visibility="Collapsed" ToolTip="Unacknowledged alerts"
-                                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,0,0" Height="15" MinWidth="15" Padding="3,0"
-                                            Background="{DynamicResource DangerBrush}" BorderThickness="0">
-                                        <TextBlock x:Name="NavBadgeOverviewText" Text="0" Style="{StaticResource NavBadgeText}" FontSize="9" Foreground="{DynamicResource TextOnAccentBrush}"/>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoOverview}" Width="16" Height="16"/>
+                                    <Border x:Name="NavBadgeOverview" DockPanel.Dock="Right" Style="{StaticResource NavBadge}" Visibility="Collapsed" ToolTip="Unacknowledged alerts"
+                                            Height="16" MinWidth="16" Padding="5,0" Background="{DynamicResource DangerBrush}" BorderThickness="0">
+                                        <TextBlock x:Name="NavBadgeOverviewText" Text="0" Style="{StaticResource NavBadgeText}" FontSize="9.5" Foreground="{DynamicResource TextOnAccentBrush}"/>
                                     </Border>
-                                </Grid>
+                                    <TextBlock x:Name="NavLabelOverview" Text="Overview" Margin="10,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavFleet" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Endpoints">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoFleet}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelFleet" Text="Endpoints" Visibility="Collapsed"/>
-                                    <Border x:Name="NavBadgeFleet" Style="{StaticResource NavBadge}" Visibility="Collapsed" ToolTip="Endpoints online / saved"
-                                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-1" Height="13" MinWidth="0" Padding="4,0">
-                                        <TextBlock x:Name="NavBadgeFleetText" Text="0" Style="{StaticResource NavBadgeText}" FontSize="8.5"/>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoFleet}" Width="16" Height="16"/>
+                                    <Border x:Name="NavBadgeFleet" DockPanel.Dock="Right" Style="{StaticResource NavBadge}" Visibility="Collapsed" ToolTip="Endpoints online / saved"
+                                            Height="16" MinWidth="0" Padding="5,0">
+                                        <TextBlock x:Name="NavBadgeFleetText" Text="0" Style="{StaticResource NavBadgeText}" FontSize="9.5"/>
                                     </Border>
-                                </Grid>
+                                    <TextBlock x:Name="NavLabelFleet" Text="Endpoints" Margin="10,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavInventory" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Inventory &amp; processes">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoMonitor}" Width="17" Height="17" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelMonitor" Text="Inventory &amp; procs" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoMonitor}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelMonitor" Text="Inventory &amp; procs" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
 
                             <!-- Manage -->
                             <Grid>
-                                <TextBlock x:Name="NavGroupManage" Text="Manage" Style="{StaticResource NavGroupHeader}" Visibility="Collapsed"/>
-                                <Border x:Name="NavSepManage" Width="24" Height="1" Margin="0,8" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="NavGroupManage" Text="Manage" Style="{StaticResource NavGroupHeader}"/>
+                                <Border x:Name="NavSepManage" Width="24" Height="1" Margin="0,8" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center" Visibility="Collapsed"/>
                             </Grid>
                             <RadioButton x:Name="NavDesktop" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Remote desktop">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoDesktop}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelDesktop" Text="Remote desktop" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoDesktop}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelDesktop" Text="Remote desktop" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavShell" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Remote PowerShell / SSH terminal">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShell}" Width="17" Height="17" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelShell" Text="PowerShell" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShell}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelShell" Text="PowerShell" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavFiles" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Remote file manager">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoFolder}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelFiles" Text="Files" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoFolder}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelFiles" Text="Files" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavServices" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Services &amp; scheduled tasks">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoServices}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelServices" Text="Services &amp; tasks" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoServices}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelServices" Text="Services &amp; tasks" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavHosts" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Hosts file editor &amp; website blocker">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShield}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelHosts" Text="Hosts &amp; blocker" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShield}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelHosts" Text="Hosts &amp; blocker" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavSystem" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="System &amp; settings">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSettings}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelSettings" Text="System &amp; settings" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSettings}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelSettings" Text="System &amp; settings" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavWebUi" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" Visibility="Collapsed" ToolTip="Appliance web UI (reverse proxy)">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoGlobe}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelWebUi" Text="Web UI (proxy)" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoGlobe}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelWebUi" Text="Web UI (proxy)" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
 
                             <!-- Automate -->
                             <Grid>
-                                <TextBlock x:Name="NavGroupAutomate" Text="Automate" Style="{StaticResource NavGroupHeader}" Visibility="Collapsed"/>
-                                <Border x:Name="NavSepAutomate" Width="24" Height="1" Margin="0,8" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="NavGroupAutomate" Text="Automate" Style="{StaticResource NavGroupHeader}"/>
+                                <Border x:Name="NavSepAutomate" Width="24" Height="1" Margin="0,8" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center" Visibility="Collapsed"/>
                             </Grid>
                             <RadioButton x:Name="NavDeploy" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Software &amp; script deploy">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoDeploy}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelDeploy" Text="Deploy" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoDeploy}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelDeploy" Text="Deploy" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavUpdates" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Windows Update">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoUpdates}" Width="17" Height="17" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelUpdates" Text="Windows Update" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoUpdates}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelUpdates" Text="Windows Update" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavScripts" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Script library &amp; multi-endpoint runs">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoScript}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelScripts" Text="Script library" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoScript}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelScripts" Text="Script library" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavAiAgent" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="AI Diagnostics Agent (local, no API)">
-                                <Grid Width="40" Height="40">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoAi}" Width="18" Height="18" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="NavLabelAiAgent" Text="AI Assistant" Visibility="Collapsed"/>
-                                </Grid>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoAi}" Width="16" Height="16"/>
+                                    <TextBlock x:Name="NavLabelAiAgent" Text="AI Assistant" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </RadioButton>
                         </StackPanel>
                     </ScrollViewer>

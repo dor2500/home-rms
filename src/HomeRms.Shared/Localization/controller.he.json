@@ -981,5 +981,8 @@
   "AI Analyze": "ניתוח AI",
   "Ask local AI Agent to analyze CPU, RAM, disks, and top processes": "בקש מסוכן ה-AI לנתח מעבד, זיכרון, דיסקים ותהליכים מובילים",
   "AI Scan Errors": "סריקת שגיאות AI",
-  "Ask local AI Agent to scan recent Event Log errors on this endpoint": "בקש מסוכן ה-AI לסרוק שגיאות אחרונות ביומן האירועים במחשב זה"
+  "Ask local AI Agent to scan recent Event Log errors on this endpoint": "בקש מסוכן ה-AI לסרוק שגיאות אחרונות ביומן האירועים במחשב זה",
+  "Navigation": "ניווט",
+  "Lock console": "נעל מסוף",
+  "Collapse or expand navigation sidebar": "כווץ או הרחב את סרגל הניווט"
 }

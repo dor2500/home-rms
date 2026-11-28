@@ -31,9 +31,9 @@
         <Border DockPanel.Dock="Bottom" Style="{StaticResource CardStyle}" Padding="10,8" Margin="0,10,0,0">
             <DockPanel>
                 <Button x:Name="SendBtn" DockPanel.Dock="Right" Content="Ask Agent" Style="{StaticResource PrimaryButton}"
-                        Margin="8,0,0,0" Padding="16,8" Click="OnSendClick"/>
+                        Margin="8,0,0,0" Padding="18,8" Click="OnSendClick"/>
                 <StackPanel>
-                    <TextBox x:Name="PromptBox" Height="36" VerticalContentAlignment="Center"
+                    <TextBox x:Name="PromptBox" Style="{StaticResource PromptInputBox}" Height="38" VerticalContentAlignment="Center"
                              Tag="Ask e.g. 'PC-Salon is not working, check why' or 'מחשב X לא עובד תבדוק למה'..."
                              KeyDown="OnPromptKeyDown"/>
                     <TextBlock x:Name="ProgressText" Margin="2,4,0,0" FontSize="11" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
@@ -42,21 +42,23 @@
         </Border>
 
         <!-- Chat history -->
-        <Border Style="{StaticResource CardStyle}" Padding="12">
+        <Border Style="{StaticResource CardStyle}" Padding="14">
             <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto">
                 <ItemsControl x:Name="MessagesList">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Margin="0,0,0,10" Padding="14,11" CornerRadius="12" BorderThickness="1">
+                            <Border Margin="0,0,0,12" Padding="14,11" CornerRadius="14" BorderThickness="1">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="Background" Value="{DynamicResource ElevatedBrush}"/>
                                         <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+                                        <Setter Property="HorizontalAlignment" Value="Stretch"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsUser}" Value="True">
                                                 <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
                                                 <Setter Property="BorderBrush" Value="{DynamicResource AccentLineBrush}"/>
-                                                <Setter Property="Margin" Value="64,0,0,10"/>
+                                                <Setter Property="HorizontalAlignment" Value="Right"/>
+                                                <Setter Property="MaxWidth" Value="580"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -77,9 +79,8 @@
                                         </StackPanel>
                                     </DockPanel>
 
-                                    <TextBox Text="{Binding Body, Mode=OneWay}" IsReadOnly="True" BorderThickness="0"
-                                             Background="Transparent" Padding="0" TextWrapping="Wrap"
-                                             Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5"/>
+                                    <TextBlock Text="{Binding Body, Mode=OneWay}" TextWrapping="Wrap" LineHeight="20"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13"/>
 
                                     <ItemsControl ItemsSource="{Binding Actions}" Margin="0,8,0,0"
                                                   Visibility="{Binding HasActions, Converter={StaticResource BoolToVis}}">
