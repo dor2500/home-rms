@@ -142,6 +142,47 @@ dotnet publish src/HomeRms.Controller.Setup/HomeRms.Controller.Setup.csproj -c R
 ./tools/Package-Linux.ps1
 ```
 
+The solution also contains the Android app (`src/HomeRms.Mobile.Android`, `net11.0-android`), so a full
+`dotnet build HomeRms.sln` needs the .NET 11 SDK with the `android` workload (`dotnet workload install android`),
+an Android SDK (found through `ANDROID_HOME`) and JDK 17. Without them, build the desktop projects one by one.
+
+### Android app (Home RMS for Android)
+
+<p>
+  <img src="docs/screenshots/android-first-run-en.png" width="240" alt="Android first-run screen in English">
+  <img src="docs/screenshots/android-first-run-he.png" width="240" alt="Android first-run screen in Hebrew (RTL)">
+  <img src="docs/screenshots/android-discovery-en.png" width="240" alt="Android LAN discovery finding a console">
+</p>
+
+A native "Obsidian & Lime" shell around the Controller's **Central Hub web console** (`http://<pc>:7480`):
+
+- **Connect screen**: scans the phone's Wi-Fi subnet for consoles (`GET /api/auth/status`, port 7480), with
+  progress and a list of what it finds; manual address entry; saved consoles you can switch between or forget.
+- **Console screen**: pull-to-refresh, reload, back navigation inside the console, and a proper offline /
+  unreachable / bad-certificate screen with *Try again* instead of the WebView's raw error page.
+- **English and Hebrew** with full RTL, following the device language; override it in the app (globe button) or,
+  on Android 13+, in system *App languages*. The chosen language is passed to the console as `?lang=en|he`,
+  an `hrms_lang` cookie and `Accept-Language`.
+- **Critical alert notifications** while the app is open: it polls `/api/alerts` every 15 s with the WebView's
+  own session and notifies new unacknowledged `CRITICAL` alerts (no background service).
+- **Security**: you sign in on the console page itself, so the app never handles the access key or 2FA code.
+  Android's network security config cannot limit cleartext to IP ranges, so `LanPolicy.cs` enforces it: plain
+  http is refused unless the host is (or resolves only to) a private, loopback, link-local or CGNAT address.
+  The WebView stays on the console's origin (other links open in the browser; `file:`/`content:`/`intent:`
+  are refused), has no JavaScript bridge, no file or content access, no mixed content, and refuses untrusted
+  certificates. Backups are disabled. Android 17's `ACCESS_LOCAL_NETWORK` permission is requested when needed.
+
+Build a signed release APK into `dist/android/HomeRms-<version>.apk` (versionName = `<Version>` from
+`Directory.Build.props`):
+
+```powershell
+./tools/Build-Android.ps1                  # uses %USERPROFILE%\.android\homerms-release.jks + .pass
+./tools/Build-Android.ps1 -CreateKeystore  # first time on a new machine: creates both (back them up!)
+```
+
+The keystore and its password file live outside the repository and are never committed (`*.jks`, `*.pass`
+are git-ignored). The script checks the APK with `apksigner verify` and `aapt dump badging`.
+
 ---
 
 ## Deployment & Usage Guide
