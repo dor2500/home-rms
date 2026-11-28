@@ -13,3 +13,8 @@ certs/
 
 artifacts/
 
+
+## Android signing material (lives in %USERPROFILE%\.android, never in the repo)
+*.jks
+*.keystore
+*.pass

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English (default). Hebrew lives in values-iw/strings.xml (source of truth) and an identical copy in
+  values-he/strings.xml (Android used "iw" before API 33's "he"); tools/Build-Android.ps1 fails the
+  build if the two copies differ. Addresses are always inserted as %s and styled LTR in layouts.
+-->
+<resources>
+  <string name="app_name">Home RMS</string>
+  <string name="brand_tagline">Your home, your consent</string>
+
+  <!-- First-run / consoles screen -->
+  <string name="connect_title">Connect to your Home RMS console</string>
+  <string name="connect_subtitle">The console runs on your PC. Find it on this Wi-Fi network, or type its address.</string>
+  <string name="language">Language</string>
+  <string name="language_system">Device default</string>
+  <string name="language_en">English</string>
+  <string name="language_he">עברית</string>
+  <string name="language_chip">EN</string>
+
+  <string name="saved_title">Saved consoles</string>
+  <string name="saved_last_used">Last used %s</string>
+  <string name="saved_just_now">Used just now</string>
+  <string name="saved_forget">Forget console</string>
+  <string name="saved_forget_title">Forget this console?</string>
+  <string name="saved_forget_message">%s will be removed from this phone and you will be signed out of it.</string>
+  <string name="saved_forget_confirm">Forget</string>
+  <string name="action_cancel">Cancel</string>
+
+  <string name="discover_title">Find consoles on this network</string>
+  <string name="discover_body">Looks for Home RMS consoles on port 7480 on the network this phone is connected to.</string>
+  <string name="discover_start">Scan network</string>
+  <string name="discover_again">Scan again</string>
+  <string name="discover_stop">Stop</string>
+  <string name="discover_progress">Scanning %1$s · %2$d of %3$d</string>
+  <string name="discover_none">No consoles found on %s. Make sure the PC is on and that LAN access is allowed in Home RMS Controller.</string>
+  <string name="discover_no_network">This phone isn\'t connected to Wi-Fi or a local network.</string>
+  <plurals name="discover_found">
+    <item quantity="one">Found %d console</item>
+    <item quantity="other">Found %d consoles</item>
+  </plurals>
+  <string name="console_signin_required">Sign-in required</string>
+  <string name="console_open_access">No sign-in configured</string>
+
+  <string name="manual_title">Enter address manually</string>
+  <string name="manual_hint">192.168.1.20 or mypc.local</string>
+  <string name="manual_help">Port 7480 is used unless you add another one, e.g. 192.168.1.20:8080.</string>
+  <string name="manual_connect">Connect</string>
+  <string name="manual_checking">Checking %s…</string>
+
+  <string name="err_invalid_address">That doesn\'t look like an address. Try something like 192.168.1.20.</string>
+  <string name="err_public_http">%s isn\'t on your home network. Unencrypted http is only allowed for private addresses (192.168.x.x, 10.x.x.x, 172.16–31.x.x). Use https:// for anything else.</string>
+  <string name="err_dns">Couldn\'t find %s on this network.</string>
+  <string name="err_not_console">%s answered, but it doesn\'t look like a Home RMS console.</string>
+  <string name="err_unreachable">Couldn\'t reach %s. Check that the PC is on and on the same network.</string>
+  <string name="err_lan_permission">Home RMS needs the “Local network” permission to reach consoles on your Wi-Fi. You can allow it in Settings › Apps › Home RMS › Permissions.</string>
+
+  <string name="tip_lan">On the PC, open Home RMS Controller → Settings and turn on “Allow LAN access” so this phone can reach the console.</string>
+  <string name="security_note">Only private network addresses may use http. The app never sees your access key: you sign in on the console page itself.</string>
+
+  <!-- Console screen -->
+  <string name="console_reload">Reload</string>
+  <string name="console_switch">Consoles</string>
+  <string name="console_more">More options</string>
+  <string name="console_open_browser">Open in browser</string>
+  <string name="console_loading">Loading console…</string>
+  <string name="external_blocked">This link can\'t be opened.</string>
+  <string name="no_browser">No browser app is installed.</string>
+
+  <!-- Error / offline screen -->
+  <string name="error_title">Can\'t reach the console</string>
+  <string name="error_body">%s didn\'t respond. Make sure the PC is on, Home RMS Controller is running, and this phone is on the same network.</string>
+  <string name="error_offline_title">You\'re offline</string>
+  <string name="error_offline_body">This phone isn\'t connected to a network. Connect to Wi-Fi and try again.</string>
+  <string name="error_ssl_title">Untrusted certificate</string>
+  <string name="error_ssl_body">%s presented a certificate this phone doesn\'t trust, so the connection was stopped.</string>
+  <string name="error_blocked_title">Connection not allowed</string>
+  <string name="error_detail">Details: %s</string>
+  <string name="error_retry">Try again</string>
+  <string name="error_choose">Choose another console</string>
+
+  <!-- Notifications -->
+  <string name="notif_channel_name">Critical alerts</string>
+  <string name="notif_channel_desc">New critical alerts from your Home RMS console while the app is open.</string>
+  <string name="notif_alert_title">Critical: %s</string>
+  <plurals name="notif_summary_title">
+    <item quantity="one">%d new critical alert</item>
+    <item quantity="other">%d new critical alerts</item>
+  </plurals>
+  <string name="notif_summary_body">Open Home RMS to review them.</string>
+</resources>
