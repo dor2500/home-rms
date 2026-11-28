@@ -135,6 +135,7 @@ public static class LocalizationService
             case TextBlock tb:
                 // A TextBlock built from several inlines is handled run by run (its Text is a concatenation).
                 if (tb.Inlines.Count <= 1) Swap(tb, TextBlock.TextProperty);
+                ApplyLatinDirection(tb);
                 break;
             case Run run:
                 // A lone run IS its TextBlock's Text (handled above; touching it would drop a Text binding).
@@ -203,6 +204,54 @@ public static class LocalizationService
                 col.Header = L.T(orig);
             }
         }
+    }
+
+    private static readonly ConditionalWeakTable<TextBlock, object> LatinLtr = new();
+    private static readonly ConditionalWeakTable<TextBlock, EventHandler> Watched = new();
+    private static readonly System.ComponentModel.DependencyPropertyDescriptor? TextDescriptor =
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock));
+    private static readonly EventHandler TextWatcher = (s, _) => { if (s is TextBlock t && (_everTranslated || L.IsHebrew)) ApplyLatinDirection(t); };
+
+    /// <summary>
+    /// In Hebrew, a TextBlock whose text has no Hebrew letters ("0 ms", "CPU 12%", an English log line, a host
+    /// name) is laid out left to right so numbers, units and punctuation keep their order; its alignment is
+    /// mirrored so it still sits where an RTL text would. Undone in English or once the text turns Hebrew.
+    /// </summary>
+    private static void ApplyLatinDirection(TextBlock tb)
+    {
+        var text = tb.Text;
+        var marked = LatinLtr.TryGetValue(tb, out var stored);
+        var wantLtr = L.IsRightToLeft && !string.IsNullOrEmpty(text) && !HasHebrew(text) && text.Any(char.IsLetterOrDigit);
+        if (!Watched.TryGetValue(tb, out _) && !DependencyPropertyHelper.GetValueSource(tb, TextBlock.TextProperty).IsExpression)
+        {
+            // Code-behind rewrites status texts: re-check the direction whenever the text changes.
+            Watched.AddOrUpdate(tb, TextWatcher);
+            TextDescriptor?.AddValueChanged(tb, TextWatcher);
+        }
+        if (wantLtr && !marked)
+        {
+            LatinLtr.AddOrUpdate(tb, tb.ReadLocalValue(TextBlock.TextAlignmentProperty));
+            tb.FlowDirection = FlowDirection.LeftToRight;
+            tb.TextAlignment = tb.TextAlignment switch
+            {
+                TextAlignment.Left => TextAlignment.Right,
+                TextAlignment.Right => TextAlignment.Left,
+                var a => a,
+            };
+        }
+        else if (!wantLtr && marked)
+        {
+            LatinLtr.Remove(tb);
+            tb.ClearValue(FrameworkElement.FlowDirectionProperty);
+            if (stored == DependencyProperty.UnsetValue) tb.ClearValue(TextBlock.TextAlignmentProperty);
+            else tb.TextAlignment = (TextAlignment)stored!;
+        }
+    }
+
+    private static bool HasHebrew(string s)
+    {
+        foreach (var c in s) if (c is >= '\u0590' and <= '\u05FF') return true;
+        return false;
     }
 
     /// <summary>The English source of <paramref name="text"/> (itself, or the reverse lookup of a Hebrew value).</summary>
