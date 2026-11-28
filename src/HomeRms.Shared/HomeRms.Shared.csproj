@@ -19,6 +19,8 @@
   <ItemGroup>
     <Protobuf Include="Protos\rms.proto" GrpcServices="Both" />
     <EmbeddedResource Include="Certs\*.pfx" />
+    <!-- WithCulture=false: "x.he.json" must stay in this assembly, not become a Hebrew satellite resource. -->
+    <EmbeddedResource Include="Localization\*.he.json" WithCulture="false" LogicalName="HomeRms.Shared.Localization.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
