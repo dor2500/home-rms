@@ -217,6 +217,9 @@ Check(XrandrModes.ParseCvt(cvtOut.Replace("+vsync", "+vsync; reboot"), 1920, 108
 Check(XrandrModes.ParseCvt(cvtOut.Replace("2048 2248", "2248 2048"), 1920, 1080) is null, "cvt: non-increasing timings are rejected");
 Check(XrandrModes.ParseCvt(cvtOut.Replace("\"1920x1080_60.00\"", "\"--output\""), 1920, 1080) is null, "cvt: option-like mode names are rejected");
 Check(XrandrModes.ParseCvt("garbage", 1920, 1080) is null, "cvt: no modeline -> null");
+const string gtfOut = "\n  # 1366x768 @ 60.00 Hz (GTF) hsync: 47.70 kHz; pclk: 85.86 MHz\n  Modeline \"1366x768_60.00\"  85.86  1366 1440 1584 1800  768 769 772 795  -HSync +Vsync\n\n";
+Check(XrandrModes.ParseCvt(gtfOut, 1366, 768) is { Name: "1366x768_60.00" } gtf && gtf.Flags.SequenceEqual(["-hsync", "+vsync"]),
+    "gtf fallback: indented modeline with -HSync +Vsync parsed");
 
 Check(XrandrModes.CvtArguments(1920, 1080, out var cvtErr) is { } cvtArgv && cvtArgv.SequenceEqual(["1920", "1080", "60"]) && cvtErr is null,
     "cvt arguments: validated ints only");

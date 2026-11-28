@@ -171,6 +171,16 @@ if [[ ! -f "$DEFAULTS" ]]; then
       fi
       command -v xdotool >/dev/null 2>&1 || say "WARNING: xdotool missing: screen viewing works but remote control will not. Install it manually."
     fi
+    # "Match my display" (full-screen viewer) resizes the screen with xrandr (+ cvt / gtf for new modes)
+    if ! command -v xrandr >/dev/null 2>&1 || { ! command -v cvt >/dev/null 2>&1 && ! command -v gtf >/dev/null 2>&1; }; then
+      say "Installing x11-xserver-utils (xrandr: remote resolution matching)"
+      if command -v apt-get >/dev/null 2>&1; then DEBIAN_FRONTEND=noninteractive apt-get install -y x11-xserver-utils >/dev/null 2>&1 || true
+      elif command -v dnf >/dev/null 2>&1; then dnf install -y xrandr >/dev/null 2>&1 || true
+      elif command -v pacman >/dev/null 2>&1; then pacman -S --noconfirm xorg-xrandr >/dev/null 2>&1 || true
+      elif command -v zypper >/dev/null 2>&1; then zypper -n install xrandr >/dev/null 2>&1 || true
+      fi
+      command -v xrandr >/dev/null 2>&1 || say "NOTE: xrandr missing: the viewer will scale the picture instead of matching the resolution."
+    fi
   else
     {
       echo "# Headless: no X11 desktop was logged in at install time. For a desktop, add e.g.:"

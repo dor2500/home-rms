@@ -41,7 +41,7 @@ public static partial class XrandrModes
     [GeneratedRegex(@"^\d{1,4}\.\d{1,3}\z")]
     private static partial Regex Rate();
 
-    [GeneratedRegex("^Modeline\\s+\"(?<name>\\d{3,4}x\\d{3,4}_\\d{1,3}\\.\\d{2})\"\\s+(?<clock>\\d{1,4}\\.\\d{1,3})\\s+(?<rest>.+)$", RegexOptions.Multiline)]
+    [GeneratedRegex("^\\s*Modeline\\s+\"(?<name>\\d{3,4}x\\d{3,4}_\\d{1,3}\\.\\d{2})\"\\s+(?<clock>\\d{1,4}\\.\\d{1,3})\\s+(?<rest>.+)$", RegexOptions.Multiline)]
     private static partial Regex CvtLine();
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z")]
@@ -132,7 +132,7 @@ public static partial class XrandrModes
             .FirstOrDefault();
 
     /// <summary>
-    /// Parses the <c>Modeline</c> line of <c>cvt W H 60</c>, e.g.
+    /// Parses the <c>Modeline</c> line of <c>cvt W H 60</c> (or <c>gtf W H 60</c>, indented, "-HSync +Vsync"), e.g.
     /// <c>Modeline "1920x1080_60.00"  173.00  1920 2048 2248 2576  1080 1083 1088 1120 -hsync +vsync</c>.
     /// Strict: the name must match the requested size, 8 increasing-per-axis timings, known flags only.
     /// </summary>
@@ -156,7 +156,7 @@ public static partial class XrandrModes
         for (var i = 1; i < 4; i++)
             if (timings[i] < timings[i - 1] || timings[i + 4] < timings[i + 3]) return null;
 
-        var flags = parts.Skip(8).ToList();
+        var flags = parts.Skip(8).Select(f => f.ToLowerInvariant()).ToList();
         if (flags.Count > 4 || flags.Any(f => f is not ("-hsync" or "+hsync" or "-vsync" or "+vsync" or "interlace" or "doublescan"))) return null;
         return new CvtModeline(name, m.Groups["clock"].Value, timings, flags);
     }

@@ -207,11 +207,18 @@ public sealed class LinuxDisplayResolution
     {
         var cvtArgs = XrandrModes.CvtArguments(width, height, out error);
         if (cvtArgs is null) return null;
-        var (code, stdout, stderr) = _run("cvt", cvtArgs, ToolTimeout);
-        if (code is null or 127) { error = "cvt is not installed (it ships with xserver-xorg-core / x11-xserver-utils)."; return null; }
-        if (code != 0) { error = $"cvt failed: {First(stderr)}"; return null; }
+        // cvt (xserver-xorg-core / libxcvt-utils); gtf (x11-xserver-utils, next to xrandr) prints the same format
+        var tool = "cvt";
+        var (code, stdout, stderr) = _run(tool, cvtArgs, ToolTimeout);
+        if (code is null or 127)
+        {
+            tool = "gtf";
+            (code, stdout, stderr) = _run(tool, cvtArgs, ToolTimeout);
+        }
+        if (code is null or 127) { error = "Neither cvt nor gtf is installed (sudo apt install x11-xserver-utils)."; return null; }
+        if (code != 0) { error = $"{tool} failed: {First(stderr)}"; return null; }
         var modeline = XrandrModes.ParseCvt(stdout, width, height);
-        if (modeline is null) { error = "cvt printed an unexpected modeline."; return null; }
+        if (modeline is null) { error = $"{tool} printed an unexpected modeline."; return null; }
 
         // A mode left over from an earlier session already exists globally: --newmode then fails, which is fine.
         var (newCode, _, newErr) = _run("xrandr", ["--newmode", .. modeline.NewModeArguments], ToolTimeout);
@@ -224,7 +231,7 @@ public sealed class LinuxDisplayResolution
             error = $"xrandr --addmode {output} {modeline.Name} failed: {First(addErr)}";
             return null;
         }
-        _log.Write($"[display] created mode {modeline.Name} on {output} (cvt {width}x{height} 60)");
+        _log.Write($"[display] created mode {modeline.Name} on {output} ({tool} {width}x{height} 60)");
         return modeline.Name;
     }
 
