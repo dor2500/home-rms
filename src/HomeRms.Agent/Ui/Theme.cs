@@ -108,6 +108,43 @@ internal static class Theme
         if (c is Form f) f.RightToLeftLayout = rtl;
     }
 
+    /// <summary>
+    /// RightToLeftLayout only mirrors a form's direct children, so panels that place their children by
+    /// coordinates (header, cards) are mirrored here: after every layout pass each undocked child is moved
+    /// to <c>width - left - childWidth</c>. Positions computed by layout code are taken as the LTR source;
+    /// positions this mirror set last are mapped back first, so repeated passes never flip-flop.
+    /// Docked children swap Left/Right once. No-op in English.
+    /// </summary>
+    public static void MirrorChildren(Control container)
+    {
+        if (!HomeRms.Shared.Localization.L.IsRightToLeft) return;
+        foreach (Control c in container.Controls)
+            c.Dock = c.Dock switch { DockStyle.Left => DockStyle.Right, DockStyle.Right => DockStyle.Left, var d => d };
+        var ltr = new Dictionary<Control, (int Ltr, int Set)>();
+        var busy = false;
+        void Apply()
+        {
+            if (busy) return;
+            busy = true;
+            try
+            {
+                var w = container.ClientSize.Width;
+                foreach (Control c in container.Controls)
+                {
+                    if (c.Dock != DockStyle.None) continue;
+                    var source = ltr.TryGetValue(c, out var prev) && prev.Set == c.Left ? prev.Ltr : c.Left;
+                    var target = w - source - c.Width;
+                    ltr[c] = (source, target);
+                    if (c.Left != target) c.Left = target;
+                }
+            }
+            finally { busy = false; }
+        }
+        container.Layout += (_, _) => Apply();
+        container.Resize += (_, _) => Apply();
+        Apply();
+    }
+
     /// <summary>MessageBox options for the active language (RTL reading + right alignment in Hebrew).</summary>
     public static MessageBoxOptions MessageOptions =>
         HomeRms.Shared.Localization.L.IsRightToLeft ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0;

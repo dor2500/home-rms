@@ -133,6 +133,7 @@ internal sealed class MainForm : Form
         void PlaceBadge() => verBadge.Location = new Point(header.ClientSize.Width - 32 - verBadge.Width, 30);
         header.Resize += (_, _) => PlaceBadge();
         PlaceBadge();
+        Theme.MirrorChildren(header);
 
         // ---------- body ----------
         var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(32, 24, 32, 18), BackColor = Theme.Bg };
@@ -156,15 +157,16 @@ internal sealed class MainForm : Form
             FlowDirection = FlowDirection.RightToLeft,
             BackColor = Theme.Bg,
         };
-        var exitBtn = Theme.Make("Exit Agent", ButtonKind.DangerOutline, (_, _) => RequestExit(), 120);
+        var exitBtn = Theme.Make(L.T("Exit Agent"), ButtonKind.DangerOutline, (_, _) => RequestExit(), 120);
         exitBtn.Margin = Padding.Empty;
         var hideBtn = Theme.Make(L.T("Hide to Tray"), ButtonKind.Secondary, (_, _) => Hide(), 128);
-        var tfaBtn = Theme.Make("2FA Setup", ButtonKind.Secondary, (_, _) => TrayApplicationContext.Show2FaDialog(), 112);
+        var tfaBtn = Theme.Make(L.T("2FA Setup"), ButtonKind.Secondary, (_, _) => TrayApplicationContext.Show2FaDialog(), 112);
         actions.Controls.Add(exitBtn);
         actions.Controls.Add(hideBtn);
         actions.Controls.Add(tfaBtn);
         bottomBar.Controls.Add(_autoApproveCheck);
         bottomBar.Controls.Add(actions);
+        Theme.MirrorChildren(bottomBar);
 
         // Activity log (fills remaining space)
         var logHost = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
@@ -197,7 +199,8 @@ internal sealed class MainForm : Form
         liveChip.Height = 22;
         logCaptionRow.Controls.Add(logCaption);
         logCaptionRow.Controls.Add(liveChip);
-        logCaptionRow.Layout += (_, _) => liveChip.Location = new Point(logCaption.Right + 10, 4);
+        logCaptionRow.Layout += (_, _) => liveChip.Location = new Point(2 + logCaption.Width + 10, 4);
+        Theme.MirrorChildren(logCaptionRow);
         _logBox.HandleCreated += (_, _) => Theme.UseDarkScrollbars(_logBox);
         logCard.Controls.Add(_logBox);
         logHost.Controls.Add(logCard);
@@ -212,7 +215,7 @@ internal sealed class MainForm : Form
         _sessionDetail = new Label { Font = Theme.UiFont, ForeColor = Theme.Text2, AutoSize = true, Location = new Point(13, 52) };
         _sessionText.Controls.Add(_sessionTitle);
         _sessionText.Controls.Add(_sessionDetail);
-        _stopButton = Theme.Make("Stop Session", ButtonKind.Danger, (_, _) => RevokeRequested?.Invoke(), 148);
+        _stopButton = Theme.Make(L.T("Stop Session"), ButtonKind.Danger, (_, _) => RevokeRequested?.Invoke(), 148);
         _stopButton.Dock = DockStyle.Right;
         _stopButton.Enabled = false;
         _stopWrap = new Panel { Dock = DockStyle.Right, Width = 150, Padding = new Padding(0, 30, 0, 30), BackColor = Theme.Card };
@@ -220,6 +223,9 @@ internal sealed class MainForm : Form
         _sessionCard.Controls.Add(_sessionText);
         _sessionCard.Controls.Add(_sessionOrb);
         _sessionCard.Controls.Add(_stopWrap);
+        Theme.MirrorChildren(_sessionCard);
+        Theme.MirrorChildren(_sessionText);
+        Theme.MirrorChildren(_stopWrap);
         sessionHost.Controls.Add(_sessionCard);
 
         // Updates card (collapsed: status row; expanded when a release is available)
@@ -279,6 +285,7 @@ internal sealed class MainForm : Form
         _updCard.Controls.AddRange([updCaption, _updStatus, _updMeta, _updDetail, _updCheckBtn, _updAutoCheck, _updIntervalLabel, .. _updInterval,
             _updLatest, _updNotesCard, _updNowBtn, _updProgress, _updProgressText]);
         _updCard.Resize += (_, _) => LayoutUpdatesCard();
+        Theme.MirrorChildren(_updCard);
         updHost.Controls.Add(_updCard);
 
         // Stat cards: four equal columns that stretch with the window
@@ -370,18 +377,18 @@ internal sealed class MainForm : Form
         (_updStatus.Text, _updStatus.ForeColor) = s.State switch
         {
             AgentUpdateState.Checking => (L.T("Checking for updates…"), Theme.Text),
-            AgentUpdateState.UpToDate => ("You're up to date", Theme.Ok),
+            AgentUpdateState.UpToDate => (L.T("You're up to date"), Theme.Ok),
             AgentUpdateState.Available => (L.T("Update available: {0}", latest), Theme.Accent),
-            AgentUpdateState.Downloading => ($"Downloading {latest}… {s.ProgressPercent}%", Theme.Accent),
-            AgentUpdateState.Applying => ($"Installing {latest} and restarting…", Theme.Accent),
+            AgentUpdateState.Downloading => (L.T("Downloading {0}… {1}%", latest, s.ProgressPercent), Theme.Accent),
+            AgentUpdateState.Applying => (L.T("Installing {0} and restarting…", latest), Theme.Accent),
             AgentUpdateState.Error => (r is { UpdateAvailable: true } ? L.T("Update failed") : L.T("Update check failed"), Theme.Danger),
             _ => (L.T("Not checked yet"), Theme.Text),
         };
 
         var lastChecked = s.LastChecked is { } lc
-            ? (lc.Date == DateTimeOffset.Now.Date ? "today " + lc.ToString("HH:mm", CultureInfo.InvariantCulture)
+            ? (lc.Date == DateTimeOffset.Now.Date ? L.T("today {0}", lc.ToString("HH:mm", CultureInfo.InvariantCulture))
                                                 : lc.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture))
-            : "never";
+            : L.T("never");
         _updMeta.Text = L.T("Installed {0}   ·   Last checked {1}", ReleaseVersion.Display(s.Current), lastChecked);
         _tips.SetToolTip(_updMeta, s.AutoInstall
             ? L.T("Checks every {0} hours and installs new releases silently.", s.CheckIntervalHours)
@@ -442,12 +449,12 @@ internal sealed class MainForm : Form
             x -= 6;
         }
         _updIntervalLabel.Location = new Point(x - 6 - _updIntervalLabel.PreferredWidth, 105);
-        _updDetail.Width = Math.Max(120, Math.Min(_updAutoCheck.Left, _updIntervalLabel.Left) - 16 - _updDetail.Left);
+        _updDetail.Width = Math.Max(120, Math.Min(_updAutoCheck.Left, _updIntervalLabel.Left) - 16 - 24); // 24 = LTR left of the detail label (its Left is mirrored in Hebrew)
         var colX = w - right - colW;
         _updNowBtn.Location = new Point(colX, 148);
         _updProgress.Location = new Point(colX, 200);
         _updProgressText.Location = new Point(colX, 216);
-        _updNotesCard.Width = Math.Max(160, colX - 20 - _updNotesCard.Left);
+        _updNotesCard.Width = Math.Max(160, colX - 20 - 24);
     }
 
     private void PaintIntervalButtons(int selectedHours)
@@ -550,7 +557,18 @@ internal sealed class MainForm : Form
     public void SaveScreenshot(string filePath)
     {
         // DrawToBitmap does not mirror RightToLeftLayout windows; copy the screen in Hebrew.
-        if (RightToLeftLayout && Visible) { Theme.CaptureForm(this, filePath); return; }
+        if (RightToLeftLayout && Visible)
+        {
+            var wasTop = TopMost;
+            TopMost = true;
+            Activate();
+            Refresh();
+            var until = DateTime.UtcNow.AddMilliseconds(400);
+            while (DateTime.UtcNow < until) { Application.DoEvents(); Thread.Sleep(20); }
+            Theme.CaptureForm(this, filePath);
+            TopMost = wasTop;
+            return;
+        }
         using var bmp = new Bitmap(Width, Height);
         DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath))!);
@@ -583,6 +601,7 @@ internal sealed class MainForm : Form
         card.Resize += (_, _) => val.Width = Math.Max(40, card.ClientSize.Width - 32);
         card.Controls.Add(cap);
         card.Controls.Add(val);
+        Theme.MirrorChildren(card);
         host.Controls.Add(card, column, 0);
         return val;
     }
