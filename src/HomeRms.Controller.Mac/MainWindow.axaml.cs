@@ -18,6 +18,7 @@ using HomeRms.Controller.Mac.Services;
 using HomeRms.Shared;
 using HomeRms.Shared.Protocol;
 using HomeRms.Shared.Security;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Mac;
 
@@ -54,6 +55,7 @@ public partial class MainWindow : Window
 
         foreach (var m in MachineStore.Load())
             _machines.Add(m);
+        InitializeLanguage();
 
         MachinesList.ItemsSource = _machines;
         MachineSwitcher.ItemsSource = _machines;
@@ -99,7 +101,7 @@ public partial class MainWindow : Window
             if (Version.TryParse(clean, out var remote) && remote > cur)
             {
                 _pendingUpdateTag = tag;
-                UpdateBtn.Content = $"⬇ Update {tag}";
+                UpdateBtn.Content = L.T("⬇ Update {0}", tag);
                 UpdateBtn.Classes.Set("primary", true);
             }
             else
@@ -138,7 +140,7 @@ public partial class MainWindow : Window
         _agent2FaTcs?.TrySetResult(null);
         _agent2FaTcs = new TaskCompletionSource<string?>();
         Agent2FaCodeBox.Text = "";
-        AgentPairPromptText.Text = $"Enter the 6-digit 2FA code shown on {target} to pair:";
+        AgentPairPromptText.Text = L.T("Enter the 6-digit 2FA code shown on {0} to pair:", target);
         AgentPair2FaOverlay.IsVisible = true;
         Agent2FaCodeBox.Focus();
         return await _agent2FaTcs.Task;
@@ -154,6 +156,27 @@ public partial class MainWindow : Window
     {
         AgentPair2FaOverlay.IsVisible = false;
         _agent2FaTcs?.TrySetResult(null);
+    }
+
+    private bool _settingLangCombo;
+
+    /// <summary>Language picker (Auto / English / עברית), persisted in ~/.config/HomeRMS/controller-mac.language.</summary>
+    private void InitializeLanguage()
+    {
+        var pref = LanguagePreference.Apply(AvaloniaLocalizer.PreferenceApp);
+        _settingLangCombo = true;
+        foreach (var item in LangCombo.Items.OfType<ComboBoxItem>())
+            if (item.Tag as string == pref) LangCombo.SelectedItem = item;
+        _settingLangCombo = false;
+        AvaloniaLocalizer.Apply(this);
+    }
+
+    private void OnLangComboChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_settingLangCombo || LangCombo?.SelectedItem is not ComboBoxItem item || item.Tag is not string tag) return;
+        LanguagePreference.Save(AvaloniaLocalizer.PreferenceApp, tag);
+        L.SetLanguage(tag);
+        AvaloniaLocalizer.Apply(this);
     }
 
     private void OnThemeComboChanged(object? sender, SelectionChangedEventArgs e)
@@ -174,7 +197,7 @@ public partial class MainWindow : Window
         if (_conn is null) return;
 
         UpgradeAllBtn.IsEnabled = false;
-        DeployStatusBadge.Text = "Updating all…";
+        DeployStatusBadge.Text = L.T("Updating all…");
         DeployOutputBox.Text += $"\r\n[{DateTime.Now:HH:mm:ss}] Starting UpgradeAll on {_agentInfo?.MachineName ?? "agent"}...\r\n";
         try
         {
@@ -188,14 +211,14 @@ public partial class MainWindow : Window
                 DeployOutputBox.CaretIndex = DeployOutputBox.Text.Length;
                 if (p.Done)
                 {
-                    DeployStatusBadge.Text = p.ExitCode == 0 ? "Done" : $"Exit {p.ExitCode}";
+                    DeployStatusBadge.Text = p.ExitCode == 0 ? L.T("Done") : L.T("Exit {0}", p.ExitCode);
                     DeployOutputBox.Text += $"[{DateTime.Now:HH:mm:ss}] UpgradeAll finished (exit {p.ExitCode}).\r\n";
                 }
             }
         }
         catch (Exception ex)
         {
-            DeployStatusBadge.Text = "Failed";
+            DeployStatusBadge.Text = L.T("Failed");
             DeployOutputBox.Text += $"UpgradeAll failed: {Short(ex)}\r\n";
         }
         finally
@@ -291,8 +314,8 @@ public partial class MainWindow : Window
             .Where(i => i.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                         i.Subtitle.Contains(q, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        Win11PageTitle.Text = $"🔍  Search: \"{q}\"";
-        Win11PageSubtitle.Text = $"{matches.Count} matching setting(s)";
+        Win11PageTitle.Text = L.T("🔍  Search: \"{0}\"", q);
+        Win11PageSubtitle.Text = L.T("{0} matching setting(s)", matches.Count);
         RenderWin11Cards(matches);
     }
 
@@ -344,7 +367,7 @@ public partial class MainWindow : Window
 
         if (item.NeedsTarget && target.Length == 0)
         {
-            SystemMessageText.Text = $"'{item.Title}' needs a Target ({_win11Page?.TargetHint}).";
+            SystemMessageText.Text = L.T("'{0}' needs a Target ({1}).", item.Title, _win11Page?.TargetHint);
             SystemMessageText.Foreground = ThemeBrush("WarningBrush", Color.FromRgb(251, 191, 36));
             return;
         }
@@ -355,7 +378,7 @@ public partial class MainWindow : Window
         _win11LastArea = item.Area;
         try
         {
-            SystemMessageText.Text = $"Running {item.Area}/{item.Action}…";
+            SystemMessageText.Text = L.T("Running {0}/{1}…", item.Area, item.Action);
             SystemMessageText.Foreground = ThemeBrush("MutedBrush", Color.FromRgb(133, 131, 122));
             var res = await _conn!.Client.SystemOpAsync(
                 new SystemOpRequest { Area = item.Area, Action = item.Action, Target = target, Extra = extra },
@@ -390,7 +413,7 @@ public partial class MainWindow : Window
         _armedAction = key;
         _armedAt = DateTime.UtcNow;
         SystemMessageText.Foreground = ThemeBrush("WarningBrush", Color.FromRgb(251, 191, 36));
-        SystemMessageText.Text = $"⚠ '{action.Label}' changes the remote PC. Click it again within 5 seconds to confirm.";
+        SystemMessageText.Text = L.T("⚠ '{0}' changes the remote PC. Click it again within 5 seconds to confirm.", action.Label);
         return false;
     }
 
@@ -507,7 +530,7 @@ public partial class MainWindow : Window
         if (_conn is null)
         {
             TargetTitleText.Text = m.DisplayTitle;
-            StatusText.Text = $"Endpoint {m.Address} • Click Connect to open an authenticated mTLS session.";
+            StatusText.Text = L.T("Endpoint {0} • Click Connect to open an authenticated mTLS session.", m.Address);
         }
     }
 
@@ -535,7 +558,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            var created = new MachineProfile { Name = name, Host = host, Port = port, StatusLabel = "Saved" };
+            var created = new MachineProfile { Name = name, Host = host, Port = port, StatusLabel = L.T("Saved") };
             _machines.Add(created);
             MachinesList.SelectedItem = created;
         }
@@ -568,7 +591,7 @@ public partial class MainWindow : Window
                 {
                     m.IsOnline = true;
                     m.IsConnected = true;
-                    m.StatusLabel = "Connected";
+                    m.StatusLabel = L.T("Connected");
                     return;
                 }
 
@@ -579,14 +602,14 @@ public partial class MainWindow : Window
                         new Empty(), deadline: DateTime.UtcNow.AddSeconds(2.5));
                     m.IsOnline = true;
                     m.IsConnected = false;
-                    m.StatusLabel = "Online";
+                    m.StatusLabel = L.T("Online");
                     m.UserAndOs = $"{info.LoggedInUser} • {info.PrimaryScreenWidth}×{info.PrimaryScreenHeight}";
                 }
                 catch
                 {
                     m.IsOnline = false;
                     m.IsConnected = false;
-                    m.StatusLabel = "Offline";
+                    m.StatusLabel = L.T("Offline");
                 }
             });
             await Task.WhenAll(tasks);
@@ -668,8 +691,8 @@ public partial class MainWindow : Window
         try
         {
             ConnectBtn.IsEnabled = false;
-            StatusText.Text = $"Establishing Mutual-TLS handshake with {host}:{port}…";
-            SetBadge("Connecting…", Color.FromArgb(36, 251, 191, 36), Color.FromRgb(251, 191, 36));
+            StatusText.Text = L.T("Establishing Mutual-TLS handshake with {0}:{1}…", host, port);
+            SetBadge(L.T("Connecting…"), Color.FromArgb(36, 251, 191, 36), Color.FromRgb(251, 191, 36));
 
             var sw = Stopwatch.StartNew();
             var conn = new RmsConnection(host, port);
@@ -703,16 +726,16 @@ public partial class MainWindow : Window
                 _connectedProfile = profile;
                 profile.IsOnline = true;
                 profile.IsConnected = true;
-                profile.StatusLabel = "Connected";
+                profile.StatusLabel = L.T("Connected");
                 profile.UserAndOs = $"{_agentInfo.LoggedInUser} • {_agentInfo.PrimaryScreenWidth}×{_agentInfo.PrimaryScreenHeight}";
             }
 
             TargetTitleText.Text = $"{_agentInfo.MachineName} ({host}:{port})";
             StatusText.Text =
-                $"User: {_agentInfo.LoggedInUser}  •  Display: {_agentInfo.PrimaryScreenWidth}×{_agentInfo.PrimaryScreenHeight}  •  Ping: {sw.ElapsedMilliseconds} ms  •  OS: {_agentInfo.OsVersion}";
-            SetBadge($"Connected ({sw.ElapsedMilliseconds}ms)", Color.FromArgb(31, 198, 244, 50), Color.FromRgb(198, 244, 50));
+                L.T("User: {0}  •  Display: {1}×{2}  •  Ping: {3} ms  •  OS: {4}", _agentInfo.LoggedInUser, _agentInfo.PrimaryScreenWidth, _agentInfo.PrimaryScreenHeight, sw.ElapsedMilliseconds, _agentInfo.OsVersion);
+            SetBadge(L.T("Connected ({0}ms)", sw.ElapsedMilliseconds), Color.FromArgb(31, 198, 244, 50), Color.FromRgb(198, 244, 50));
 
-            ConnectBtn.Content = "Disconnect";
+            ConnectBtn.Content = L.T("Disconnect");
             SetButtonKind(ConnectBtn, danger: true);
 
             await RefreshInventoryCoreAsync();
@@ -721,8 +744,8 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _conn = null;
-            SetBadge("Connection Failed", Color.FromArgb(31, 255, 90, 95), Color.FromRgb(255, 90, 95));
-            StatusText.Text = "Could not connect: " + Short(ex);
+            SetBadge(L.T("Connection Failed"), Color.FromArgb(31, 255, 90, 95), Color.FromRgb(255, 90, 95));
+            StatusText.Text = L.T("Could not connect: {0}", Short(ex));
             if (ex is RpcException { StatusCode: StatusCode.PermissionDenied })
             {
                 // Lets the agent owner pre-pin this controller (HomeRmsAgent --pin <fingerprint>).
@@ -749,14 +772,14 @@ public partial class MainWindow : Window
         if (_connectedProfile is not null)
         {
             _connectedProfile.IsConnected = false;
-            _connectedProfile.StatusLabel = _connectedProfile.IsOnline ? "Online" : "Ready";
+            _connectedProfile.StatusLabel = _connectedProfile.IsOnline ? L.T("Online") : L.T("Ready");
             _connectedProfile = null;
         }
 
-        ConnectBtn.Content = "Connect";
+        ConnectBtn.Content = L.T("Connect");
         SetButtonKind(ConnectBtn, danger: false);
-        SetBadge("Disconnected", Color.FromArgb(20, 255, 255, 255), Color.FromRgb(133, 131, 122));
-        StatusText.Text = "Session closed. Click Connect to start a new session.";
+        SetBadge(L.T("Disconnected"), Color.FromArgb(20, 255, 255, 255), Color.FromRgb(133, 131, 122));
+        StatusText.Text = L.T("Session closed. Click Connect to start a new session.");
     }
 
     private void SetBadge(string text, Color bg, Color fg)
@@ -787,31 +810,31 @@ public partial class MainWindow : Window
             var hw = inv.Hardware;
 
             CpuValueText.Text = string.IsNullOrWhiteSpace(hw.Cpu) ? "Unknown Processor" : hw.Cpu;
-            CpuSubText.Text = $"{hw.LogicalCores} logical cores active";
+            CpuSubText.Text = L.T("{0} logical cores active", hw.LogicalCores);
 
-            RamValueText.Text = $"{Gb(hw.TotalRamBytes)} GB RAM";
-            RamSubText.Text = $"{inv.Processes.Count} running processes";
+            RamValueText.Text = L.T("{0} GB RAM", Gb(hw.TotalRamBytes));
+            RamSubText.Text = L.T("{0} running processes", inv.Processes.Count);
 
             GpuValueText.Text = string.IsNullOrWhiteSpace(hw.Gpu) ? "Standard Display Adapter" : hw.Gpu;
             GpuSubText.Text = _agentInfo is not null
-                ? $"Primary display: {_agentInfo.PrimaryScreenWidth}×{_agentInfo.PrimaryScreenHeight}"
-                : "Primary display ready";
+                ? L.T("Primary display: {0}×{1}", _agentInfo.PrimaryScreenWidth, _agentInfo.PrimaryScreenHeight)
+                : L.T("Primary display ready");
 
             if (hw.Disks.Count > 0)
             {
                 var first = hw.Disks[0];
-                DiskValueText.Text = $"{first.Name}  {Gb(first.FreeBytes)} GB free / {Gb(first.TotalBytes)} GB";
+                DiskValueText.Text = L.T("{0}  {1} GB free / {2} GB", first.Name, Gb(first.FreeBytes), Gb(first.TotalBytes));
                 DiskSubText.Text = hw.Disks.Count > 1
                     ? string.Join("  •  ", hw.Disks.Skip(1).Select(d => $"{d.Name} {Gb(d.FreeBytes)}/{Gb(d.TotalBytes)} GB"))
                     : "1 local storage volume";
             }
             else
             {
-                DiskValueText.Text = "No fixed disks";
+                DiskValueText.Text = L.T("No fixed disks");
                 DiskSubText.Text = "";
             }
 
-            InventoryTimestampText.Text = $"Updated {DateTime.Now:HH:mm:ss}";
+            InventoryTimestampText.Text = L.T("Updated {0:HH:mm:ss}", DateTime.Now);
 
             _allApps = inv.Apps
                 .OrderBy(a => a.Name)
@@ -827,7 +850,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Inventory refresh failed: " + Short(ex);
+            StatusText.Text = L.T("Inventory refresh failed: {0}", Short(ex));
         }
         finally
         {
@@ -844,8 +867,8 @@ public partial class MainWindow : Window
         {
             AppsList.ItemsSource = _allApps;
             ProcList.ItemsSource = _allProcs;
-            AppsCountText.Text = $"{_allApps.Count} apps";
-            ProcsCountText.Text = $"{_allProcs.Count} processes";
+            AppsCountText.Text = L.T("{0} apps", _allApps.Count);
+            ProcsCountText.Text = L.T("{0} processes", _allProcs.Count);
             return;
         }
 
@@ -867,7 +890,7 @@ public partial class MainWindow : Window
     {
         if (ProcList.SelectedItem is not ProcItem selected)
         {
-            StatusText.Text = "Select a process in the Running Processes list first.";
+            StatusText.Text = L.T("Select a process in the Running Processes list first.");
             return;
         }
 
@@ -884,7 +907,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Process termination failed: " + Short(ex);
+            StatusText.Text = L.T("Process termination failed: {0}", Short(ex));
         }
     }
 
@@ -999,9 +1022,9 @@ public partial class MainWindow : Window
 
         _streamCts = new CancellationTokenSource();
         var token = _streamCts.Token;
-        StreamBtn.Content = "⏹  Stop Viewing";
+        StreamBtn.Content = L.T("⏹  Stop Viewing");
         SetButtonKind(StreamBtn, danger: true);
-        StreamStatus.Text = "Awaiting on-machine consent…";
+        StreamStatus.Text = L.T("Awaiting on-machine consent…");
 
         var fps = int.TryParse(FpsBox.Text, out var f) ? Math.Clamp(f, 1, 60) : 60;
         var quality = int.TryParse(QualityBox.Text, out var q) ? Math.Clamp(q, 20, 95) : 80;
@@ -1046,7 +1069,7 @@ public partial class MainWindow : Window
                         catch (Exception ex)
                         {
                             // A bad frame (allocation failure, malformed region) must not crash the UI thread.
-                            StreamStatus.Text = "Frame skipped: " + Short(ex);
+                            StreamStatus.Text = L.T("Frame skipped: {0}", Short(ex));
                         }
                         finally { Interlocked.Decrement(ref _uiQueued); }
                     }, DispatcherPriority.Render);
@@ -1057,11 +1080,11 @@ public partial class MainWindow : Window
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled) { }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.PermissionDenied)
         {
-            Dispatcher.UIThread.Post(() => { StreamStatus.Text = "Access declined on the remote computer."; });
+            Dispatcher.UIThread.Post(() => { StreamStatus.Text = L.T("Access declined on the remote computer."); });
         }
         catch (Exception ex)
         {
-            Dispatcher.UIThread.Post(() => { StreamStatus.Text = "Stream ended: " + Short(ex); });
+            Dispatcher.UIThread.Post(() => { StreamStatus.Text = L.T("Stream ended: {0}", Short(ex)); });
         }
         finally
         {
@@ -1088,13 +1111,13 @@ public partial class MainWindow : Window
         StopInputStream();
         if (StreamBtn is not null)
         {
-            StreamBtn.Content = "▶  Start Viewing";
+            StreamBtn.Content = L.T("▶  Start Viewing");
             SetButtonKind(StreamBtn, danger: false);
         }
         ResetRemoteCursor();
         if (StreamStatus is not null && !(StreamStatus.Text?.StartsWith("Access declined") ?? false) &&
             !(StreamStatus.Text?.StartsWith("Stream ended") ?? false))
-            StreamStatus.Text = "Idle — not streaming";
+            StreamStatus.Text = L.T("Idle — not streaming");
     }
 
     // ---------------- Input Injection ----------------
@@ -1260,11 +1283,11 @@ public partial class MainWindow : Window
                 QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.KeyUp, KeyCode = 0x11 });
             }
 
-            StatusText.Text = $"Sent clipboard to {_agentInfo?.MachineName} ({text.Length} chars).";
+            StatusText.Text = L.T("Sent clipboard to {0} ({1} chars).", _agentInfo?.MachineName, text.Length);
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Clipboard send failed: " + Short(ex);
+            StatusText.Text = L.T("Clipboard send failed: {0}", Short(ex));
         }
     }
 
@@ -1277,11 +1300,11 @@ public partial class MainWindow : Window
                 deadline: DateTime.UtcNow.AddSeconds(5));
             if (!string.IsNullOrEmpty(res.Text) && Clipboard is not null)
                 await SetLocalClipboardFromRemoteAsync(res.Text);
-            StatusText.Text = $"Copied clipboard from {_agentInfo?.MachineName} ({res.Text.Length} chars).";
+            StatusText.Text = L.T("Copied clipboard from {0} ({1} chars).", _agentInfo?.MachineName, res.Text.Length);
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Clipboard fetch failed: " + Short(ex);
+            StatusText.Text = L.T("Clipboard fetch failed: {0}", Short(ex));
         }
     }
 
@@ -1342,7 +1365,7 @@ public partial class MainWindow : Window
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Select Windows Installer Package (.exe, .msi, .msp, .ps1)",
+            Title = L.T("Select Windows Installer Package (.exe, .msi, .msp, .ps1)"),
             AllowMultiple = false
         });
         if (files.Count > 0)
@@ -1385,7 +1408,7 @@ public partial class MainWindow : Window
         try
         {
             DeployRunBtn.IsEnabled = false;
-            DeployStatusBadge.Text = "Uploading…";
+            DeployStatusBadge.Text = L.T("Uploading…");
             AppendDeployLog($"\r\n[{DateTime.Now:HH:mm:ss}] Preparing to deploy '{fileName}' ({totalBytes / 1024.0 / 1024.0:F2} MB) to {_agentInfo?.MachineName}…");
 
             using var call = _conn!.Client.DeployPackage(deadline: DateTime.UtcNow.AddMinutes(10));
@@ -1413,12 +1436,12 @@ public partial class MainWindow : Window
                     await call.RequestStream.WriteAsync(chunk);
                     sent += read;
                     var pct = totalBytes > 0 ? (int)(sent * 100 / totalBytes) : 100;
-                    DeployStatusBadge.Text = $"Uploading {pct}%";
+                    DeployStatusBadge.Text = L.T("Uploading {0}%", pct);
                 }
             }
 
             await call.RequestStream.CompleteAsync();
-            DeployStatusBadge.Text = "Installing Silently…";
+            DeployStatusBadge.Text = L.T("Installing Silently…");
             AppendDeployLog($"[{DateTime.Now:HH:mm:ss}] Upload complete (100%). Running silent installer on {_agentInfo?.MachineName}…");
 
             var result = await call.ResponseAsync;
@@ -1433,7 +1456,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DeployStatusBadge.Text = "Deploy Failed";
+            DeployStatusBadge.Text = L.T("Deploy Failed");
             AppendDeployLog($"[{DateTime.Now:HH:mm:ss}] ERROR: {ex.Message}");
         }
         finally

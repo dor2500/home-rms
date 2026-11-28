@@ -19,6 +19,12 @@
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,12,20,12">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                    <ComboBox x:Name="LangCombo" Width="104" SelectionChanged="OnLangComboChanged"
+                              ToolTip.Tip="Language / שפה">
+                        <ComboBoxItem Content="Auto" Tag="auto"/>
+                        <ComboBoxItem Content="English" Tag="en"/>
+                        <ComboBoxItem Content="עברית" Tag="he"/>
+                    </ComboBox>
                     <ComboBox x:Name="ThemeCombo" Width="118" SelectedIndex="1" SelectionChanged="OnThemeComboChanged"
                               ToolTip.Tip="Theme">
                         <ComboBoxItem Content="System" Tag="System"/>

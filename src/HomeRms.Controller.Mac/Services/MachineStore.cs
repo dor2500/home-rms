@@ -1,5 +1,6 @@
 using System.Text.Json;
 using HomeRms.Controller.Mac.Models;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Mac.Services;
 
@@ -34,7 +35,7 @@ public static class MachineStore
                 Name = "Home Windows PC",
                 Host = "192.168.1.100",
                 Port = 7443,
-                StatusLabel = "Ready"
+                StatusLabel = L.T("Ready")
             }
         };
         Save(defaults);
