@@ -90,7 +90,7 @@
                         <ComboBoxItem Content="English" Tag="en"/>
                         <ComboBoxItem Content="עברית" Tag="he"/>
                     </ComboBox>
-                    <ComboBox x:Name="ThemeCombo" Width="88" Height="30" Margin="0,0,8,0" VerticalContentAlignment="Center"
+                    <ComboBox x:Name="ThemeCombo" Width="100" Height="30" Margin="0,0,8,0" VerticalContentAlignment="Center"
                               ToolTip="Select theme (System, Obsidian, Bone, Midnight, Nordic, Emerald)"
                               SelectionChanged="OnThemeComboChanged">
                         <ComboBoxItem Content="System" Tag="System"/>

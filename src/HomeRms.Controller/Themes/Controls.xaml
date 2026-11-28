@@ -513,9 +513,9 @@
     <Style x:Key="RailTab" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Margin" Value="8,2"/>
+        <Setter Property="Margin" Value="8,1"/>
         <Setter Property="Padding" Value="10,0"/>
-        <Setter Property="Height" Value="36"/>
+        <Setter Property="Height" Value="33"/>
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -591,9 +591,9 @@
 
     <!-- Same look for plain Buttons in the rail (Server & PKI, lock, toggle) -->
     <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource SubtleButton}">
-        <Setter Property="Margin" Value="8,2"/>
+        <Setter Property="Margin" Value="8,1"/>
         <Setter Property="Padding" Value="10,0"/>
-        <Setter Property="Height" Value="36"/>
+        <Setter Property="Height" Value="33"/>
         <Setter Property="MinHeight" Value="0"/>
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
