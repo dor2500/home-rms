@@ -35,68 +35,71 @@
         </Grid.RowDefinitions>
 
         <!-- ==================== HEADER ==================== -->
-        <Border x:Name="TopBarBorder" Grid.Row="0" Background="{DynamicResource CanvasBrush}" Padding="20,0,28,0" Height="68">
+        <Border x:Name="TopBarBorder" Grid.Row="0" Background="{DynamicResource SurfaceLayerBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
+                Padding="18,0,22,0" Height="60">
             <DockPanel LastChildFill="True" VerticalAlignment="Center">
-                <!-- Right: compact status chips, quiet icon actions, one lime primary -->
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                    <Button x:Name="MobileHubBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,8,0"
+                <!-- Right: compact status chips, quiet icon actions, one primary CTA -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Button x:Name="MobileHubBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="10,0"
                             ToolTip="Open the Central Relay mobile web app in your browser" Click="OnOpenMobileHubClick">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse x:Name="HubRelayDot" Style="{StaticResource StatusDot}" Fill="{DynamicResource OkBrush}" Margin="0,0,8,0"/>
+                            <Ellipse x:Name="HubRelayDot" Style="{StaticResource StatusDot}" Fill="{DynamicResource OkBrush}" Margin="0,0,6,0"/>
                             <TextBlock x:Name="HubRelayStatusText" Text="Hub relay :7480" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
                     <Border Background="Transparent" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                            CornerRadius="{StaticResource RadiusPill}" Height="32" Padding="12,0" Margin="0,0,8,0" VerticalAlignment="Center"
+                            CornerRadius="{StaticResource RadiusPill}" Height="30" Padding="10,0" Margin="0,0,6,0" VerticalAlignment="Center"
                             ToolTip="Every endpoint session uses mutual TLS (X.509 PKI)">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShield}" Stroke="{DynamicResource AccentBrush}" Width="13" Height="13" Margin="0,0,7,0"/>
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShield}" Stroke="{DynamicResource AccentBrush}" Width="12" Height="12" Margin="0,0,5,0"/>
                             <TextBlock Text="mTLS" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Border>
 
-                    <Button x:Name="AlertBellBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,8,0" Padding="10,0"
+                    <Button x:Name="AlertBellBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="9,0"
                             ToolTip="Open the health &amp; alert center" Click="OnOpenAlertCenterClick">
                         <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoBell}" Width="14" Height="14" Margin="0,0,7,0"/>
-                            <Border x:Name="AlertBadgeBorder" Style="{StaticResource NavBadge}" Height="18" MinWidth="18">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoBell}" Width="14" Height="14" Margin="0,0,5,0"/>
+                            <Border x:Name="AlertBadgeBorder" Style="{StaticResource NavBadge}" Height="17" MinWidth="17">
                                 <TextBlock x:Name="AlertBadgeText" Text="0" Style="{StaticResource NavBadgeText}"/>
                             </Border>
                         </StackPanel>
                     </Button>
 
-                    <Border Style="{StaticResource VDivider}" Margin="4,0,12,0"/>
+                    <Border Style="{StaticResource VDivider}" Margin="2,0,8,0"/>
 
-                    <Button x:Name="HeaderAiBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0"
+                    <Button x:Name="HeaderAiBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="10,0"
+                            BorderBrush="{DynamicResource AccentLineBrush}" Background="{DynamicResource AccentSoftBrush}"
                             ToolTip="Open local AI Diagnostics Agent (no API)" Click="OnHeaderAiClick">
                         <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoAi}" Stroke="{DynamicResource AccentBrush}" Width="14" Height="14" Margin="0,0,6,0"/>
-                            <TextBlock Text="Ask AI" VerticalAlignment="Center"/>
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoAi}" Stroke="{DynamicResource AccentBrush}" Width="13" Height="13" Margin="0,0,6,0"/>
+                            <TextBlock Text="Ask AI" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="ProbeBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Width="32" Padding="0"
+                    <Button x:Name="ProbeBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,5,0" Width="30" Padding="0"
                             ToolTip="Scan LAN: probe every saved endpoint and discover agents on the LAN" Click="OnProbeMachinesClick">
-                        <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoRadar}" Width="15" Height="15"/>
+                        <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoRadar}" Width="14" Height="14"/>
                     </Button>
-                    <Button x:Name="ConsoleToggleBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Width="32" Padding="0"
+                    <Button x:Name="ConsoleToggleBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,5,0" Width="30" Padding="0"
                             ToolTip="Show or hide the live console (Ctrl+`)" Click="OnToggleConsoleClick">
                         <Grid>
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoConsole}" Width="15" Height="15"/>
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoConsole}" Width="14" Height="14"/>
                             <Ellipse x:Name="ConsoleUnreadDot" Width="7" Height="7" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Right"
                                      VerticalAlignment="Top" Margin="0,-3,-4,0" Visibility="Collapsed"/>
                         </Grid>
                     </Button>
-                    <Button x:Name="UpdateBtn" Content="Updates" Style="{StaticResource HeaderPillButton}"
+                    <Button x:Name="UpdateBtn" Content="Updates" Style="{StaticResource HeaderPillButton}" Padding="10,0"
                             Margin="0,0,6,0" ToolTip="Check GitHub Releases (dor2500/home-rms) for updates"
                             Click="OnCheckOrApplyUpdateClick"/>
-                    <ComboBox x:Name="LangCombo" Width="92" Height="32" Margin="0,0,8,0" VerticalContentAlignment="Center"
+                    <ComboBox x:Name="LangCombo" Width="82" Height="30" Margin="0,0,6,0" VerticalContentAlignment="Center"
                               ToolTip="Switch UI language (English / עברית)"
                               SelectionChanged="OnLangComboChanged">
                         <ComboBoxItem Content="English" Tag="en"/>
                         <ComboBoxItem Content="עברית" Tag="he"/>
                     </ComboBox>
-                    <ComboBox x:Name="ThemeCombo" Width="112" Height="32" Margin="0,0,12,0" VerticalContentAlignment="Center"
+                    <ComboBox x:Name="ThemeCombo" Width="96" Height="30" Margin="0,0,8,0" VerticalContentAlignment="Center"
                               ToolTip="Select theme (System, Obsidian, Bone, Midnight, Nordic, Emerald)"
                               SelectionChanged="OnThemeComboChanged">
                         <ComboBoxItem Content="System" Tag="System"/>
@@ -106,30 +109,30 @@
                         <ComboBoxItem Content="Nordic" Tag="Nordic"/>
                         <ComboBoxItem Content="Emerald" Tag="Emerald"/>
                     </ComboBox>
-                    <Button x:Name="AddEndpointTopBtn" Style="{StaticResource PrimaryButton}" Height="36" Padding="16,0" Click="OnOpenAddEndpointDrawerClick"
+                    <Button x:Name="AddEndpointTopBtn" Style="{StaticResource PrimaryButton}" Height="32" Padding="14,0" Click="OnOpenAddEndpointDrawerClick"
                             ToolTip="Add a managed endpoint">
                         <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlus}" StrokeThickness="2.2" Width="12" Height="12" Margin="0,0,8,0"/>
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlus}" StrokeThickness="2.2" Width="11" Height="11" Margin="0,0,6,0"/>
                             <TextBlock Text="Add" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
 
                 <!-- Left: brand mark (sits over the rail), current target + status line -->
-                <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="14" Background="{DynamicResource AccentStrongBrush}"
-                        Margin="0,0,30,0" ToolTip="Home RMS — Central Operations Console" Effect="{DynamicResource AccentGlow}">
+                <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="11" Background="{DynamicResource AccentStrongBrush}"
+                        Margin="0,0,18,0" ToolTip="Home RMS — Central Operations Console" Effect="{DynamicResource AccentGlow}">
                     <Path Data="{StaticResource GeoHub}" Stroke="{DynamicResource TextOnAccentBrush}" StrokeThickness="2" StrokeLineJoin="Round"
-                          Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          Width="17" Height="17" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <Border x:Name="ConnBadgeBorder" DockPanel.Dock="Right" Style="{StaticResource Pill}" Background="{DynamicResource AccentSoftBrush}"
-                        BorderBrush="{DynamicResource AccentLineBrush}" BorderThickness="1" Margin="12,0,0,0">
+                        BorderBrush="{DynamicResource AccentLineBrush}" BorderThickness="1" Margin="10,0,0,0">
                     <TextBlock x:Name="ConnBadgeText" Text="Standby" Style="{StaticResource PillText}" Foreground="{DynamicResource AccentBrush}"/>
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="TargetTitleText" Text="Central Operations Hub" FontFamily="{StaticResource DisplayFont}" FontSize="{StaticResource FontSizeTitle}"
                                FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="StatusText" Text="Central Relay ready. Scan LAN or select an endpoint in Fleet to open a tunnel."
-                               FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                               FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -142,9 +145,9 @@
             </Grid.ColumnDefinitions>
 
             <!-- Slim icon-only rail, inset from the window edge (width fixed at 64 by MainWindow.Shell.cs) -->
-            <Border x:Name="RailBorder" Grid.Column="0" Width="64" Margin="18,0,0,18" VerticalAlignment="Stretch"
+            <Border x:Name="RailBorder" Grid.Column="0" Width="64" Margin="14,14,0,14" VerticalAlignment="Stretch"
                     Background="{DynamicResource RailBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusRail}" Effect="{DynamicResource ShadowRail}">
+                    CornerRadius="16" Effect="{DynamicResource ShadowRail}">
                 <DockPanel Margin="0,10">
                     <!-- Admin footer -->
                     <StackPanel DockPanel.Dock="Bottom">

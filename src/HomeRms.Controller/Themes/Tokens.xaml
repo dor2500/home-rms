@@ -3,59 +3,56 @@
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
     <!--
-        Home RMS design tokens — "Obsidian & Lime" (default dark theme).
-        Warm near-black surfaces separated by quiet 1px borders; ONE electric lime accent whose
-        fill always carries black text; semantic colours each with a soft tint (≈14% alpha) for
-        pills/badges and a line tint (≈30%) for tinted borders.
-        Every colour in the app resolves from here (XAML via resources, code via Themes\Palette.cs).
-        Shapes, type and spacing defined at the bottom are shared by every theme variant.
+        Home RMS design tokens — "Midnight Slate & Indigo" (default dark theme).
+        Cool obsidian-slate surfaces separated by crisp 1px hairline borders; electric indigo accent
+        with crisp white text; semantic colours with soft tints for pills/badges.
     -->
 
     <!-- ===== Raw colours ===== -->
-    <Color x:Key="CanvasColor">#0F0F0D</Color>
-    <Color x:Key="SurfaceColor">#161614</Color>
-    <Color x:Key="ElevatedColor">#1C1C19</Color>
-    <Color x:Key="ElevatedHoverColor">#23231F</Color>
-    <Color x:Key="OverlayColor">#1E1E1B</Color>
-    <Color x:Key="FieldColor">#121210</Color>
-    <Color x:Key="SunkenColor">#0A0A09</Color>
+    <Color x:Key="CanvasColor">#090C12</Color>
+    <Color x:Key="SurfaceColor">#0F141E</Color>
+    <Color x:Key="ElevatedColor">#151C2A</Color>
+    <Color x:Key="ElevatedHoverColor">#1C2536</Color>
+    <Color x:Key="OverlayColor">#131926</Color>
+    <Color x:Key="FieldColor">#0B0F17</Color>
+    <Color x:Key="SunkenColor">#06080C</Color>
 
-    <Color x:Key="BorderSubtleColor">#2A2A25</Color>
-    <Color x:Key="BorderStrongColor">#3A3A33</Color>
+    <Color x:Key="BorderSubtleColor">#1F293D</Color>
+    <Color x:Key="BorderStrongColor">#2E3B54</Color>
 
-    <Color x:Key="TextPrimaryColor">#F2F1EA</Color>
-    <Color x:Key="TextSecondaryColor">#B9B7AC</Color>
-    <Color x:Key="TextMutedColor">#85837A</Color>
-    <Color x:Key="TextDisabledColor">#55544D</Color>
-    <Color x:Key="TextOnAccentColor">#0F0F0D</Color>
+    <Color x:Key="TextPrimaryColor">#F1F5F9</Color>
+    <Color x:Key="TextSecondaryColor">#94A3B8</Color>
+    <Color x:Key="TextMutedColor">#64748B</Color>
+    <Color x:Key="TextDisabledColor">#475569</Color>
+    <Color x:Key="TextOnAccentColor">#FFFFFF</Color>
 
-    <Color x:Key="AccentColor">#C6F432</Color>
-    <Color x:Key="AccentStrongColor">#C6F432</Color>
-    <Color x:Key="AccentStrongHoverColor">#D3FA55</Color>
-    <Color x:Key="AccentPressedColor">#B4E021</Color>
-    <Color x:Key="AccentSoftColor">#24C6F432</Color>
-    <Color x:Key="AccentLineColor">#4DC6F432</Color>
-    <Color x:Key="AccentGlowColor">#C6F432</Color>
+    <Color x:Key="AccentColor">#818CF8</Color>
+    <Color x:Key="AccentStrongColor">#6366F1</Color>
+    <Color x:Key="AccentStrongHoverColor">#7578F5</Color>
+    <Color x:Key="AccentPressedColor">#4F46E5</Color>
+    <Color x:Key="AccentSoftColor">#246366F1</Color>
+    <Color x:Key="AccentLineColor">#59818CF8</Color>
+    <Color x:Key="AccentGlowColor">#6366F1</Color>
 
-    <Color x:Key="SuccessColor">#4ADE80</Color>
-    <Color x:Key="SuccessSoftColor">#244ADE80</Color>
-    <Color x:Key="SuccessLineColor">#4D4ADE80</Color>
+    <Color x:Key="SuccessColor">#34D399</Color>
+    <Color x:Key="SuccessSoftColor">#2234D399</Color>
+    <Color x:Key="SuccessLineColor">#4D34D399</Color>
     <Color x:Key="WarningColor">#FBBF24</Color>
-    <Color x:Key="WarningSoftColor">#24FBBF24</Color>
+    <Color x:Key="WarningSoftColor">#22FBBF24</Color>
     <Color x:Key="WarningLineColor">#4DFBBF24</Color>
-    <Color x:Key="DangerColor">#FF5A5F</Color>
-    <Color x:Key="DangerStrongColor">#FF5A5F</Color>
-    <Color x:Key="DangerStrongHoverColor">#FF7276</Color>
-    <Color x:Key="DangerSoftColor">#24FF5A5F</Color>
-    <Color x:Key="DangerLineColor">#66FF5A5F</Color>
+    <Color x:Key="DangerColor">#F87171</Color>
+    <Color x:Key="DangerStrongColor">#EF4444</Color>
+    <Color x:Key="DangerStrongHoverColor">#F87171</Color>
+    <Color x:Key="DangerSoftColor">#22EF4444</Color>
+    <Color x:Key="DangerLineColor">#66F87171</Color>
     <Color x:Key="InfoColor">#38BDF8</Color>
-    <Color x:Key="InfoSoftColor">#2438BDF8</Color>
+    <Color x:Key="InfoSoftColor">#2238BDF8</Color>
     <Color x:Key="InfoLineColor">#4D38BDF8</Color>
-    <Color x:Key="NeutralColor">#85837A</Color>
-    <Color x:Key="NeutralSoftColor">#1F85837A</Color>
+    <Color x:Key="NeutralColor">#64748B</Color>
+    <Color x:Key="NeutralSoftColor">#1F64748B</Color>
 
-    <!-- Second data series (RAM, CPU trend): violet, distinct from lime and from success green -->
-    <Color x:Key="SeriesTealColor">#A78BFA</Color>
+    <!-- Second data series (RAM, CPU trend): cyan-sky, distinct from indigo and success emerald -->
+    <Color x:Key="SeriesTealColor">#38BDF8</Color>
 
     <!-- ===== Surface brushes ===== -->
     <SolidColorBrush x:Key="CanvasBrush" Color="{StaticResource CanvasColor}"/>
@@ -94,21 +91,21 @@
     <SolidColorBrush x:Key="SeriesVioletBrush" Color="{StaticResource SeriesTealColor}"/>
 
     <!-- Scrims, HUD and special surfaces -->
-    <SolidColorBrush x:Key="ScrimBrush" Color="#B8070706"/>
-    <SolidColorBrush x:Key="LockScrimBrush" Color="#F50F0F0D"/>
-    <SolidColorBrush x:Key="HudBrush" Color="#E6161614"/>
-    <SolidColorBrush x:Key="StreamCanvasBrush" Color="#080807"/>
-    <SolidColorBrush x:Key="ChartGridBrush" Color="#14F2F1EA"/>
-    <SolidColorBrush x:Key="RowHoverBrush" Color="#0CF2F1EA"/>
-    <SolidColorBrush x:Key="RowAltBrush" Color="#04F2F1EA"/>
-    <SolidColorBrush x:Key="RowDividerBrush" Color="#2A2A25"/>
-    <SolidColorBrush x:Key="HoverLayerBrush" Color="#10F2F1EA"/>
-    <SolidColorBrush x:Key="TrackBrush" Color="#2A2A25"/>
-    <SolidColorBrush x:Key="BorderHoverBrush" Color="#4A4A41"/>
-    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#33332D"/>
-    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#4A4A41"/>
+    <SolidColorBrush x:Key="ScrimBrush" Color="#B805070B"/>
+    <SolidColorBrush x:Key="LockScrimBrush" Color="#F5090C12"/>
+    <SolidColorBrush x:Key="HudBrush" Color="#E60F141E"/>
+    <SolidColorBrush x:Key="StreamCanvasBrush" Color="#06080C"/>
+    <SolidColorBrush x:Key="ChartGridBrush" Color="#14F1F5F9"/>
+    <SolidColorBrush x:Key="RowHoverBrush" Color="#0CF1F5F9"/>
+    <SolidColorBrush x:Key="RowAltBrush" Color="#04F1F5F9"/>
+    <SolidColorBrush x:Key="RowDividerBrush" Color="#1F293D"/>
+    <SolidColorBrush x:Key="HoverLayerBrush" Color="#12F1F5F9"/>
+    <SolidColorBrush x:Key="TrackBrush" Color="#1F293D"/>
+    <SolidColorBrush x:Key="BorderHoverBrush" Color="#3B4B6B"/>
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#28354D"/>
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#3B4B6B"/>
     <!-- Icon rail: floating, slightly lifted from the canvas -->
-    <SolidColorBrush x:Key="RailBrush" Color="#161614"/>
+    <SolidColorBrush x:Key="RailBrush" Color="#0F141E"/>
     <!-- QR codes must stay black-on-white to scan -->
     <SolidColorBrush x:Key="QrBackgroundBrush" Color="#FFFFFF"/>
 
@@ -128,30 +125,28 @@
     <SolidColorBrush x:Key="OkBrush" Color="{StaticResource SuccessColor}"/>
     <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource WarningColor}"/>
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}"/>
-    <SolidColorBrush x:Key="SelectBrush" Color="#1FC6F432"/>
+    <SolidColorBrush x:Key="SelectBrush" Color="#246366F1"/>
 
-    <!-- ===== Deploy catalog =====
-         The Deploy tab follows the same Obsidian & Lime language: warm graphite cards, lime selection,
-         pills and bottom selection bar (black text on lime). Category tiles each get a muted warm tint. -->
-    <Color x:Key="DeployCanvasColor">#0F0F0D</Color>
-    <Color x:Key="DeployCardColor">#1C1C19</Color>
-    <Color x:Key="DeployCardHoverColor">#23231F</Color>
-    <Color x:Key="DeployFieldColor">#121210</Color>
-    <Color x:Key="DeployCodeColor">#0A0A09</Color>
-    <Color x:Key="DeployBorderColor">#2A2A25</Color>
-    <Color x:Key="DeployBorderHoverColor">#4A4A41</Color>
-    <Color x:Key="DeployMutedTextColor">#85837A</Color>
-    <Color x:Key="DeployAccentColor">#C6F432</Color>
-    <Color x:Key="DeployAccentHoverColor">#D3FA55</Color>
-    <Color x:Key="DeployAccentPressedColor">#B4E021</Color>
-    <Color x:Key="DeployAccentSoftColor">#24C6F432</Color>
-    <Color x:Key="DeployAccentLineColor">#80C6F432</Color>
-    <Color x:Key="DeployAccentTextColor">#C6F432</Color>
-    <Color x:Key="DeployBarButtonColor">#1C1C19</Color>
-    <Color x:Key="DeployBarButtonHoverColor">#23231F</Color>
-    <Color x:Key="DeployOnAccentMutedColor">#B30F0F0D</Color>
-    <Color x:Key="DeployHeroStartColor">#1E2410</Color>
-    <Color x:Key="DeployHeroEndColor">#161614</Color>
+    <!-- ===== Deploy catalog ===== -->
+    <Color x:Key="DeployCanvasColor">#090C12</Color>
+    <Color x:Key="DeployCardColor">#151C2A</Color>
+    <Color x:Key="DeployCardHoverColor">#1C2536</Color>
+    <Color x:Key="DeployFieldColor">#0B0F17</Color>
+    <Color x:Key="DeployCodeColor">#06080C</Color>
+    <Color x:Key="DeployBorderColor">#1F293D</Color>
+    <Color x:Key="DeployBorderHoverColor">#3B4B6B</Color>
+    <Color x:Key="DeployMutedTextColor">#64748B</Color>
+    <Color x:Key="DeployAccentColor">#6366F1</Color>
+    <Color x:Key="DeployAccentHoverColor">#7578F5</Color>
+    <Color x:Key="DeployAccentPressedColor">#4F46E5</Color>
+    <Color x:Key="DeployAccentSoftColor">#246366F1</Color>
+    <Color x:Key="DeployAccentLineColor">#80818CF8</Color>
+    <Color x:Key="DeployAccentTextColor">#818CF8</Color>
+    <Color x:Key="DeployBarButtonColor">#151C2A</Color>
+    <Color x:Key="DeployBarButtonHoverColor">#1C2536</Color>
+    <Color x:Key="DeployOnAccentMutedColor">#CCFFFFFF</Color>
+    <Color x:Key="DeployHeroStartColor">#171E38</Color>
+    <Color x:Key="DeployHeroEndColor">#0F141E</Color>
 
     <Color x:Key="DeployToneBrowserFillColor">#221F2B</Color>
     <Color x:Key="DeployToneBrowserBadgeColor">#342D48</Color>
@@ -231,7 +226,7 @@
     <!-- ===== Spacing (8px grid) & radii ===== -->
     <Thickness x:Key="CardPadding">20,18</Thickness>
     <Thickness x:Key="CardPaddingCompact">14,10</Thickness>
-    <Thickness x:Key="PageMargin">24,4,28,20</Thickness>
+    <Thickness x:Key="PageMargin">22,16,24,18</Thickness>
     <CornerRadius x:Key="RadiusControl">10</CornerRadius>
     <CornerRadius x:Key="RadiusCard">16</CornerRadius>
     <CornerRadius x:Key="RadiusOverlay">20</CornerRadius>

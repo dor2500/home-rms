@@ -44,10 +44,20 @@
                 <ItemsControl x:Name="MessagesList">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Margin="0,0,0,10" Padding="12,10" CornerRadius="10"
-                                    BorderThickness="1"
-                                    Background="{DynamicResource FieldBrush}"
-                                    BorderBrush="{DynamicResource LineBrush}">
+                            <Border Margin="0,0,0,10" Padding="14,11" CornerRadius="12" BorderThickness="1">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource ElevatedBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsUser}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentLineBrush}"/>
+                                                <Setter Property="Margin" Value="64,0,0,10"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,6">
                                         <Border DockPanel.Dock="Right" Padding="8,2" CornerRadius="99"
