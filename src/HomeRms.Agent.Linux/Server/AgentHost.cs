@@ -38,6 +38,10 @@ public static class AgentHost
         builder.Services.AddSingleton<ControllerPairing>();
         builder.Services.AddSingleton(new FileManagerOps(log.Write));
         builder.Services.AddSingleton(consent);
+        // "Match my display" (xrandr): restored when viewing ends, on revoke (SIGUSR1) and on exit.
+        var display = new HomeRms.Agent.Linux.Features.LinuxDisplayResolution(log);
+        builder.Services.AddSingleton(display);
+        consent.Revoked += () => display.RestoreAll("sessions revoked");
         builder.Services.AddSingleton(log);
         // Hosts editor / website blocker; its loopback sinkhole listener stays OFF unless enabled from the console.
         var hosts = new HomeRms.Shared.Hosts.HostsManager(null, log.Write);
@@ -80,6 +84,7 @@ public static class AgentHost
         app.Lifetime.ApplicationStopping.Register(announcer.Dispose);
         app.Lifetime.ApplicationStarted.Register(hosts.Start);
         app.Lifetime.ApplicationStopping.Register(hosts.Dispose);
+        app.Lifetime.ApplicationStopping.Register(() => display.RestoreAll("agent exiting"));
         app.MapGrpcService<RemoteManagementService>();
         log.Write($"[host] listening on port {port} (Linux mutual TLS required)");
         return app;

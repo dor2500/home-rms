@@ -19,6 +19,9 @@ public sealed class LinuxScreenCapturer : IDisposable
 
     public (int Width, int Height) PrimaryBounds => _cachedBounds;
 
+    /// <summary>Re-reads the X screen size (after a resolution change).</summary>
+    public void RefreshBounds() => _cachedBounds = QueryDisplayBounds();
+
     public (byte[] Jpeg, int Width, int Height) CaptureJpeg(int quality, int maxWidth)
     {
         quality = Math.Clamp(quality, 15, 95);

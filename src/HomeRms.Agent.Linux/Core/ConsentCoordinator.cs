@@ -111,6 +111,9 @@ public sealed class ConsentCoordinator(ActivityLog log, bool autoConsent)
                    string.Equals(_grantedOperator, operatorName, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Raised by <see cref="RevokeAll"/> after live sessions were cancelled (e.g. restores a changed resolution).</summary>
+    public event Action? Revoked;
+
     /// <summary>Ends every grant and cancels live screen / input / shell / clipboard sessions.</summary>
     public void RevokeAll()
     {
@@ -124,6 +127,7 @@ public sealed class ConsentCoordinator(ActivityLog log, bool autoConsent)
         }
         // Not disposed: live sessions still hold linked registrations on its token (revokes are rare).
         try { old.Cancel(); } catch (AggregateException) { /* a session callback threw: still revoked */ }
+        try { Revoked?.Invoke(); } catch (Exception ex) { log.Write($"[consent] revoke cleanup failed: {ex.Message}"); }
         log.Write("[consent] all grants revoked and live sessions ended");
     }
 
