@@ -5,6 +5,10 @@
 
 (() => {
   const CSRF = 'X-HomeRms-Request';
+  // UI language (i18n.js): tr() translates exact UI texts; every DOM text goes through h() below.
+  const I18N = window.HomeRmsI18n || { lang: 'en', rtl: false, tr: s => s, T: (f, ...a) => f.replace(/\{(\d)\}/g, (m, i) => a[i] ?? ''), setLanguage: () => {} };
+  const tr = I18N.tr;
+  const TRANSLATED_ATTRS = new Set(['placeholder', 'title', 'aria-label']);
   const app = document.getElementById('app');
   const toasts = document.getElementById('toasts');
 
@@ -25,12 +29,12 @@
       for (const [k, v] of Object.entries(props)) {
         if (v === undefined || v === null || v === false) continue;
         if (k === 'class') el.className = v;
-        else if (k === 'text') el.textContent = String(v);
+        else if (k === 'text') el.textContent = tr(String(v));
         else if (k === 'style') Object.assign(el.style, v);
         else if (k === 'dataset') Object.assign(el.dataset, v);
         else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
         else if (k in el && typeof v !== 'string') el[k] = v;
-        else el.setAttribute(k, v === true ? '' : String(v));
+        else el.setAttribute(k, v === true ? '' : TRANSLATED_ATTRS.has(k) ? tr(String(v)) : String(v));
       }
     }
     append(el, kids);
@@ -39,11 +43,20 @@
   function append(el, kids) {
     for (const k of kids.flat(Infinity)) {
       if (k === null || k === undefined || k === false) continue;
-      el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+      el.appendChild(k instanceof Node ? k : document.createTextNode(tr(String(k))));
     }
     return el;
   }
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
+
+  /** English / עברית switch (reloads the page in the other language; the choice is remembered). */
+  function langToggle(cls = '') {
+    const other = I18N.lang === 'he' ? 'en' : 'he';
+    return h('button', {
+      type: 'button', class: 'btn lang-toggle ' + cls, lang: other, title: 'Language / שפה', 'aria-label': 'Language / שפה',
+      onclick: () => I18N.setLanguage(other),
+    }, h('span', { text: other === 'he' ? 'עברית' : 'English' }));
+  }
 
   const ICONS = {
     home: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -205,14 +218,14 @@
         code.value = '';
         route();
       } catch (e) {
-        err.textContent = e.message;
+        err.textContent = tr(e.message);
         err.classList.remove('hidden');
       }
     };
     code.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
     clear(app).appendChild(h('div', { class: 'signin' },
       h('div', { class: 'panel' },
-        h('div', { class: 'brand' }, h('div', { class: 'logo' }, icon('home')), h('div', null, 'Home RMS', h('small', { text: 'Web console' }))),
+        h('div', { class: 'brand' }, h('div', { class: 'logo' }, icon('home')), h('div', { class: 'grow' }, 'Home RMS', h('small', { text: 'Web console' })), langToggle('small')),
         h('h1', { text: 'Sign in' }),
         h('div', { class: 'muted', text: message || 'Enter the hub access key (Controller: About / Server & PKI) or a 6-digit 2FA or backup code.' }),
         code,
@@ -248,7 +261,7 @@
         h('div', { class: 'foot' },
           h('div', { class: 'ellipsis', text: state.overview ? `Hub ${state.overview.hub.machine}:${state.overview.hub.port}` : 'Central Hub' }),
           h('div', { class: 'ellipsis faint mono', text: state.overview ? state.overview.operator : '' }),
-          btn('Sign out', signOut, { icon: 'signout' }))),
+          h('div', { class: 'row' }, btn('Sign out', signOut, { icon: 'signout' }), langToggle()))),
       h('main', { class: 'main' },
         h('header', { class: 'topbar' },
           h('div', { class: 'grow' }, h('h1', { text: title }), sub ? h('div', { class: 'sub', text: sub }) : null),
@@ -480,18 +493,18 @@
       try {
         const t = await api(ep(e.id) + '/telemetry');
         if (!t.live && !(t.cpu && t.cpu.length)) {
-          status.textContent = t.status || 'No live telemetry.';
+          status.textContent = tr(t.status || 'No live telemetry.');
           clear(sparks);
           return;
         }
         const last = a => (a && a.length ? a[a.length - 1] : 0);
-        status.textContent = `${t.status || 'Live'} · uptime ${fmtUptime(t.uptime)} · ${t.processes || '--'} processes · refreshed ${new Date().toLocaleTimeString()}`;
+        status.textContent = tr(`${t.status || 'Live'} · uptime ${fmtUptime(t.uptime)} · ${t.processes || '--'} processes · refreshed ${new Date().toLocaleTimeString()}`);
         clear(sparks).append(
           card('CPU', `${last(t.cpu).toFixed(0)}%`, t.cpu, 100),
           card('Memory', `${last(t.ram).toFixed(0)}%`, t.ram, 100),
           card('Disk (fullest)', `${last(t.disk).toFixed(0)}%`, t.disk, 100),
           card('Network', `${fmtRate(t.rx)} in · ${fmtRate(t.tx)} out`, t.net, 0));
-      } catch (err) { status.textContent = err.message; }
+      } catch (err) { status.textContent = tr(err.message); }
     };
     await render();
     every(3000, render);
@@ -519,7 +532,7 @@
       const command = cmd.value;
       if (!command.trim()) return;
       run.disabled = true;
-      meta.textContent = 'Running…';
+      meta.textContent = tr('Running…');
       state.shellHistory = [command, ...state.shellHistory.filter(c => c !== command)].slice(0, 15);
       drawHistory();
       const started = performance.now();
@@ -530,11 +543,11 @@
         if (r.status === 401) return onSignedOut();
         const d = await r.json().catch(() => ({}));
         const secs = ((performance.now() - started) / 1000).toFixed(1);
-        if (!r.ok && d.code) { out.textContent = d.error || 'Failed.'; meta.textContent = `Error · ${secs}s`; return; }
-        out.textContent = d.output || '(no output)';
-        meta.textContent = `${d.shell || shellName} · ${d.exitCode === null || d.exitCode === undefined ? '' : 'exit ' + d.exitCode + ' · '}${secs}s${d.truncated ? ' · output truncated' : ''}`;
+        if (!r.ok && d.code) { out.textContent = tr(d.error || 'Failed.'); meta.textContent = tr(`Error · ${secs}s`); return; }
+        out.textContent = d.output || tr('(no output)');
+        meta.textContent = tr(`${d.shell || shellName} · ${d.exitCode === null || d.exitCode === undefined ? '' : 'exit ' + d.exitCode + ' · '}${secs}s${d.truncated ? ' · output truncated' : ''}`);
         meta.className = d.ok ? 'badge ok' : 'badge err';
-      } catch (err) { out.textContent = err.message; meta.textContent = 'Error'; }
+      } catch (err) { out.textContent = tr(err.message); meta.textContent = tr('Error'); }
       finally { run.disabled = false; }
     }, { cls: 'primary', icon: 'play' });
     cmd.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); run.click(); } });
@@ -569,15 +582,15 @@
 
     const nav = async path => {
       if (!path) return;
-      info.textContent = 'Loading…';
+      info.textContent = tr('Loading…');
       try {
         const r = await api(`${ep(e.id)}/files/list?path=${encodeURIComponent(path)}`);
         linux = r.linux;
         cwd = r.path;
         pathBox.value = r.path;
-        info.textContent = `${r.entries.filter(x => x.dir).length} folders · ${r.entries.filter(x => !x.dir).length} files${r.truncated ? ' · truncated' : ''}`;
+        info.textContent = tr(`${r.entries.filter(x => x.dir).length} folders · ${r.entries.filter(x => !x.dir).length} files${r.truncated ? ' · truncated' : ''}`);
         draw(r);
-      } catch (err) { info.textContent = ''; clear(listEl).appendChild(errorBox(err)); }
+      } catch (err) { info.textContent = tr(''); clear(listEl).appendChild(errorBox(err)); }
     };
 
     const draw = r => {
@@ -629,7 +642,7 @@
       xhr.setRequestHeader(CSRF, '1');
       xhr.setRequestHeader('Content-Type', 'application/octet-stream');
       xhr.upload.onprogress = ev => {
-        if (ev.lengthComputable) { const p = (ev.loaded / ev.total) * 100; bar.style.width = p + '%'; label.textContent = `${p.toFixed(0)}% of ${fmtBytes(ev.total)}`; }
+        if (ev.lengthComputable) { const p = (ev.loaded / ev.total) * 100; bar.style.width = p + '%'; label.textContent = tr(`${p.toFixed(0)}% of ${fmtBytes(ev.total)}`); }
       };
       xhr.onload = () => {
         let d = {};
@@ -637,10 +650,10 @@
         const ok = xhr.status === 200 && d.ok !== false;
         bar.parentElement.classList.add(ok ? 'ok' : 'err');
         bar.style.width = '100%';
-        label.textContent = ok ? 'Uploaded' : (d.error || `Failed (HTTP ${xhr.status})`);
+        label.textContent = tr(ok ? 'Uploaded' : (d.error || `Failed (HTTP ${xhr.status})`));
         resolve(ok);
       };
-      xhr.onerror = () => { bar.parentElement.classList.add('err'); label.textContent = 'Network error'; resolve(false); };
+      xhr.onerror = () => { bar.parentElement.classList.add('err'); label.textContent = tr('Network error'); resolve(false); };
       xhr.send(file);
     });
     fileInput.addEventListener('change', async () => {
@@ -682,7 +695,7 @@
     const draw = () => {
       const q = filter.value.trim().toLowerCase();
       const list = q ? rows.filter(r => columns.some(([k]) => String(r[k] ?? '').toLowerCase().includes(q))) : rows;
-      count.textContent = countText ? countText(list, rows) : `${list.length} of ${rows.length}`;
+      count.textContent = tr(countText ? countText(list, rows) : `${list.length} of ${rows.length}`);
       const shown = list.slice(0, 1500);
       clear(wrap).appendChild(shown.length ? h('table', { class: 'data' },
         h('thead', null, h('tr', null, columns.map(([, label, cls]) => h('th', { class: cls || '', text: label })), actions ? h('th') : null)),
@@ -814,16 +827,16 @@
         img.classList.remove('hidden');
         if (lastUrl) URL.revokeObjectURL(lastUrl);
         lastUrl = url;
-        status.textContent = `Snapshot ${new Date().toLocaleTimeString()} · ${fmtBytes(blob.size)}`;
-      } catch (err) { status.textContent = err.message; stop(); }
+        status.textContent = tr(`Snapshot ${new Date().toLocaleTimeString()} · ${fmtBytes(blob.size)}`);
+      } catch (err) { status.textContent = tr(err.message); stop(); }
       finally { busy = false; }
     };
-    const stop = () => { if (timer) clearInterval(timer); timer = null; toggle.querySelector('span').textContent = 'Auto refresh'; };
+    const stop = () => { if (timer) clearInterval(timer); timer = null; toggle.querySelector('span').textContent = tr('Auto refresh'); };
     const toggle = btn('Auto refresh', () => {
       if (timer) return stop();
       snap();
       timer = setInterval(() => { if (!document.hidden) snap(); }, Number(interval.value));
-      toggle.querySelector('span').textContent = 'Stop';
+      toggle.querySelector('span').textContent = tr('Stop');
     }, { cls: 'small' });
     state.cleanups.push(() => { stop(); if (lastUrl) URL.revokeObjectURL(lastUrl); });
     body.appendChild(h('div', { class: 'panel' },
@@ -848,7 +861,7 @@
         h('button', { type: 'button', class: 'chip on', title: 'Remove', text: `${p.name}  ×`, onclick: () => { d.selected.delete(p.id); drawSelected(); drawResults(lastResults); } }))
         : [h('span', { class: 'faint', text: 'No apps selected yet.' })]));
       deployBtn.disabled = !d.selected.size || !d.targets.size;
-      deployBtn.querySelector('span').textContent = d.selected.size && d.targets.size ? `Deploy ${d.selected.size} app(s) to ${d.targets.size} endpoint(s)` : 'Deploy';
+      deployBtn.querySelector('span').textContent = tr(d.selected.size && d.targets.size ? `Deploy ${d.selected.size} app(s) to ${d.targets.size} endpoint(s)` : 'Deploy');
     };
     let lastResults = [];
     const drawResults = items => {
@@ -864,10 +877,10 @@
     const search = async () => {
       try {
         const r = await api(`/api/v2/winget/search?q=${encodeURIComponent(q.value.trim())}&limit=30`);
-        if (!r.available) { resultInfo.textContent = r.message; drawResults([]); return; }
-        resultInfo.textContent = `${r.total} match(es)${r.total > r.items.length ? `, showing ${r.items.length}` : ''}`;
+        if (!r.available) { resultInfo.textContent = tr(r.message); drawResults([]); return; }
+        resultInfo.textContent = tr(`${r.total} match(es)${r.total > r.items.length ? `, showing ${r.items.length}` : ''}`);
         drawResults(r.items);
-      } catch (err) { resultInfo.textContent = err.message; }
+      } catch (err) { resultInfo.textContent = tr(err.message); }
     };
     q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(search, 250); });
 
