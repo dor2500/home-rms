@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Windows.Forms;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Agent.Features;
 
@@ -49,9 +50,9 @@ internal static class PrivacyCurtain
     {
         var clean = new string((suffix ?? "").Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '.' or ',' or '(' or ')').ToArray()).Trim();
         if (clean.Length > 40) clean = clean[..40].TrimEnd();
-        var text = $"Home RMS privacy mode — remote session by {operatorName} in progress";
+        var text = L.T("Home RMS privacy mode — remote session by {0} in progress", operatorName);
         if (clean.Length > 0) text += $"\n{clean}";
-        return text + $"\n\nTo end it yourself: press Ctrl+Alt+Del, then Esc, then {EscapeHotkeyText}.";
+        return text + "\n\n" + L.T("To end it yourself: press Ctrl+Alt+Del, then Esc, then {0}.", EscapeHotkeyText);
     }
 
     /// <param name="onLocalEscape">Called (on the curtain thread) when the person at the PC used the escape hotkey.</param>
@@ -84,7 +85,8 @@ internal static class PrivacyCurtain
                         ForeColor = Color.FromArgb(14, 165, 233),
                         Font = new Font("Segoe UI", 22, FontStyle.Bold),
                         Dock = DockStyle.Fill,
-                        TextAlign = ContentAlignment.MiddleCenter
+                        TextAlign = ContentAlignment.MiddleCenter,
+                        RightToLeft = L.IsRightToLeft ? RightToLeft.Yes : RightToLeft.No,
                     });
                     form.Show();
                     mine.Add(form);

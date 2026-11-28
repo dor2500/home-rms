@@ -10,6 +10,7 @@ using HomeRms.Shared;
 using HomeRms.Shared.Security;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Win32;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Agent;
 
@@ -19,6 +20,11 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // UI language: --lang en|he|auto (or HOMERMS_LANG) for this run, else the tray choice, else Windows' language.
+        var langArg = ParseStringArg(args, "--lang") ?? Environment.GetEnvironmentVariable("HOMERMS_LANG");
+        if (!string.IsNullOrWhiteSpace(langArg)) L.SetLanguage(langArg);
+        else LanguagePreference.Apply(TrayApplicationContext.LanguageApp);
+
         if (ParseStringArg(args, "--pin") is { } pinFp && !string.IsNullOrWhiteSpace(pinFp))
         {
             TrustedControllerStore.AddPinned(pinFp, "Pinned Controller");
@@ -89,8 +95,8 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Home RMS agent could not start listening:\n\n{ex.Message}",
-                "Home RMS", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(L.T("Home RMS agent could not start listening:\n\n{0}", ex.Message),
+                L.T("Home RMS"), MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, HomeRms.Agent.Ui.Theme.MessageOptions);
             return;
         }
 
@@ -120,6 +126,33 @@ internal static class Program
 
         using var form = new MainForm(log, RmsPaths.DefaultPort, updater);
         var shot = ParseStringArg(args, "--screenshot-updates");
+        // --screenshot-consent / --screenshot-pairing <png>: render the consent prompts with sample data.
+        var consentShot = ParseStringArg(args, "--screenshot-consent");
+        var pairingShot = ParseStringArg(args, "--screenshot-pairing");
+        var bannerShot = ParseStringArg(args, "--screenshot-banner");
+        if (consentShot is not null || pairingShot is not null || bannerShot is not null)
+        {
+            if (consentShot is not null)
+            {
+                ConsentPrompt.PreviewScreenshotPath = consentShot;
+                ConsentPrompt.Show("Dor (Office-PC)", "view your screen");
+            }
+            if (pairingShot is not null)
+            {
+                ConsentPrompt.PreviewScreenshotPath = pairingShot;
+                ConsentPrompt.ShowPairing("HOMERMS-CONTROLLER", "3F:A1:9C:42:7B:D0:5E:11:88:C3:0A:6F:B2:94:E7:1D:" +
+                    "50:2C:AF:63:D8:47:19:BE:05:7A:C1:3E:92:F4:6B:08", "192.168.1.20:52114");
+            }
+            if (bannerShot is not null)
+            {
+                using var banner = new ViewingBanner(() => { });
+                banner.ShowFor("Dor (Office-PC)");
+                var until = DateTime.UtcNow.AddMilliseconds(900);
+                while (DateTime.UtcNow < until) { Application.DoEvents(); Thread.Sleep(20); }
+                Theme.CaptureForm(banner, bannerShot);
+            }
+            if (shot is null) return;
+        }
         form.Shown += async (_, _) =>
         {
             try { await updater.CheckAsync(); }
@@ -265,8 +298,8 @@ internal static class Program
         Process.Start(new ProcessStartInfo { FileName = targetExe, UseShellExecute = true });
 
         if (!silent)
-            MessageBox.Show($"Home RMS Agent installed to:\n{installDir}\n\nIt will start automatically with Windows and auto-update from GitHub.",
-                "Home RMS Agent — Installed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(L.T("Home RMS Agent installed to:\n{0}\n\nIt will start automatically with Windows and auto-update from GitHub.", installDir),
+                L.T("Home RMS Agent — Installed"), MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, HomeRms.Agent.Ui.Theme.MessageOptions);
     }
 
     /// <summary>True when unprivileged users cannot write to <paramref name="dir"/> (e.g. under %ProgramFiles%).</summary>
@@ -309,7 +342,7 @@ internal static class Program
             runKey?.DeleteValue("HomeRmsAgent", throwOnMissingValue: false);
         Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\HomeRmsAgent", throwOnMissingSubKey: false);
 
-        MessageBox.Show("Home RMS Agent has been unregistered from startup and Apps & Features.",
-            "Home RMS Agent — Uninstalled", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        MessageBox.Show(L.T("Home RMS Agent has been unregistered from startup and Apps & Features."),
+            L.T("Home RMS Agent — Uninstalled"), MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, HomeRms.Agent.Ui.Theme.MessageOptions);
     }
 }

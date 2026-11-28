@@ -6,6 +6,7 @@ using System.Windows.Forms;
 using HomeRms.Agent.Core;
 using HomeRms.Shared.Security;
 using Microsoft.Win32;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Agent.Ui;
 
@@ -18,7 +19,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
 {
     private readonly ConsentCoordinator _consent;
     private readonly NotifyIcon _tray;
-    private readonly MainForm _form;
+    private MainForm _form;
     private readonly ViewingBanner _banner;
     private readonly SynchronizationContext _ui;
     private readonly Icon _idleIcon;
@@ -26,7 +27,14 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
     private volatile bool _autoConsent;
     private readonly string? _screenshotPath;
     private readonly AgentUpdater _updater;
-    private readonly ToolStripMenuItem _updateNowItem;
+    private readonly ActivityLog _log;
+    private readonly int _port;
+    private ToolStripMenuItem _updateNowItem = null!;
+    private ToolStripMenuItem _autoApproveItem = null!;
+    private string? _sessionOperator;
+
+    /// <summary>Name of the per-user language preference file (%AppData%\HomeRMS\agent.language).</summary>
+    internal const string LanguageApp = "agent";
 
     public TrayApplicationContext(
         ConsentCoordinator consent,
@@ -41,64 +49,23 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         _autoConsent = autoConsent || IsAutoApproveEnabled();
         _screenshotPath = screenshotPath;
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+        _log = log;
+        _port = port;
 
         _idleIcon = Theme.CreateDot(Theme.Accent);
         _activeIcon = Theme.CreateDot(Theme.Danger);
 
         _updater = updater;
-        _form = new MainForm(log, port, updater, _autoConsent);
-        _form.RevokeRequested += () => _consent.RevokeAll();
-        _form.ExitRequested += () => ExitThread();
+        _form = CreateMainForm();
 
         _banner = new ViewingBanner(onStop: () => _consent.RevokeAll());
-
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("Open Home RMS", null, (_, _) => ShowMain());
-        menu.Items.Add("Stop any active session", null, (_, _) => _consent.RevokeAll());
-        menu.Items.Add(new ToolStripSeparator());
-        var autoApproveItem = new ToolStripMenuItem("Auto-approve connections (no prompt)")
-        {
-            Checked = _autoConsent,
-            CheckOnClick = true
-        };
-        autoApproveItem.CheckedChanged += (_, _) =>
-        {
-            _autoConsent = autoApproveItem.Checked;
-            SetAutoApproveEnabled(_autoConsent);
-            _form.SetAutoApproveChecked(_autoConsent);
-        };
-        _form.AutoApproveChanged += enabled =>
-        {
-            _autoConsent = enabled;
-            SetAutoApproveEnabled(enabled);
-            if (autoApproveItem.Checked != enabled) autoApproveItem.Checked = enabled;
-        };
-        menu.Items.Add(autoApproveItem);
-        var startupItem = new ToolStripMenuItem("Start with Windows")
-        {
-            Checked = IsStartupEnabled(),
-            CheckOnClick = true
-        };
-        startupItem.CheckedChanged += (_, _) => SetStartupEnabled(startupItem.Checked);
-        menu.Items.Add(startupItem);
-        menu.Items.Add("2FA Security Setup", null, (_, _) => Show2FaDialog());
-        menu.Items.Add("Security: Reset Pinned Controllers", null, (_, _) => ResetPinning());
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Check for updates…", null, (_, _) => { ShowMain(); _form.StartUpdateCheck(); });
-        _updateNowItem = new ToolStripMenuItem("Update") { Visible = false, Font = new Font(menu.Font, FontStyle.Bold) };
-        _updateNowItem.Click += (_, _) => { ShowMain(); _form.StartUpdate(); };
-        menu.Items.Add(_updateNowItem);
-        menu.Items.Add("About Home RMS Agent", null, (_, _) => ShowAbout());
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit agent", null, (_, _) => ExitThread());
-        Theme.StyleMenu(menu);
 
         _tray = new NotifyIcon
         {
             Icon = _idleIcon,
             Visible = true,
-            Text = "Home RMS — idle",
-            ContextMenuStrip = menu,
+            Text = L.T("Home RMS — idle"),
+            ContextMenuStrip = BuildMenu(),
         };
         _tray.DoubleClick += (_, _) => ShowMain();
         _tray.BalloonTipClicked += (_, _) => ShowMain();
@@ -115,19 +82,113 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         }
     }
 
+    private MainForm CreateMainForm()
+    {
+        var form = new MainForm(_log, _port, _updater, _autoConsent);
+        form.RevokeRequested += () => _consent.RevokeAll();
+        form.ExitRequested += () => ExitThread();
+        form.AutoApproveChanged += enabled =>
+        {
+            _autoConsent = enabled;
+            SetAutoApproveEnabled(enabled);
+            if (_autoApproveItem is not null && _autoApproveItem.Checked != enabled) _autoApproveItem.Checked = enabled;
+        };
+        return form;
+    }
+
+    private ContextMenuStrip BuildMenu()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(L.T("Open Home RMS"), null, (_, _) => ShowMain());
+        menu.Items.Add(L.T("Stop any active session"), null, (_, _) => _consent.RevokeAll());
+        menu.Items.Add(new ToolStripSeparator());
+        _autoApproveItem = new ToolStripMenuItem(L.T("Auto-approve connections (no prompt)"))
+        {
+            Checked = _autoConsent,
+            CheckOnClick = true
+        };
+        _autoApproveItem.CheckedChanged += (_, _) =>
+        {
+            _autoConsent = _autoApproveItem.Checked;
+            SetAutoApproveEnabled(_autoConsent);
+            _form.SetAutoApproveChecked(_autoConsent);
+        };
+        menu.Items.Add(_autoApproveItem);
+        var startupItem = new ToolStripMenuItem(L.T("Start with Windows"))
+        {
+            Checked = IsStartupEnabled(),
+            CheckOnClick = true
+        };
+        startupItem.CheckedChanged += (_, _) => SetStartupEnabled(startupItem.Checked);
+        menu.Items.Add(startupItem);
+        menu.Items.Add(L.T("2FA Security Setup"), null, (_, _) => Show2FaDialog());
+        menu.Items.Add(L.T("Security: Reset Pinned Controllers"), null, (_, _) => ResetPinning());
+
+        // Language / שפה: always bilingual so it can be found whatever the current language is.
+        var langItem = new ToolStripMenuItem("Language / שפה");
+        var pref = LanguagePreference.Load(LanguageApp);
+        foreach (var (value, label) in new[] { (L.Auto, L.T("Automatic (Windows language)")), (L.English, "English"), (L.Hebrew, "עברית") })
+        {
+            var item = new ToolStripMenuItem(label) { Checked = pref == value };
+            item.Click += (_, _) => SetLanguage(value);
+            langItem.DropDownItems.Add(item);
+        }
+        menu.Items.Add(langItem);
+
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(L.T("Check for updates…"), null, (_, _) => { ShowMain(); _form.StartUpdateCheck(); });
+        _updateNowItem = new ToolStripMenuItem(L.T("Update")) { Visible = false, Font = new Font(menu.Font, FontStyle.Bold) };
+        _updateNowItem.Click += (_, _) => { ShowMain(); _form.StartUpdate(); };
+        menu.Items.Add(_updateNowItem);
+        menu.Items.Add(L.T("About Home RMS Agent"), null, (_, _) => ShowAbout());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(L.T("Exit agent"), null, (_, _) => ExitThread());
+        Theme.StyleMenu(menu);
+        Theme.ApplyRtl(menu);
+        return menu;
+    }
+
+    /// <summary>
+    /// Switches the agent UI language and rebuilds the long-lived windows (tray menu, main window);
+    /// consent prompts, the viewing banner and dialogs are built on demand and follow immediately.
+    /// </summary>
+    private void SetLanguage(string preference)
+    {
+        LanguagePreference.Save(LanguageApp, preference);
+        L.SetLanguage(preference);
+
+        var old = _tray.ContextMenuStrip;
+        _tray.ContextMenuStrip = BuildMenu();
+        old?.Dispose();
+        OnUpdaterStatus(_updater.GetStatus());
+        _tray.Text = Trim63(_sessionOperator is null ? L.T("Home RMS — idle") : L.T("Home RMS — {0} is viewing", _sessionOperator));
+
+        var wasVisible = _form.Visible;
+        var oldForm = _form;
+        _form = CreateMainForm();
+        _form.SetSession(_sessionOperator);
+        oldForm.ForceClose();
+        oldForm.Dispose();
+        if (wasVisible) ShowMain();
+        _banner.Relocalize();
+    }
+
+    /// <summary>NotifyIcon.Text is limited to 63 characters.</summary>
+    private static string Trim63(string s) => s.Length <= 63 ? s : s[..62] + "…";
+
     // Raised on worker threads: marshal to the UI thread.
     private void OnUpdaterStatus(AgentUpdateStatus s) => _ui.Post(_ =>
     {
         var r = s.LastResult;
         var show = r is { UpdateAvailable: true } && s.State is not (AgentUpdateState.Downloading or AgentUpdateState.Applying);
-        _updateNowItem.Text = $"Update to {r?.LatestTag}";
+        _updateNowItem.Text = L.T("Update to {0}", r?.LatestTag);
         _updateNowItem.Visible = show;
         _updateNowItem.Enabled = s.CanSelfUpdate;
     }, null);
 
     private void OnUpdateAvailable(UpdateCheckResult r) => _ui.Post(_ =>
-        _tray.ShowBalloonTip(10_000, $"Home RMS Agent {r.LatestTag} available",
-            $"You have {Shared.Updates.ReleaseVersion.Display(r.Current)}. Open Home RMS (or right-click the tray icon) to install the update.",
+        _tray.ShowBalloonTip(10_000, L.T("Home RMS Agent {0} available", r.LatestTag),
+            L.T("You have {0}. Open Home RMS (or right-click the tray icon) to install the update.", Shared.Updates.ReleaseVersion.Display(r.Current)),
             ToolTipIcon.Info), null);
 
     private void ShowMain()
@@ -181,9 +242,10 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         _ui.Post(_ =>
         {
             _tray.Icon = active ? _activeIcon : _idleIcon;
-            _tray.Text = active ? $"Home RMS — {operatorName} is viewing" : "Home RMS — idle";
+            _sessionOperator = active ? operatorName : null;
+            _tray.Text = Trim63(active ? L.T("Home RMS — {0} is viewing", operatorName) : L.T("Home RMS — idle"));
             _form.SetSession(active ? operatorName : null);
-            if (active) _banner.ShowFor(operatorName ?? "operator");
+            if (active) _banner.ShowFor(operatorName ?? L.T("operator"));
             else _banner.Hide();
 
             if (active && !string.IsNullOrWhiteSpace(_screenshotPath))
@@ -221,7 +283,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         var cfg = TwoFactorStore.LoadAgent();
         using var dlg = new Form
         {
-            Text = "Home RMS Agent — 2FA Security",
+            Text = L.T("Home RMS Agent — 2FA Security"),
             AutoScaleMode = AutoScaleMode.None,
             ClientSize = new Size(600, 360),
             FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -233,6 +295,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
             Font = Theme.UiFont,
             Icon = Theme.LoadAppIcon()
         };
+        Theme.ApplyRtl(dlg);
         Theme.ApplyWindowChrome(dlg);
 
         static Image LoadQr(string secret)
@@ -257,7 +320,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         heading.Location = new Point(32, 28);
         var reqCheck = new LimeCheckBox
         {
-            Text = "Require 2FA code for initial Controller pairing",
+            Text = L.T("Require 2FA code for initial Controller pairing"),
             Checked = cfg.RequireOnStartupOrPair,
             BackColor = Theme.Bg,
             Location = new Point(30, 50),
@@ -278,7 +341,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         };
         var timerLabel = new Label
         {
-            Text = $"Refreshes in {TotpHelper.SecondsRemaining()}s",
+            Text = L.T("Refreshes in {0}s", TotpHelper.SecondsRemaining()),
             ForeColor = Theme.Muted,
             Location = new Point(32, 146),
             AutoSize = true
@@ -286,7 +349,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
 
         var secLabel = new Label
         {
-            Text = Theme.Spaced("Authenticator secret (Base32)"),
+            Text = Theme.Spaced(L.T("Authenticator secret (Base32)")),
             Font = Theme.CaptionFont,
             ForeColor = Theme.Muted,
             Location = new Point(32, 186),
@@ -294,6 +357,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         };
         var secBox = new TextBox
         {
+            RightToLeft = RightToLeft.No,
             Text = cfg.TotpSecret,
             ReadOnly = true,
             BackColor = Theme.Field,
@@ -321,14 +385,14 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         }, 160);
         regenBtn.Location = new Point(238, 250);
 
-        var closeBtn = Theme.Make("Close", ButtonKind.Primary, (_, _) => dlg.Close(), 110);
+        var closeBtn = Theme.Make(L.T("Close"), ButtonKind.Primary, (_, _) => dlg.Close(), 110);
         closeBtn.Location = new Point(458, 300);
 
         using var tick = new System.Windows.Forms.Timer { Interval = 1000 };
         tick.Tick += (_, _) =>
         {
             codeLabel.Text = TotpHelper.ComputeCode(cfg.TotpSecret);
-            timerLabel.Text = $"Refreshes in {TotpHelper.SecondsRemaining()}s";
+            timerLabel.Text = L.T("Refreshes in {0}s", TotpHelper.SecondsRemaining());
         };
         tick.Start();
 
@@ -344,20 +408,20 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         var count = pins.Count;
         if (pins.Any(p => p.Sha256 == TrustedControllerStore.UnreadableStoreMarker))
         {
-            if (MessageBox.Show($"The pinned-Controller store is damaged ({TrustedControllerStore.LastLoadError}).\n" +
-                                "Every Controller is refused until it is reset. Reset it now? You will need to re-pair your Controller.",
-                    "Home RMS Security", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+            if (MessageBox.Show(L.T("The pinned-Controller store is damaged ({0}).", TrustedControllerStore.LastLoadError) + "\n" +
+                                L.T("Every Controller is refused until it is reset. Reset it now? You will need to re-pair your Controller."),
+                    L.T("Home RMS Security"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, Theme.MessageOptions) == DialogResult.Yes)
                 TrustedControllerStore.ClearAll();
             return;
         }
         if (count == 0)
         {
-            MessageBox.Show("No Controller is currently pinned (any valid Home RMS Controller can pair).",
-                "Home RMS Security", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(L.T("No Controller is currently pinned (any valid Home RMS Controller can pair)."),
+                L.T("Home RMS Security"), MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Theme.MessageOptions);
             return;
         }
-        if (MessageBox.Show($"Remove {count} pinned Controller fingerprint(s)?\nYou will need to re-pair your Controller.",
-                "Home RMS Security", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+        if (MessageBox.Show(L.T("Remove {0} pinned Controller fingerprint(s)?\nYou will need to re-pair your Controller.", count),
+                L.T("Home RMS Security"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, Theme.MessageOptions) == DialogResult.Yes)
         {
             TrustedControllerStore.ClearAll();
         }
@@ -370,7 +434,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
 
         using var dlg = new Form
         {
-            Text = "About Home RMS Agent",
+            Text = L.T("About Home RMS Agent"),
             AutoScaleMode = AutoScaleMode.None,
             ClientSize = new Size(460, 250),
             FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -382,11 +446,12 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
             Font = Theme.UiFont,
             Icon = Theme.LoadAppIcon()
         };
+        Theme.ApplyRtl(dlg);
         Theme.ApplyWindowChrome(dlg);
 
         var title = new Label
         {
-            Text = "Home RMS Endpoint Agent",
+            Text = L.T("Home RMS Endpoint Agent"),
             Font = Theme.HeadingFont,
             ForeColor = Theme.Text,
             Location = new Point(30, 28),
@@ -394,7 +459,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         };
         var version = new Label
         {
-            Text = $"Version: {verStr} (.NET 11.0 Self-Contained)",
+            Text = L.T("Version: {0} (.NET 11.0 Self-Contained)", verStr),
             Font = Theme.MonoFont,
             ForeColor = Theme.Text2,
             Location = new Point(32, 68),
@@ -402,7 +467,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         };
         var repoLabel = new Label
         {
-            Text = Theme.Spaced("Project repository"),
+            Text = Theme.Spaced(L.T("Project repository")),
             Font = Theme.CaptionFont,
             ForeColor = Theme.Muted,
             Location = new Point(32, 108),
@@ -423,7 +488,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
             try { Process.Start(new ProcessStartInfo(link.Text) { UseShellExecute = true }); } catch { }
         };
 
-        var closeBtn = Theme.Make("Close", ButtonKind.Primary, (_, _) => { }, 104);
+        var closeBtn = Theme.Make(L.T("Close"), ButtonKind.Primary, (_, _) => { }, 104);
         closeBtn.DialogResult = DialogResult.OK;
         closeBtn.Location = new Point(326, 180);
 

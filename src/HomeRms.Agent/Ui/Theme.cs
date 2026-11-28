@@ -92,8 +92,45 @@ internal static class Theme
     }
 
     /// <summary>Small uppercase, letter-spaced section label text ("L I V E  L O G" style, using hair spaces).</summary>
+    /// Hebrew has no letter case and must not be letter-spaced (it breaks the word shapes), so it is returned as is.
     public static string Spaced(string caption) =>
+        caption.Any(c => c is >= '\u0590' and <= '\u05FF') ? caption :
         string.Join("  ", caption.ToUpperInvariant().Split(' ').Select(w => string.Join(" ", w.ToCharArray())));
+
+    /// <summary>
+    /// Right-to-left layout for Hebrew: RightToLeft on the control (inherited by its children) and, for a
+    /// form, RightToLeftLayout so docking, positions and painting are mirrored. No-op in English.
+    /// </summary>
+    public static void ApplyRtl(Control c)
+    {
+        var rtl = HomeRms.Shared.Localization.L.IsRightToLeft;
+        c.RightToLeft = rtl ? RightToLeft.Yes : RightToLeft.No;
+        if (c is Form f) f.RightToLeftLayout = rtl;
+    }
+
+    /// <summary>MessageBox options for the active language (RTL reading + right alignment in Hebrew).</summary>
+    public static MessageBoxOptions MessageOptions =>
+        HomeRms.Shared.Localization.L.IsRightToLeft ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0;
+
+    /// <summary>
+    /// Saves a shown form as PNG: a screen copy (exact, including RTL mirroring), falling back to DrawToBitmap.
+    /// </summary>
+    public static void CaptureForm(Form form, string filePath)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath))!);
+        var bounds = form.Bounds;
+        using var bmp = new Bitmap(Math.Max(1, bounds.Width), Math.Max(1, bounds.Height));
+        try
+        {
+            using var g = Graphics.FromImage(bmp);
+            g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+        }
+        catch
+        {
+            form.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+        }
+        bmp.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
+    }
 
     /// <summary>Section label: small, uppercase, letter-spaced, muted.</summary>
     public static Label SectionLabel(string caption) => new()
