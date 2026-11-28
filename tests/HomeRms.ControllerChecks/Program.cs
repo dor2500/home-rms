@@ -265,6 +265,8 @@ try
     RemoteInputChecks.Run(Check);
     Console.WriteLine("[checks] settings fields: culture-independent numbers, auto-lock choices");
     RemoteInputChecks.RunSettings(Check);
+    Console.WriteLine("[checks] full screen: keyboard capture, display modes, resolution matching, Fill scaling");
+    FullScreenChecks.Run(Check);
 
     // ---------------- 9. Update All output parsing ----------------
     Console.WriteLine("[checks] Update All: winget and Linux package-manager output parsing");

@@ -164,6 +164,45 @@ public static class DesktopSession
         }
     }
 
+    /// <summary>
+    /// Runs an X11 client tool (xrandr) in the desktop user's X session: as that user via runuser when the agent
+    /// is root (DISPLAY / XAUTHORITY passed explicitly), else directly with the agent's own environment.
+    /// Returns (exit code or null when the tool is missing, stdout, stderr); -1 = timed out and killed.
+    /// </summary>
+    public static (int? ExitCode, string Output, string Error) RunX11(string tool, IReadOnlyList<string> args, TimeSpan timeout)
+    {
+        var argv = new List<string>();
+        var file = tool;
+        if (Environment.IsPrivilegedProcess && ResolveDesktopUser() is { } user)
+        {
+            file = "runuser";
+            argv.AddRange(["-u", user.Name, "--", "env",
+                $"DISPLAY={Environment.GetEnvironmentVariable("DISPLAY") ?? ""}",
+                $"XAUTHORITY={Environment.GetEnvironmentVariable("XAUTHORITY") ?? ""}",
+                tool]);
+        }
+        argv.AddRange(args);
+        try
+        {
+            var psi = new ProcessStartInfo(file)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            foreach (var a in argv) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi);
+            if (p is null) return (null, "", "");
+            var stdout = p.StandardOutput.ReadToEndAsync();
+            var stderr = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(timeout))
+            {
+                try { p.Kill(entireProcessTree: true); } catch { }
+                return (-1, "", "timed out");
+            }
+            return (p.ExitCode, stdout.GetAwaiter().GetResult(), stderr.GetAwaiter().GetResult());
+        }
+        catch (Win32Exception) { return (null, "", $"{file} is not installed"); }
+    }
+
     private static string? Capture(string tool, IEnumerable<string> args)
     {
         try

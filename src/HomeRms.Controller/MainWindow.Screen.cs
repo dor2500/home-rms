@@ -243,6 +243,7 @@ public partial class MainWindow
 
         _frameWidth = u.Width;
         _frameHeight = u.Height;
+        if (u.Generation != _resolutionMatchedGeneration) OnFirstFrameOfStream(u.Generation); // MainWindow.FullScreen.cs
         if (DesktopOverlay.Visibility != Visibility.Collapsed) DesktopOverlay.Visibility = Visibility.Collapsed;
 
         if (u.CaptureUnixMs > 0)
@@ -319,14 +320,14 @@ public partial class MainWindow
 
         var cw = ScreenImage.ActualWidth;
         var ch = ScreenImage.ActualHeight;
-        var scale = Math.Min(cw / _frameWidth, ch / _frameHeight);
-        var offX = (cw - _frameWidth * scale) / 2;
-        var offY = (ch - _frameHeight * scale) / 2;
-        var inImage = new Point(offX + (_cursorX - _cursorHotX) * scale, offY + (_cursorY - _cursorHotY) * scale);
+        var (sx, sy) = Util.RemoteScreenMath.Scale(cw, ch, _frameWidth, _frameHeight, ScreenImage.Stretch == Stretch.Fill);
+        var offX = (cw - _frameWidth * sx) / 2;
+        var offY = (ch - _frameHeight * sy) / 2;
+        var inImage = new Point(offX + (_cursorX - _cursorHotX) * sx, offY + (_cursorY - _cursorHotY) * sy);
         var p = ScreenImage.TranslatePoint(inImage, CursorLayer);
 
-        RemoteCursorImage.Width = _cursorImage.PixelWidth * scale;
-        RemoteCursorImage.Height = _cursorImage.PixelHeight * scale;
+        RemoteCursorImage.Width = _cursorImage.PixelWidth * sx;
+        RemoteCursorImage.Height = _cursorImage.PixelHeight * sy;
         Canvas.SetLeft(RemoteCursorImage, p.X);
         Canvas.SetTop(RemoteCursorImage, p.Y);
         RemoteCursorImage.Visibility = Visibility.Visible;
@@ -523,6 +524,7 @@ public partial class MainWindow
         var line = $"LIVE  •  {stats.PresetLabel}  •  {rate}  •  {stats.Width}×{stats.Height}  •  {mbps:0.0} MB/s{latency}";
         StreamStatus.Text = line;
         FullscreenHudText.Text = $"{_agentInfo?.MachineName}  •  {line}";
+        UpdateConnectionBarStatus(fps, stats.Width, stats.Height); // MainWindow.FullScreen.cs
         StreamStatus.ToolTip = _lastLatencyMs >= 0
             ? $"Capture → screen ≈ {_lastLatencyMs} ms (accurate only if both PCs' clocks are in sync)"
             : null;

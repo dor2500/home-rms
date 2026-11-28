@@ -12,7 +12,7 @@ namespace HomeRms.Agent.Linux.Server;
 /// <summary>Linux implementation of the consent-gated Home RMS gRPC service.</summary>
 public sealed class RemoteManagementService(
     ConsentCoordinator consent, ActivityLog log, ControllerPairing pairing, FileManagerOps files,
-    HomeRms.Shared.Hosts.HostsManager hosts)
+    HomeRms.Shared.Hosts.HostsManager hosts, LinuxDisplayResolution display)
     : RemoteManagement.RemoteManagementBase
 {
     private const long MaxDeployBytes = 512L * 1024 * 1024;
@@ -87,24 +87,33 @@ public sealed class RemoteManagementService(
                   $"{(request.LosslessRefine ? "; lossless refine not supported on Linux" : "")})");
         // Visible notice for whoever sits at this computer (critical notification / zenity box).
         DesktopSession.ViewingStarted(op, log.Write);
+        display.ViewerStarted();
         // Ends with the RPC or when the sessions are revoked (SIGUSR1 / --revoke-sessions / --reset-pins).
         using var session = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, consent.SessionToken);
         var ct = session.Token;
         using var cap = new LinuxScreenCapturer();
         try
         {
-            // X11: one continuous ffmpeg capture (much faster than a screenshot tool per frame)
-            var (sw0, sh0) = cap.PrimaryBounds;
-            using (var live = FfmpegScreenStream.TryStart(fps, quality, maxWidth, sw0, sh0, fullChroma))
+            // X11: one continuous ffmpeg capture (much faster than a screenshot tool per frame). It grabs a fixed
+            // size, so a resolution change (SetDisplayResolution) restarts it at the new size.
+            var (sw0, sh0) = ScreenGeometry.Size ?? cap.PrimaryBounds;
+            while (true)
             {
-                if (live is not null)
+                var geometry = ScreenGeometry.Version;
+                using var live = FfmpegScreenStream.TryStart(fps, quality, maxWidth, sw0, sh0, fullChroma);
+                if (live is null) break;
+                log.Write($"[screen] continuous X11 capture active ({live.Width}×{live.Height} @ {fps} fps)");
+                await StreamFromFfmpegAsync(op, live, responseStream, ct, geometry);
+                if (ct.IsCancellationRequested || !consent.HasActiveGrant(op)) return;
+                if (ScreenGeometry.Version != geometry)
                 {
-                    log.Write($"[screen] continuous X11 capture active ({live.Width}×{live.Height} @ {fps} fps)");
-                    await StreamFromFfmpegAsync(op, live, responseStream, ct);
-                    if (!live.HasExited || ct.IsCancellationRequested || !consent.HasActiveGrant(op))
-                        return;
-                    log.Write("[screen] ffmpeg capture stopped; falling back to screenshots");
+                    (sw0, sh0) = ScreenGeometry.Current();
+                    log.Write($"[screen] resolution changed: restarting the capture at {sw0}×{sh0}");
+                    continue;
                 }
+                if (!live.HasExited) return;
+                log.Write("[screen] ffmpeg capture stopped; falling back to screenshots");
+                break;
             }
             await StreamScreenshotsAsync(op, cap, quality, maxWidth, 1000.0 / fps, responseStream, ct);
         }
@@ -115,6 +124,7 @@ public sealed class RemoteManagementService(
                 ? $"[screen] '{op}' viewing session was revoked"
                 : $"[screen] '{op}' stopped viewing the screen");
             DesktopSession.ViewingEnded(op, log.Write);
+            display.ViewerEnded();
         }
     }
 
@@ -125,9 +135,15 @@ public sealed class RemoteManagementService(
         var sw = new Stopwatch();
         long seq = 0;
         byte[]? lastSent = null;
+        var geometry = ScreenGeometry.Version;
         while (!ct.IsCancellationRequested && consent.HasActiveGrant(op))
         {
             sw.Restart();
+            if (ScreenGeometry.Version != geometry)
+            {
+                geometry = ScreenGeometry.Version;
+                cap.RefreshBounds();
+            }
             var (jpeg, w, h) = cap.CaptureJpeg(quality, maxWidth);
             // Identical screenshot = nothing changed: don't spend bandwidth on it
             if (lastSent is null || !jpeg.AsSpan().SequenceEqual(lastSent))
@@ -150,12 +166,14 @@ public sealed class RemoteManagementService(
     }
 
     /// <summary>Sends each new ffmpeg frame as soon as it exists; identical frames (still screen) are skipped.</summary>
+    private long _ffmpegSeq; // frame numbers keep counting across capture restarts
+
     private async Task StreamFromFfmpegAsync(string op, FfmpegScreenStream live,
-        IServerStreamWriter<ScreenFrame> responseStream, CancellationToken ct)
+        IServerStreamWriter<ScreenFrame> responseStream, CancellationToken ct, long geometryVersion)
     {
-        long sentSeq = 0, seq = 0;
+        long sentSeq = 0;
         byte[]? lastSent = null;
-        while (!ct.IsCancellationRequested && consent.HasActiveGrant(op) && !live.HasExited)
+        while (!ct.IsCancellationRequested && consent.HasActiveGrant(op) && !live.HasExited && ScreenGeometry.Version == geometryVersion)
         {
             var (jpeg, frameSeq) = live.Latest;
             if (jpeg is null || frameSeq == sentSeq)
@@ -174,7 +192,7 @@ public sealed class RemoteManagementService(
                 Jpeg = Google.Protobuf.ByteString.CopyFrom(jpeg),
                 Width = live.Width,
                 Height = live.Height,
-                Sequence = ++seq,
+                Sequence = ++_ffmpegSeq,
                 CaptureUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             }, ct);
         }
@@ -187,8 +205,8 @@ public sealed class RemoteManagementService(
         if (!consent.HasActiveGrant(op))
             throw new RpcException(new Status(StatusCode.PermissionDenied, "No active control grant."));
 
-        using var cap = new LinuxScreenCapturer();
-        var (w, h) = cap.PrimaryBounds;
+        var geometry = ScreenGeometry.Version;
+        var (w, h) = ScreenGeometry.Current();
         long applied = 0;
 
         if (!LinuxInputInjector.IsAvailable)
@@ -204,6 +222,12 @@ public sealed class RemoteManagementService(
             await foreach (var ev in requestStream.ReadAllAsync(session.Token))
             {
                 if (!consent.HasActiveGrant(op)) break;
+                if (ScreenGeometry.Version != geometry)
+                {
+                    // Resolution changed mid-session: map the normalized positions onto the new size
+                    geometry = ScreenGeometry.Version;
+                    (w, h) = ScreenGeometry.Current();
+                }
                 LinuxInputInjector.Apply(ev, w, h);
                 applied++;
             }
@@ -214,6 +238,30 @@ public sealed class RemoteManagementService(
         }
         log.Write($"[input] applied {applied} input events from '{op}'");
         return new InputAck { EventsApplied = applied };
+    }
+
+    /// <summary>
+    /// "Match my display" via xrandr. Same gate as SendInput (an active control grant); audited. Only the
+    /// primary / first connected output is changed (monitor_index other than 0 is refused).
+    /// </summary>
+    public override Task<DisplayResolutionReply> SetDisplayResolution(DisplayResolutionRequest request, ServerCallContext context)
+    {
+        var op = OperatorOf(context);
+        if (!consent.HasActiveGrant(op))
+        {
+            log.Write($"[display] refused a resolution change from '{op}': no active control grant");
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active control grant."));
+        }
+        if (request.MonitorIndex != 0)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Only the primary display can be resized on Linux."));
+        if (!request.Restore && HomeRms.Shared.Display.DisplayModes.Validate(request.Width, request.Height) is { } invalid)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, invalid));
+
+        log.Write(request.Restore
+            ? $"[display] '{op}' asked to restore the screen resolution"
+            : $"[display] '{op}' asked for {request.Width}x{request.Height}");
+        // xrandr + cvt + the desktop-shell check take a few seconds: off the request thread
+        return Task.Run(() => request.Restore ? display.Restore(op) : display.Change(request.Width, request.Height, op));
     }
 
     public override async Task Shell(

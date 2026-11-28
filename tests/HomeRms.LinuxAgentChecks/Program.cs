@@ -179,6 +179,63 @@ Check(snapshot.Count == ActivityLog.MaxLines && snapshot[^1].EndsWith($"line {Ac
     $"activity log keeps the newest {ActivityLog.MaxLines} lines (got {snapshot.Count})");
 
 // ---------------- CLI: fingerprints and pin store ----------------
+// ---------------- Dynamic resolution (xrandr / cvt) ----------------
+Console.WriteLine("[linux] display resolution: xrandr / cvt parsing and validation");
+const string xrandrQuery = """
+Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384
+HDMI-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 0mm x 0mm
+   1920x1080     60.00*+  50.00    59.94
+   1280x720      60.00    50.00    59.94
+   1024x768      60.00
+   2560x1440_60.00  59.96
+DP-1 disconnected (normal left inverted right x axis y axis)
+HDMI-2 disconnected (normal left inverted right x axis y axis)
+  1600x900_60.00 (0x1c5) 118.250MHz -HSync +VSync
+        h: width  1600 start 1696 end 1856 total 2112 skew    0 clock  55.99KHz
+        v: height  900 start  903 end  908 total  934           clock  59.95Hz
+""";
+var outputs = XrandrModes.ParseQuery(xrandrQuery);
+Check(outputs.Count == 3 && outputs[0] is { Name: "HDMI-1", Connected: true, Primary: true, Width: 1920, Height: 1080 },
+    "xrandr: forced HDMI-1 parsed as connected primary 1920x1080");
+Check(outputs[0].Modes.Count == 4 && outputs[0].CurrentMode is { Name: "1920x1080", CurrentRate: "60.00", IsPreferred: true },
+    "xrandr: modes and the current one (60.00*+) parsed");
+Check(outputs[2].Modes.Count == 0, "xrandr: unassociated mode details are not attached to a disconnected output");
+Check(XrandrModes.PickOutput(outputs)?.Name == "HDMI-1", "xrandr: the primary connected output is picked");
+var noPrimary = XrandrModes.ParseQuery("eDP-1 connected 1366x768+0+0 (normal)\n   1366x768  60.00*\nHDMI-1 connected (normal)\n   1920x1080  60.00\n");
+Check(XrandrModes.PickOutput(noPrimary)?.Name == "eDP-1", "xrandr: without a primary, the first lit connected output is picked");
+Check(XrandrModes.PickOutput(XrandrModes.ParseQuery("DP-1 disconnected\n")) is null, "xrandr: nothing connected -> no output");
+Check(XrandrModes.FindExact(outputs[0], 2560, 1440)?.Name == "2560x1440_60.00" && XrandrModes.FindExact(outputs[0], 1920, 1080)?.Name == "1920x1080"
+      && XrandrModes.FindExact(outputs[0], 1600, 900) is null, "xrandr: existing exact modes found (plain names first), missing ones not");
+
+const string cvtOut = "# 1920x1080 59.96 Hz (CVT 2.07M9) hsync: 67.16 kHz; pclk: 173.00 MHz\nModeline \"1920x1080_60.00\"  173.00  1920 2048 2248 2576  1080 1083 1088 1120 -hsync +vsync\n";
+var modeline = XrandrModes.ParseCvt(cvtOut, 1920, 1080);
+Check(modeline is not null && modeline.NewModeArguments.SequenceEqual(
+        ["1920x1080_60.00", "173.00", "1920", "2048", "2248", "2576", "1080", "1083", "1088", "1120", "-hsync", "+vsync"]),
+    "cvt: modeline parsed into separate --newmode arguments");
+Check(XrandrModes.ParseCvt(cvtOut, 1280, 720) is null, "cvt: a modeline for another size is rejected");
+Check(XrandrModes.ParseCvt(cvtOut.Replace("+vsync", "+vsync; reboot"), 1920, 1080) is null, "cvt: unknown flags are rejected");
+Check(XrandrModes.ParseCvt(cvtOut.Replace("2048 2248", "2248 2048"), 1920, 1080) is null, "cvt: non-increasing timings are rejected");
+Check(XrandrModes.ParseCvt(cvtOut.Replace("\"1920x1080_60.00\"", "\"--output\""), 1920, 1080) is null, "cvt: option-like mode names are rejected");
+Check(XrandrModes.ParseCvt("garbage", 1920, 1080) is null, "cvt: no modeline -> null");
+const string gtfOut = "\n  # 1366x768 @ 60.00 Hz (GTF) hsync: 47.70 kHz; pclk: 85.86 MHz\n  Modeline \"1366x768_60.00\"  85.86  1366 1440 1584 1800  768 769 772 795  -HSync +Vsync\n\n";
+Check(XrandrModes.ParseCvt(gtfOut, 1366, 768) is { Name: "1366x768_60.00" } gtf && gtf.Flags.SequenceEqual(["-hsync", "+vsync"]),
+    "gtf fallback: indented modeline with -HSync +Vsync parsed");
+
+Check(XrandrModes.CvtArguments(1920, 1080, out var cvtErr) is { } cvtArgv && cvtArgv.SequenceEqual(["1920", "1080", "60"]) && cvtErr is null,
+    "cvt arguments: validated ints only");
+foreach (var (w, h) in new[] { (639, 480), (640, 479), (7681, 1080), (1920, 4321), (-1920, 1080), (0, 0) })
+    Check(XrandrModes.CvtArguments(w, h, out var e) is null && e is not null, $"size rejected: {w}x{h}");
+foreach (var badName in new[] { "HDMI-1\n", "--output", "-x", "a b", "a;b", "$(id)", "", "HDMI-1\n--off" })
+    Check(!XrandrModes.IsSafeName(badName), $"unsafe xrandr name rejected: {Show(badName)}");
+Check(XrandrModes.IsSafeName("HDMI-1") && XrandrModes.IsSafeName("1920x1080_60.00") && XrandrModes.IsSafeName("eDP-1"), "xrandr names accepted: HDMI-1, 1920x1080_60.00, eDP-1");
+Check(XrandrModes.IsSafeRate("59.94") && !XrandrModes.IsSafeRate("60") && !XrandrModes.IsSafeRate("-60.00"), "xrandr rates validated");
+
+// Keys the full-screen viewer captures (Win, PrintScreen) and the left/right modifier codes WPF sends
+Check(LinuxInputInjector.MapKey(0x5B) == "Super_L" && LinuxInputInjector.MapKey(0x2C) == "Print" && LinuxInputInjector.MapKey(0xA2) == "Control_L"
+      && LinuxInputInjector.MapKey(0xA0) == "Shift_L" && LinuxInputInjector.MapKey(0xA4) == "Alt_L" && LinuxInputInjector.MapKey(0xBE) == "period"
+      && LinuxInputInjector.MapKey(0x60) == "KP_0" && LinuxInputInjector.MapKey(0x87) == "F24" && LinuxInputInjector.MapKey(0xFF) is null,
+    "xdotool key map: Win, PrintScreen, L/R modifiers, punctuation, numpad, F24");
+
 Console.WriteLine("[linux] CLI pin management");
 var fpHex = string.Concat(Enumerable.Repeat("AB", 32));
 var fpColons = string.Join(":", Enumerable.Repeat("ab", 32));
