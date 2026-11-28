@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Home RMS consoles run on a PC in your home and are served over plain http on port 7480.
+  Android's network security config can only allow cleartext per *domain name*; it cannot say
+  "only 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16". So cleartext is permitted at the platform
+  level and the app enforces the real rule itself (LanPolicy.cs): http is refused unless the host
+  is - or resolves only to - a private, loopback, link-local or CGNAT (100.64.0.0/10) address,
+  and the WebView may never navigate away from the console's own origin.
+  User-installed CAs are NOT trusted (system CAs only) for https consoles.
+-->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="true">
+    <trust-anchors>
+      <certificates src="system" />
+    </trust-anchors>
+  </base-config>
+</network-security-config>

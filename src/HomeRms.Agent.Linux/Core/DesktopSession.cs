@@ -23,7 +23,7 @@ public static class DesktopSession
     /// Shows a desktop notification without blocking the caller (fire and forget). Uses notify-send in the
     /// desktop user's session bus (via runuser when the agent is root), falling back to a zenity info box.
     /// </summary>
-    public static void Notify(string title, string body, Action<string>? log = null)
+    public static void Notify(string title, string body, Action<string>? log = null, string? replaceKey = null, bool persistent = true)
     {
         if (!HasDisplay) return;
         var t = SafeText(title);
@@ -32,7 +32,7 @@ public static class DesktopSession
         {
             try
             {
-                if (TryNotifySend(t, b)) return;
+                if (TryNotifySend(t, b, replaceKey, persistent)) return;
                 // zenity talks to X directly (no session bus needed); --timeout closes it by itself.
                 Run("zenity", ["--info", "--no-wrap", "--timeout=15", $"--title={t}", $"--text={b}"], TimeSpan.FromSeconds(20));
             }
@@ -43,23 +43,83 @@ public static class DesktopSession
         });
     }
 
-    private static bool TryNotifySend(string title, string body)
+    // notify-send ids per replace key: a new notice with the same key updates the old bubble in place
+    // instead of stacking another one (critical notices never time out in Cinnamon / GNOME).
+    private static readonly Dictionary<string, string> NoticeIds = new();
+    private static readonly object NoticeLock = new();
+
+    private static bool TryNotifySend(string title, string body, string? replaceKey, bool persistent)
     {
-        string[] notify = ["notify-send", "-u", "critical", "-a", "Home RMS", "--", title, body];
-        if (Environment.IsPrivilegedProcess && ResolveDesktopUser() is { } user)
+        var notify = new List<string> { "notify-send", "-a", "Home RMS", "-p" };
+        notify.AddRange(persistent ? ["-u", "critical"] : ["-u", "normal", "-t", "6000"]);
+        lock (NoticeLock)
         {
-            // root has no session bus of its own: post into the desktop user's bus.
-            var display = Environment.GetEnvironmentVariable("DISPLAY") ?? "";
-            string[] args =
-            [
-                "-u", user.Name, "--", "env",
-                $"DISPLAY={display}",
-                $"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{user.Uid}/bus",
-                .. notify
-            ];
-            return Run("runuser", args, TimeSpan.FromSeconds(10)) == 0;
+            if (replaceKey is not null && NoticeIds.TryGetValue(replaceKey, out var prev)) notify.AddRange(["-r", prev]);
+            notify.AddRange(["--", title, body]);
+
+            string? output;
+            if (Environment.IsPrivilegedProcess && ResolveDesktopUser() is { } user)
+            {
+                // root has no session bus of its own: post into the desktop user's bus.
+                var display = Environment.GetEnvironmentVariable("DISPLAY") ?? "";
+                output = Capture("runuser",
+                [
+                    "-u", user.Name, "--", "env",
+                    $"DISPLAY={display}",
+                    $"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{user.Uid}/bus",
+                    .. notify
+                ]);
+            }
+            else
+            {
+                output = Capture(notify[0], notify.Skip(1));
+            }
+            if (output is null) return false;
+            var id = output.Trim();
+            if (replaceKey is not null && id.Length > 0 && id.All(char.IsAsciiDigit)) NoticeIds[replaceKey] = id;
+            return true;
         }
-        return Run(notify[0], notify[1..], TimeSpan.FromSeconds(10)) == 0;
+    }
+
+    private static int _viewers;
+    private static CancellationTokenSource? _pendingEnd;
+
+    /// <summary>
+    /// Shows "screen is being viewed" once while any viewer is connected. Quick stream restarts (quality
+    /// or monitor changes, reconnects) do not produce extra notices; "ended" is shown a few seconds after
+    /// the last viewer leaves and replaces the "being viewed" bubble.
+    /// </summary>
+    public static void ViewingStarted(string op, Action<string>? log)
+    {
+        CancellationTokenSource? cancel;
+        bool first;
+        lock (NoticeLock)
+        {
+            cancel = _pendingEnd; _pendingEnd = null;
+            first = ++_viewers == 1 && cancel is null;
+        }
+        cancel?.Cancel();
+        if (first)
+            Notify(PromptLanguage.T("Home RMS: screen is being viewed"),
+                PromptLanguage.T("'{0}' is now viewing this screen remotely.\nStop it: sudo HomeRmsAgent --revoke-sessions", op), log, "viewing");
+    }
+
+    public static void ViewingEnded(string op, Action<string>? log)
+    {
+        CancellationTokenSource cts;
+        lock (NoticeLock)
+        {
+            if (--_viewers > 0) return;
+            _viewers = 0;
+            _pendingEnd?.Cancel();
+            _pendingEnd = cts = new CancellationTokenSource();
+        }
+        _ = Task.Delay(TimeSpan.FromSeconds(4), cts.Token).ContinueWith(t =>
+        {
+            if (t.IsCanceled) return;
+            lock (NoticeLock) { if (_pendingEnd != cts) return; _pendingEnd = null; }
+            Notify(PromptLanguage.T("Home RMS: screen viewing ended"), PromptLanguage.T("'{0}' is no longer viewing this screen.", op), log, "viewing", persistent: false);
+        }, TaskScheduler.Default);
     }
 
     /// <summary>Numeric uid of the desktop user when the agent runs as root (null otherwise / unknown).</summary>

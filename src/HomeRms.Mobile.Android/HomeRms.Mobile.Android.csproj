@@ -1,4 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Home RMS for Android: a native shell around the Controller's Central Hub web console.
+
+    The Android SDK is NOT hard-coded: the .NET Android workload resolves it from
+    $(AndroidSdkDirectory) / ANDROID_HOME / ANDROID_SDK_ROOT. tools/Build-Android.ps1 picks a
+    complete SDK automatically and passes it in. Signing material lives outside the repo
+    (%USERPROFILE%\.android\homerms-release.jks) and is only supplied by that script.
+  -->
   <PropertyGroup>
     <TargetFramework>net11.0-android</TargetFramework>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
@@ -10,8 +18,15 @@
     <AssemblyName>HomeRmsMobile</AssemblyName>
     <RootNamespace>HomeRms.Mobile.Android</RootNamespace>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
-    <AndroidSdkDirectory>C:\Android\Sdk</AndroidSdkDirectory>
     <AndroidUseDefaultAapt2>true</AndroidUseDefaultAapt2>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+
+    <!-- versionName = repo version (Directory.Build.props); versionCode = MAJOR*10000 + MINOR*100 + PATCH. -->
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Major), 10000)), $([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Minor), 100)))), $([System.Version]::Parse('$(Version)').Build)))</ApplicationVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
 </Project>

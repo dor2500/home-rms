@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One row in "Saved consoles" or in the discovery results. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/item_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:background="@drawable/bg_list_item"
+    android:gravity="center_vertical"
+    android:minHeight="60dp"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="8dp">
+
+  <ImageView
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:background="@drawable/bg_icon_tile"
+      android:importantForAccessibility="no"
+      android:scaleType="center"
+      android:src="@drawable/ic_monitor"
+      android:tint="@color/accent" />
+
+  <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:layout_marginStart="12dp"
+      android:orientation="vertical">
+    <TextView
+        android:id="@+id/item_title"
+        style="@style/HomeRms.Text.Mono"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="middle"
+        android:singleLine="true"
+        android:textColor="@color/text"
+        android:textSize="14sp" />
+    <TextView
+        android:id="@+id/item_subtitle"
+        style="@style/HomeRms.Text.Caption"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:singleLine="true" />
+  </LinearLayout>
+
+  <ImageButton
+      android:id="@+id/item_action"
+      style="@style/HomeRms.IconButton"
+      android:src="@drawable/ic_close"
+      android:tint="@color/text_faint" />
+
+  <ImageView
+      android:id="@+id/item_chevron"
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:importantForAccessibility="no"
+      android:scaleType="center"
+      android:src="@drawable/ic_chevron"
+      android:tint="@color/text_faint"
+      android:visibility="gone" />
+</LinearLayout>

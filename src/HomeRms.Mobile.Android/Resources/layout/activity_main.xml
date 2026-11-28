@@ -1,0 +1,408 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two screens in one activity: "consoles" (first run / switcher) and "console" (the hub web UI). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/canvas">
+
+  <!-- ============================ Consoles / first-run screen ============================ -->
+  <ScrollView
+      android:id="@+id/connect_screen"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:fillViewport="true"
+      android:clipToPadding="false">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/gutter"
+        android:paddingEnd="@dimen/gutter"
+        android:paddingTop="12dp"
+        android:paddingBottom="28dp">
+
+      <!-- Brand row -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="56dp"
+          android:gravity="center_vertical"
+          android:orientation="horizontal">
+        <ImageView
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_brand_mark" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:orientation="vertical">
+          <TextView
+              style="@style/HomeRms.Text.Title"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:text="@string/app_name" />
+          <TextView
+              style="@style/HomeRms.Text.Caption"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:text="@string/brand_tagline" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/language_chip"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_chip"
+            android:contentDescription="@string/language"
+            android:drawableStart="@drawable/ic_globe"
+            android:drawablePadding="6dp"
+            android:drawableTint="@color/text_muted"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="12dp"
+            android:text="@string/language_chip"
+            android:textColor="@color/text"
+            android:textSize="13sp" />
+      </LinearLayout>
+
+      <TextView
+          style="@style/HomeRms.Text.Display"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="28dp"
+          android:accessibilityHeading="true"
+          android:text="@string/connect_title" />
+      <TextView
+          style="@style/HomeRms.Text.Body"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="8dp"
+          android:text="@string/connect_subtitle" />
+
+      <!-- Saved consoles -->
+      <LinearLayout
+          android:id="@+id/saved_card"
+          style="@style/HomeRms.Card"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="24dp"
+          android:visibility="gone">
+        <TextView
+            style="@style/HomeRms.Text.Eyebrow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:text="@string/saved_title" />
+        <LinearLayout
+            android:id="@+id/saved_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical" />
+      </LinearLayout>
+
+      <!-- Discovery -->
+      <LinearLayout
+          android:id="@+id/discover_card"
+          style="@style/HomeRms.Card"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="16dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+          <ImageView
+              android:layout_width="36dp"
+              android:layout_height="36dp"
+              android:background="@drawable/bg_icon_tile"
+              android:importantForAccessibility="no"
+              android:scaleType="center"
+              android:src="@drawable/ic_search"
+              android:tint="@color/accent" />
+          <TextView
+              style="@style/HomeRms.Text.Title"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:layout_marginStart="12dp"
+              android:accessibilityHeading="true"
+              android:text="@string/discover_title" />
+        </LinearLayout>
+        <TextView
+            style="@style/HomeRms.Text.Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/discover_body" />
+        <ProgressBar
+            android:id="@+id/discover_progress"
+            style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="16dp"
+            android:max="100"
+            android:progressDrawable="@drawable/bg_progress"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/discover_status"
+            style="@style/HomeRms.Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:accessibilityLiveRegion="polite"
+            android:visibility="gone" />
+        <LinearLayout
+            android:id="@+id/found_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+        <Button
+            android:id="@+id/discover_button"
+            style="@style/HomeRms.Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/discover_start" />
+      </LinearLayout>
+
+      <!-- Manual address -->
+      <LinearLayout
+          android:id="@+id/manual_card"
+          style="@style/HomeRms.Card"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="16dp">
+        <TextView
+            style="@style/HomeRms.Text.Title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:labelFor="@+id/manual_input"
+            android:text="@string/manual_title" />
+        <EditText
+            android:id="@+id/manual_input"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/control_height"
+            android:layout_marginTop="12dp"
+            android:autofillHints=""
+            android:background="@drawable/bg_input"
+            android:fontFamily="monospace"
+            android:hint="@string/manual_hint"
+            android:imeOptions="actionGo"
+            android:importantForAutofill="no"
+            android:inputType="textUri"
+            android:maxLines="1"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:textAlignment="viewStart"
+            android:textColor="@color/text"
+            android:textCursorDrawable="@null"
+            android:textDirection="ltr"
+            android:textSize="15sp" />
+        <TextView
+            android:id="@+id/manual_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:accessibilityLiveRegion="assertive"
+            android:textColor="@color/danger"
+            android:textSize="13sp"
+            android:visibility="gone" />
+        <TextView
+            style="@style/HomeRms.Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/manual_help" />
+        <Button
+            android:id="@+id/manual_connect"
+            style="@style/HomeRms.Button.Ghost"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/manual_connect" />
+      </LinearLayout>
+
+      <TextView
+          style="@style/HomeRms.Text.Caption"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="20dp"
+          android:paddingStart="4dp"
+          android:paddingEnd="4dp"
+          android:text="@string/tip_lan" />
+      <TextView
+          style="@style/HomeRms.Text.Caption"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="8dp"
+          android:drawableStart="@drawable/ic_lock"
+          android:drawablePadding="8dp"
+          android:drawableTint="@color/text_faint"
+          android:paddingStart="4dp"
+          android:paddingEnd="4dp"
+          android:text="@string/security_note" />
+    </LinearLayout>
+  </ScrollView>
+
+  <!-- ============================ Console (web) screen ============================ -->
+  <LinearLayout
+      android:id="@+id/console_screen"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:orientation="vertical"
+      android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/topbar_height"
+        android:background="@color/canvas"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingEnd="6dp">
+      <ImageView
+          android:layout_width="30dp"
+          android:layout_height="30dp"
+          android:importantForAccessibility="no"
+          android:src="@drawable/ic_brand_mark" />
+      <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:layout_marginStart="10dp"
+          android:orientation="vertical">
+        <TextView
+            style="@style/HomeRms.Text.Title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/app_name"
+            android:textSize="15sp" />
+        <TextView
+            android:id="@+id/console_host"
+            style="@style/HomeRms.Text.Mono"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="middle"
+            android:singleLine="true"
+            android:textColor="@color/text_faint"
+            android:textSize="11.5sp" />
+      </LinearLayout>
+      <ImageButton
+          android:id="@+id/console_reload"
+          style="@style/HomeRms.IconButton"
+          android:contentDescription="@string/console_reload"
+          android:src="@drawable/ic_refresh" />
+      <ImageButton
+          android:id="@+id/console_switch"
+          style="@style/HomeRms.IconButton"
+          android:contentDescription="@string/console_switch"
+          android:src="@drawable/ic_consoles" />
+      <ImageButton
+          android:id="@+id/console_more"
+          style="@style/HomeRms.IconButton"
+          android:contentDescription="@string/console_more"
+          android:src="@drawable/ic_more" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/border" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+      <FrameLayout
+          android:id="@+id/web_host"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent" />
+
+      <ProgressBar
+          android:id="@+id/page_progress"
+          style="@android:style/Widget.Material.ProgressBar.Horizontal"
+          android:layout_width="match_parent"
+          android:layout_height="2dp"
+          android:layout_gravity="top"
+          android:max="100"
+          android:progressDrawable="@drawable/bg_progress"
+          android:visibility="gone" />
+
+      <!-- Offline / error state: replaces the WebView's built-in error page. -->
+      <ScrollView
+          android:id="@+id/error_view"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:background="@color/canvas"
+          android:fillViewport="true"
+          android:visibility="gone">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="28dp">
+          <ImageView
+              android:id="@+id/error_icon"
+              android:layout_width="64dp"
+              android:layout_height="64dp"
+              android:background="@drawable/bg_icon_tile"
+              android:importantForAccessibility="no"
+              android:scaleType="center"
+              android:src="@drawable/ic_wifi_off"
+              android:tint="@color/accent" />
+          <TextView
+              android:id="@+id/error_title"
+              style="@style/HomeRms.Text.Display"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="20dp"
+              android:accessibilityHeading="true"
+              android:gravity="center"
+              android:textSize="22sp" />
+          <TextView
+              android:id="@+id/error_body"
+              style="@style/HomeRms.Text.Body"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="10dp"
+              android:gravity="center"
+              android:maxWidth="420dp" />
+          <TextView
+              android:id="@+id/error_detail"
+              style="@style/HomeRms.Text.Mono"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="12dp"
+              android:gravity="center"
+              android:textColor="@color/text_faint"
+              android:textSize="12sp" />
+          <Button
+              android:id="@+id/error_retry"
+              style="@style/HomeRms.Button.Primary"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="28dp"
+              android:maxWidth="360dp"
+              android:text="@string/error_retry" />
+          <Button
+              android:id="@+id/error_choose"
+              style="@style/HomeRms.Button.Ghost"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="10dp"
+              android:maxWidth="360dp"
+              android:text="@string/error_choose" />
+        </LinearLayout>
+      </ScrollView>
+    </FrameLayout>
+  </LinearLayout>
+</FrameLayout>

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hebrew. Source of truth: values-iw. values-he/strings.xml must be an identical copy. -->
+<resources>
+  <string name="app_name">Home RMS</string>
+  <string name="brand_tagline">הבית שלך, בהסכמה שלך</string>
+
+  <!-- First-run / consoles screen -->
+  <string name="connect_title">התחברות לקונסולת Home RMS שלך</string>
+  <string name="connect_subtitle">הקונסולה פועלת על המחשב שלך. אפשר למצוא אותה ברשת ה-Wi-Fi הזו או להקליד את הכתובת שלה.</string>
+  <string name="language">שפה</string>
+  <string name="language_system">ברירת המחדל של המכשיר</string>
+  <string name="language_en">English</string>
+  <string name="language_he">עברית</string>
+  <string name="language_chip">עב</string>
+
+  <string name="saved_title">קונסולות שמורות</string>
+  <string name="saved_last_used">שימוש אחרון: %s</string>
+  <string name="saved_just_now">בשימוש עכשיו</string>
+  <string name="saved_forget">שכחת הקונסולה</string>
+  <string name="saved_forget_title">לשכוח את הקונסולה?</string>
+  <string name="saved_forget_message">‏%s תוסר מהטלפון הזה, וההתחברות אליה תבוטל.</string>
+  <string name="saved_forget_confirm">שכחה</string>
+  <string name="action_cancel">ביטול</string>
+
+  <string name="discover_title">חיפוש קונסולות ברשת הזו</string>
+  <string name="discover_body">מחפש קונסולות Home RMS בפורט 7480 ברשת שהטלפון מחובר אליה.</string>
+  <string name="discover_start">סריקת הרשת</string>
+  <string name="discover_again">סריקה חוזרת</string>
+  <string name="discover_stop">עצירה</string>
+  <string name="discover_progress">סורק את %1$s · %2$d מתוך %3$d</string>
+  <string name="discover_none">לא נמצאו קונסולות ב-%s. ודאו שהמחשב דולק ושהגישה מהרשת המקומית מופעלת ב-Home RMS Controller.</string>
+  <string name="discover_no_network">הטלפון לא מחובר ל-Wi-Fi או לרשת מקומית.</string>
+  <plurals name="discover_found">
+    <item quantity="one">נמצאה קונסולה אחת</item>
+    <item quantity="two">נמצאו %d קונסולות</item>
+    <item quantity="many">נמצאו %d קונסולות</item>
+    <item quantity="other">נמצאו %d קונסולות</item>
+  </plurals>
+  <string name="console_signin_required">נדרשת התחברות</string>
+  <string name="console_open_access">לא הוגדרה התחברות</string>
+
+  <string name="manual_title">הזנת כתובת ידנית</string>
+  <string name="manual_hint">192.168.1.20 או mypc.local</string>
+  <string name="manual_help">ייעשה שימוש בפורט 7480 אלא אם תוסיפו פורט אחר, למשל 192.168.1.20:8080.</string>
+  <string name="manual_connect">התחברות</string>
+  <string name="manual_checking">בודק את %s…</string>
+
+  <string name="err_invalid_address">זו לא נראית כמו כתובת. נסו משהו כמו 192.168.1.20.</string>
+  <string name="err_public_http">‏%s לא נמצאת ברשת הביתית שלך. http לא מוצפן מותר רק לכתובות פרטיות (192.168.x.x,‏ 10.x.x.x,‏ 172.16–31.x.x). לכל כתובת אחרת יש להשתמש ב-https://.</string>
+  <string name="err_dns">לא ניתן למצוא את %s ברשת הזו.</string>
+  <string name="err_not_console">‏%s ענתה, אבל היא לא נראית כמו קונסולת Home RMS.</string>
+  <string name="err_unreachable">לא ניתן להגיע אל %s. ודאו שהמחשב דולק ונמצא באותה רשת.</string>
+  <string name="err_lan_permission">כדי להגיע לקונסולות ברשת ה-Wi-Fi, Home RMS צריכה את ההרשאה „רשת מקומית”. אפשר לאשר אותה בהגדרות › אפליקציות › Home RMS › הרשאות.</string>
+
+  <string name="tip_lan">במחשב, פתחו את Home RMS Controller ← הגדרות והפעילו את „Allow LAN access” כדי שהטלפון יוכל להגיע לקונסולה.</string>
+  <string name="security_note">רק כתובות ברשת פרטית יכולות להשתמש ב-http. האפליקציה לעולם לא רואה את מפתח הגישה שלך: ההתחברות נעשית בדף הקונסולה עצמו.</string>
+
+  <!-- Console screen -->
+  <string name="console_reload">רענון</string>
+  <string name="console_switch">קונסולות</string>
+  <string name="console_more">אפשרויות נוספות</string>
+  <string name="console_open_browser">פתיחה בדפדפן</string>
+  <string name="console_loading">טוען את הקונסולה…</string>
+  <string name="external_blocked">לא ניתן לפתוח את הקישור הזה.</string>
+  <string name="no_browser">לא מותקן דפדפן.</string>
+
+  <!-- Error / offline screen -->
+  <string name="error_title">אין חיבור לקונסולה</string>
+  <string name="error_body">‏%s לא הגיבה. ודאו שהמחשב דולק, ש-Home RMS Controller פועל ושהטלפון מחובר לאותה רשת.</string>
+  <string name="error_offline_title">אין חיבור לרשת</string>
+  <string name="error_offline_body">הטלפון לא מחובר לרשת. התחברו ל-Wi-Fi ונסו שוב.</string>
+  <string name="error_ssl_title">אישור לא מהימן</string>
+  <string name="error_ssl_body">‏%s הציגה אישור אבטחה שהטלפון לא סומך עליו, ולכן החיבור הופסק.</string>
+  <string name="error_blocked_title">החיבור לא מורשה</string>
+  <string name="error_detail">פרטים: %s</string>
+  <string name="error_retry">ניסיון חוזר</string>
+  <string name="error_choose">בחירת קונסולה אחרת</string>
+
+  <!-- Notifications -->
+  <string name="notif_channel_name">התראות קריטיות</string>
+  <string name="notif_channel_desc">התראות קריטיות חדשות מקונסולת Home RMS בזמן שהאפליקציה פתוחה.</string>
+  <string name="notif_alert_title">קריטי: %s</string>
+  <plurals name="notif_summary_title">
+    <item quantity="one">התראה קריטית חדשה</item>
+    <item quantity="two">%d התראות קריטיות חדשות</item>
+    <item quantity="many">%d התראות קריטיות חדשות</item>
+    <item quantity="other">%d התראות קריטיות חדשות</item>
+  </plurals>
+  <string name="notif_summary_body">פתחו את Home RMS כדי לעבור עליהן.</string>
+</resources>
