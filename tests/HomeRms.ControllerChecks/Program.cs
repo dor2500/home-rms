@@ -21,6 +21,9 @@ using HomeRms.Shared.Server;
 //
 // Nothing here talks to a remote machine. Run: dotnet run --project tests\HomeRms.ControllerChecks
 
+// Checks compare English texts: run in English whatever the Windows display language is.
+HomeRms.Shared.Localization.L.SetLanguage("en");
+
 var failures = new List<string>();
 void Check(bool ok, string what)
 {
@@ -269,6 +272,10 @@ try
     // ---------------- 9. Update All output parsing ----------------
     Console.WriteLine("[checks] Update All: winget and Linux package-manager output parsing");
     UpgradeChecks.Run(Check);
+
+    // ---------------- 9b. English / Hebrew localization ----------------
+    Console.WriteLine("[checks] localization: Hebrew catalog, placeholders, source coverage, WPF he -> en switch");
+    LocalizationChecks.Run(Check);
 
     // ---------------- 10. Hosts file editor & website blocker ----------------
     Console.WriteLine("[checks] Hosts file editor & website blocker");
