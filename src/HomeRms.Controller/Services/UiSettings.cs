@@ -13,7 +13,8 @@ public sealed class UiSettings
     public bool SidebarCollapsed { get; set; }
     /// <summary>Active UI theme: "Dark" (default) or "Light".</summary>
     public string Theme { get; set; } = "Dark";
-    public string Language { get; set; } = "en";
+    /// <summary>UI language: "auto" (follow Windows, default), "en" or "he".</summary>
+    public string Language { get; set; } = "auto";
     public bool MinimizeToTray { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
 

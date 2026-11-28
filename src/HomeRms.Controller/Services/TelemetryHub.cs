@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using Grpc.Core;
 using HomeRms.Controller.Models;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -151,7 +152,7 @@ public sealed class TelemetryHub : IDisposable
             if (Find(m) is { } et)
             {
                 et.IsLive = false;
-                et.Status = "Offline";
+                et.Status = L.T("Offline");
             }
             if (all.Contains(m))
                 _alerts.EvaluateSample(m.DisplayTitle, m.Host, false, 0, 0);
@@ -184,7 +185,7 @@ public sealed class TelemetryHub : IDisposable
             var gotSample = false;
             try
             {
-                RunOnUi(() => et.Status = "Connecting");
+                RunOnUi(() => et.Status = L.T("Connecting"));
                 var conn = _pool.Get(et.Profile);
                 using var call = conn.Client.GetTelemetry(new TelemetryRequest { IntervalMs = IntervalMs }, cancellationToken: ct);
                 await foreach (var s in call.ResponseStream.ReadAllAsync(ct))
@@ -194,7 +195,7 @@ public sealed class TelemetryHub : IDisposable
                     if (_dispatcher.HasShutdownStarted || _dispatcher.HasShutdownFinished) break;
                     await _dispatcher.InvokeAsync(() => OnSample(et, s));
                 }
-                SetStatus(et, "Stream ended", live: false);
+                SetStatus(et, L.T("Stream ended"), live: false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested || _dispatcher.HasShutdownStarted || _dispatcher.HasShutdownFinished) { break; }
             catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled && ct.IsCancellationRequested) { break; }
@@ -250,7 +251,7 @@ public sealed class TelemetryHub : IDisposable
     {
         et.Add(s, _alerts.Thresholds);
         et.IsLive = true;
-        et.Status = "Live";
+        et.Status = L.T("Live");
         if (et.Latest is not { } p) return;
 
         var m = et.Profile;

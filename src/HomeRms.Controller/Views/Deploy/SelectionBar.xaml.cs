@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using HomeRms.Controller.Services;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views.Deploy;
 
@@ -65,8 +66,8 @@ public partial class SelectionBar : UserControl
         foreach (var item in (_selection ?? []).Take(MaxIcons)) _icons.Add(item);
         OverflowBadge.Visibility = n > MaxIcons ? Visibility.Visible : Visibility.Collapsed;
         OverflowText.Text = $"+{n - MaxIcons}";
-        CountText.Text = $"Selected {n} app{(n == 1 ? "" : "s")} so far";
-        ListTitle.Text = $"Selected apps ({n})";
+        CountText.Text = (n == 1 ? L.T("Selected 1 app so far") : L.T("Selected {0} apps so far", n));
+        ListTitle.Text = L.T("Selected apps ({0})", n);
         Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (n == 0) CloseFlyouts();
     }

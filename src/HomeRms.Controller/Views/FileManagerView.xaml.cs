@@ -9,6 +9,7 @@ using Grpc.Core;
 using HomeRms.Controller.Models;
 using HomeRms.Controller.Services;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views;
 
@@ -56,8 +57,8 @@ public partial class FileManagerView : UserControl
     {
         InitializeComponent();
         TransfersList.ItemsSource = _transfers;
-        LocalPane.Title = "This PC (local)";
-        RemotePane.Title = "Remote — choose an endpoint and click Open";
+        LocalPane.Title = L.T("This PC (local)");
+        RemotePane.Title = L.T("Remote — choose an endpoint and click Open");
         LocalPane.DropReceived += OnPaneDrop;
         RemotePane.DropReceived += OnPaneDrop;
     }
@@ -104,8 +105,8 @@ public partial class FileManagerView : UserControl
     {
         if (_ctx is null || EndpointCombo.SelectedItem is not MachineProfile m) return;
         _remote = new RemoteFileSource(_ctx.Pool, m);
-        RemotePane.Title = $"Remote — {m.DisplayTitle} ({m.Address})";
-        SubtitleText.Text = $"Connected to {m.DisplayTitle}. Every file operation is written to the agent's audit log.";
+        RemotePane.Title = L.T("Remote — {0} ({1})", m.DisplayTitle, m.Address);
+        SubtitleText.Text = L.T("Connected to {0}. Every file operation is written to the agent's audit log.", m.DisplayTitle);
         await RemotePane.AttachAsync(_remote);
     }
 
@@ -113,14 +114,14 @@ public partial class FileManagerView : UserControl
     private async void OnUploadClick(object sender, RoutedEventArgs e)
     {
         var paths = LocalPane.SelectedRows.Select(r => r.FullPath).ToList();
-        if (paths.Count == 0) { LocalPane.ShowError("Select local files or folders to upload."); return; }
+        if (paths.Count == 0) { LocalPane.ShowError(L.T("Select local files or folders to upload.")); return; }
         await UploadAsync(paths);
     }
 
     private async void OnDownloadClick(object sender, RoutedEventArgs e)
     {
         var rows = RemotePane.SelectedRows;
-        if (rows.Count == 0) { RemotePane.ShowError("Select remote files or folders to download."); return; }
+        if (rows.Count == 0) { RemotePane.ShowError(L.T("Select remote files or folders to download.")); return; }
         await DownloadAsync(rows.Select(r => (r.FullPath, r.Name, r.IsDir)).ToList());
     }
 
@@ -144,7 +145,7 @@ public partial class FileManagerView : UserControl
     {
         if (_ctx is null || _remote is null || RemotePane.CurrentPath.Length == 0)
         {
-            RemotePane.ShowError("Open a remote endpoint and folder first.");
+            RemotePane.ShowError(L.T("Open a remote endpoint and folder first."));
             return;
         }
         var remote = _remote;
@@ -155,9 +156,9 @@ public partial class FileManagerView : UserControl
         var overwrite = false;
         if (clashes.Count > 0)
         {
-            var answer = MessageBox.Show(Window.GetWindow(this)!,
-                $"{clashes.Count} item(s) already exist in {remoteDir}:\n\n{string.Join("\n", clashes.Take(8).Select(c => "  • " + c))}\n\nOverwrite existing files? (No = skip them)",
-                "Home RMS — Upload", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var answer = RtlMessageBox.Show(Window.GetWindow(this)!,
+                L.T("{0} item(s) already exist in {1}:\n\n{2}\n\nOverwrite existing files? (No = skip them)", clashes.Count, remoteDir, string.Join("\n", clashes.Take(8).Select(c => "  • " + c))),
+                L.T("Home RMS — Upload"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) return;
             overwrite = answer == MessageBoxResult.Yes;
         }
@@ -232,16 +233,16 @@ public partial class FileManagerView : UserControl
     {
         if (_ctx is null || _remote is null) return;
         var localDir = LocalPane.CurrentPath;
-        if (localDir.Length == 0) { LocalPane.ShowError("Open a local folder first."); return; }
+        if (localDir.Length == 0) { LocalPane.ShowError(L.T("Open a local folder first.")); return; }
         var remote = _remote;
 
         var clashes = items.Where(i => File.Exists(Path.Combine(localDir, LocalSafeName(i.Name))) || Directory.Exists(Path.Combine(localDir, LocalSafeName(i.Name)))).ToList();
         var overwrite = false;
         if (clashes.Count > 0)
         {
-            var answer = MessageBox.Show(Window.GetWindow(this)!,
-                $"{clashes.Count} item(s) already exist in {localDir}:\n\n{string.Join("\n", clashes.Take(8).Select(c => "  • " + c.Name))}\n\nOverwrite existing files? (No = skip them)",
-                "Home RMS — Download", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var answer = RtlMessageBox.Show(Window.GetWindow(this)!,
+                L.T("{0} item(s) already exist in {1}:\n\n{2}\n\nOverwrite existing files? (No = skip them)", clashes.Count, localDir, string.Join("\n", clashes.Take(8).Select(c => "  • " + c.Name))),
+                L.T("Home RMS — Download"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) return;
             overwrite = answer == MessageBoxResult.Yes;
         }
@@ -258,9 +259,9 @@ public partial class FileManagerView : UserControl
         // 2. Large downloads need a confirmation.
         if (NeedsDownloadConfirmation(plan.TotalBytes, plan.Files.Count))
         {
-            var answer = MessageBox.Show(Window.GetWindow(this)!,
-                $"This download contains {plan.Files.Count:N0} file(s), {FileRow.FormatSize(plan.TotalBytes)} in total, into {localDir}.{plan.Notes()}\n\nContinue?",
-                "Home RMS — Large Download", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            var answer = RtlMessageBox.Show(Window.GetWindow(this)!,
+                L.T("This download contains {0:N0} file(s), {1} in total, into {2}.{3}\n\nContinue?", plan.Files.Count, FileRow.FormatSize(plan.TotalBytes), localDir, plan.Notes()),
+                L.T("Home RMS — Large Download"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (answer != MessageBoxResult.Yes) return;
         }
         else if (plan.Notes() is { Length: > 0 } notes)
@@ -398,7 +399,7 @@ public partial class FileManagerView : UserControl
         catch (OperationCanceledException)
         {
             item.IsActive = false;
-            item.Status = "Cancelled";
+            item.Status = L.T("Cancelled");
             return;
         }
 
@@ -406,12 +407,12 @@ public partial class FileManagerView : UserControl
         {
             item.Status = item.IsUpload ? "Uploading…" : "Downloading…";
             await work(item.Cts.Token);
-            item.Status = "Done";
+            item.Status = L.T("Done");
         }
         catch (Exception ex) when (item.Cts.IsCancellationRequested)
         {
             _ = ex;
-            item.Status = "Cancelled";
+            item.Status = L.T("Cancelled");
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.AlreadyExists)
         {

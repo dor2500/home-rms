@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using HomeRms.Controller.Models;
 using HomeRms.Controller.Services;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views;
 
@@ -30,8 +31,8 @@ public partial class EndpointActionBar : UserControl
     private bool EnsureMac(MachineProfile m)
     {
         if (PowerActions.NormalizeMac(m.MacAddress) is not null) return true;
-        var mac = InputDialog.Prompt(this, "Wake-on-LAN",
-            $"'{m.DisplayTitle}' has no MAC address saved. Enter it (e.g. 00-11-22-33-44-55) to enable Wake-on-LAN:",
+        var mac = InputDialog.Prompt(this, L.T("Wake-on-LAN"),
+            L.T("'{0}' has no MAC address saved. Enter it (e.g. 00-11-22-33-44-55) to enable Wake-on-LAN:", m.DisplayTitle),
             m.MacAddress, v => PowerActions.NormalizeMac(v) is null ? "Enter 12 hex digits (separators optional)." : null);
         if (mac is null) return false;
         m.MacAddress = PowerActions.NormalizeMac(mac)!;
@@ -44,11 +45,11 @@ public partial class EndpointActionBar : UserControl
         var targets = Targets();
         if (targets.Count != 1)
         {
-            SetResult("Select exactly one endpoint to edit its MAC address.", error: true);
+            SetResult(L.T("Select exactly one endpoint to edit its MAC address."), error: true);
             return;
         }
         var m = targets[0];
-        var mac = InputDialog.Prompt(this, "Wake-on-LAN MAC address", $"MAC address of '{m.DisplayTitle}':", m.MacAddress,
+        var mac = InputDialog.Prompt(this, L.T("Wake-on-LAN MAC address"), L.T("MAC address of '{0}':", m.DisplayTitle), m.MacAddress,
             v => v.Length == 0 || PowerActions.NormalizeMac(v) is not null ? null : "Enter 12 hex digits (separators optional).");
         if (mac is null) return;
         m.MacAddress = mac.Length == 0 ? "" : PowerActions.NormalizeMac(mac)!;
@@ -63,7 +64,7 @@ public partial class EndpointActionBar : UserControl
         var targets = Targets();
         if (targets.Count == 0)
         {
-            SetResult("Select one or more endpoints first.", error: true);
+            SetResult(L.T("Select one or more endpoints first."), error: true);
             return;
         }
 
@@ -76,15 +77,15 @@ public partial class EndpointActionBar : UserControl
         if (action.Destructive)
         {
             var names = string.Join("\n", targets.Take(12).Select(t => $"  • {t.DisplayTitle} ({t.Address})"));
-            if (targets.Count > 12) names += $"\n  … and {targets.Count - 12} more";
-            if (MessageBox.Show(Window.GetWindow(this)!,
-                    $"{action.Label}: this will {action.ConfirmVerb} {targets.Count} endpoint(s):\n\n{names}\n\nContinue?",
-                    $"Home RMS — Confirm {action.Label}", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (targets.Count > 12) names += "\n  " + L.T("… and {0} more", targets.Count - 12);
+            if (RtlMessageBox.Show(Window.GetWindow(this)!,
+                    L.T("{0}: this will {1} {2} endpoint(s):\n\n{3}\n\nContinue?", L.T(action.Label), L.T(action.ConfirmVerb), targets.Count, names),
+                    L.T("Home RMS — Confirm {0}", L.T(action.Label)), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
         }
 
         btn.IsEnabled = false;
-        SetResult($"{action.Label}: sending to {targets.Count} endpoint(s)…", error: false);
+        SetResult(L.T("{0}: sending to {1} endpoint(s)…", L.T(action.Label), targets.Count), error: false);
         var results = await Task.WhenAll(targets.Select(async m =>
         {
             try
@@ -104,10 +105,10 @@ public partial class EndpointActionBar : UserControl
 
         var failed = results.Where(r => !r.ok).ToList();
         if (failed.Count == 0)
-            SetResult(targets.Count == 1 ? $"{action.Label}: {results[0].msg}" : $"{action.Label}: OK on {targets.Count} endpoint(s).", error: false);
+            SetResult(targets.Count == 1 ? $"{L.T(action.Label)}: {results[0].msg}" : L.T("{0}: OK on {1} endpoint(s).", L.T(action.Label), targets.Count), error: false);
         else if (failed.Count == 1)
-            SetResult($"{action.Label} failed on {failed[0].m.DisplayTitle}: {failed[0].msg}", error: true);
+            SetResult(L.T("{0} failed on {1}: {2}", L.T(action.Label), failed[0].m.DisplayTitle, failed[0].msg), error: true);
         else
-            SetResult($"{action.Label} failed on {failed.Count}/{targets.Count} endpoints (see audit log).", error: true);
+            SetResult(L.T("{0} failed on {1}/{2} endpoints (see audit log).", L.T(action.Label), failed.Count, targets.Count), error: true);
     }
 }

@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Windows;
 using HomeRms.Controller.Services;
 using WinForms = System.Windows.Forms;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -53,7 +54,7 @@ public partial class MainWindow
         _trayIcon = new WinForms.NotifyIcon
         {
             Icon = icon,
-            Text = "Home RMS — Central Operations Console",
+            Text = L.T("Home RMS — Central Operations Console"),
             ContextMenuStrip = menu,
             Visible = true,
         };

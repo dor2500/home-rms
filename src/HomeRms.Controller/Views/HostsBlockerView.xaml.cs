@@ -8,6 +8,7 @@ using HomeRms.Controller.Services;
 using HomeRms.Controller.Themes;
 using HomeRms.Shared.Hosts;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views;
 
@@ -85,17 +86,17 @@ public partial class HostsBlockerView : UserControl
     private async Task LoadConfigAsync()
     {
         if (_ctx is null || CurrentTarget is not { } m || _busy) return;
-        SetBusy(true, $"Loading hosts configuration from {m.DisplayTitle}...");
+        SetBusy(true, L.T("Loading hosts configuration from {0}...", m.DisplayTitle));
         try
         {
             var cfg = await _ctx.Pool.CallAsync(m, interactive: true,
                 c => c.GetHostsConfigAsync(new Empty()).ResponseAsync);
             ApplyConfig(cfg);
-            StatusText.Text = $"Loaded {cfg.Path} from {m.DisplayTitle}.";
+            StatusText.Text = L.T("Loaded {0} from {1}.", cfg.Path, m.DisplayTitle);
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Load failed: {AgentErrors.Describe(ex)}";
+            StatusText.Text = L.T("Load failed: {0}", AgentErrors.Describe(ex));
         }
         finally
         {
@@ -106,7 +107,7 @@ public partial class HostsBlockerView : UserControl
     private void ApplyConfig(HostsConfig cfg)
     {
         _loadedHash = cfg.RawHash ?? "";
-        HostsPathText.Text = $"Path: {cfg.Path} ({cfg.OsFamily})";
+        HostsPathText.Text = L.T("Path: {0} ({1})", cfg.Path, cfg.OsFamily);
         EncodingText.Text = $"{cfg.Encoding} · {cfg.Newline}";
 
         ElevationText.Text = cfg.IsElevated ? "Elevated (admin/root)" : "Not elevated (read-only)";
@@ -119,11 +120,11 @@ public partial class HostsBlockerView : UserControl
 
         ListenerSummaryText.Text = cfg.Listener?.Summary is { Length: > 0 } s
             ? s
-            : "Listener off (blocked domains map to 0.0.0.0; ports 80/443 are not bound).";
+            : L.T("Listener off (blocked domains map to 0.0.0.0; ports 80/443 are not bound).");
         if (cfg.Listener?.Warnings.Count > 0)
             ListenerSummaryText.Text += "  ⚠ " + string.Join(" ", cfg.Listener.Warnings);
 
-        BackupPathText.Text = string.IsNullOrWhiteSpace(cfg.LastBackupPath) ? "" : $"Last backup: {cfg.LastBackupPath}";
+        BackupPathText.Text = string.IsNullOrWhiteSpace(cfg.LastBackupPath) ? "" : L.T("Last backup: {0}", cfg.LastBackupPath);
 
         _domains.Clear();
         foreach (var d in cfg.Domains) _domains.Add(d);
@@ -131,7 +132,7 @@ public partial class HostsBlockerView : UserControl
         RawHostsBox.Text = cfg.RawText ?? "";
 
         if (!string.IsNullOrWhiteSpace(cfg.BlockError))
-            StatusText.Text = $"⚠ Managed block warning: {cfg.BlockError}";
+            StatusText.Text = L.T("⚠ Managed block warning: {0}", cfg.BlockError);
     }
 
     private void OnNewDomainKeyDown(object sender, KeyEventArgs e)
@@ -164,7 +165,7 @@ public partial class HostsBlockerView : UserControl
             }
         }
         NewDomainBox.Text = "";
-        StatusText.Text = added > 0 ? $"Added {added} domain(s) to the list (click Save blocklist to apply)." : "Domain(s) already in the list.";
+        StatusText.Text = added > 0 ? L.T("Added {0} domain(s) to the list (click Save blocklist to apply).", added) : L.T("Domain(s) already in the list.");
     }
 
     private void OnRemoveDomainClick(object sender, RoutedEventArgs e)
@@ -172,7 +173,7 @@ public partial class HostsBlockerView : UserControl
         var selected = DomainsList.SelectedItems.Cast<string>().ToList();
         if (selected.Count == 0) return;
         foreach (var s in selected) _domains.Remove(s);
-        StatusText.Text = $"Removed {selected.Count} domain(s) (click Save blocklist to apply).";
+        StatusText.Text = L.T("Removed {0} domain(s) (click Save blocklist to apply).", selected.Count);
     }
 
     private static readonly Dictionary<string, string[]> Presets = new(StringComparer.OrdinalIgnoreCase)
@@ -195,7 +196,7 @@ public partial class HostsBlockerView : UserControl
             }
         }
         StatusText.Text = added > 0
-            ? $"Added {added} '{key}' preset domain(s) (click Save blocklist to apply)."
+            ? L.T("Added {0} '{1}' preset domain(s) (click Save blocklist to apply).", added, key)
             : $"All '{key}' preset domains are already in the list.";
     }
 
@@ -211,7 +212,7 @@ public partial class HostsBlockerView : UserControl
             ? string.Join(Environment.NewLine, _domains)
             : System.Text.Json.JsonSerializer.Serialize(_domains.ToList(), new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
         System.IO.File.WriteAllText(dlg.FileName, text);
-        StatusText.Text = $"Exported {_domains.Count} domain(s) to {dlg.FileName}.";
+        StatusText.Text = L.T("Exported {0} domain(s) to {1}.", _domains.Count, dlg.FileName);
     }
 
     private void OnImportBlocklistClick(object sender, RoutedEventArgs e)
@@ -239,7 +240,7 @@ public partial class HostsBlockerView : UserControl
         }
         StatusText.Text = errors.Count > 0
             ? $"Imported {added} domain(s); {errors.Count} invalid entry(s) skipped."
-            : $"Imported {added} domain(s) (click Save blocklist to apply).";
+            : L.T("Imported {0} domain(s) (click Save blocklist to apply).", added);
     }
 
     private void OnDryRunBlocklistClick(object sender, RoutedEventArgs e) => _ = SaveBlocklistAsync(dryRun: true);
@@ -248,7 +249,7 @@ public partial class HostsBlockerView : UserControl
     private async Task SaveBlocklistAsync(bool dryRun)
     {
         if (_ctx is null || CurrentTarget is not { } m || _busy) return;
-        SetBusy(true, dryRun ? "Checking blocklist changes..." : $"Saving blocklist to {m.DisplayTitle}...");
+        SetBusy(true, dryRun ? L.T("Checking blocklist changes...") : L.T("Saving blocklist to {0}...", m.DisplayTitle));
         try
         {
             var req = new HostsBlocklistRequest
@@ -266,7 +267,7 @@ public partial class HostsBlockerView : UserControl
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Save failed: {AgentErrors.Describe(ex)}";
+            StatusText.Text = L.T("Save failed: {0}", AgentErrors.Describe(ex));
         }
         finally
         {
@@ -290,7 +291,7 @@ public partial class HostsBlockerView : UserControl
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Listener update failed: {AgentErrors.Describe(ex)}";
+            StatusText.Text = L.T("Listener update failed: {0}", AgentErrors.Describe(ex));
         }
         finally
         {
@@ -301,7 +302,7 @@ public partial class HostsBlockerView : UserControl
     private async void OnValidateRawClick(object sender, RoutedEventArgs e)
     {
         if (_ctx is null || CurrentTarget is not { } m || _busy) return;
-        SetBusy(true, "Validating hosts file syntax...");
+        SetBusy(true, L.T("Validating hosts file syntax..."));
         try
         {
             var res = await _ctx.Pool.CallAsync(m, interactive: true,
@@ -315,7 +316,7 @@ public partial class HostsBlockerView : UserControl
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Validation failed: {AgentErrors.Describe(ex)}";
+            StatusText.Text = L.T("Validation failed: {0}", AgentErrors.Describe(ex));
         }
         finally
         {
@@ -326,7 +327,7 @@ public partial class HostsBlockerView : UserControl
     private async void OnSaveRawClick(object sender, RoutedEventArgs e)
     {
         if (_ctx is null || CurrentTarget is not { } m || _busy) return;
-        SetBusy(true, $"Saving raw hosts file on {m.DisplayTitle}...");
+        SetBusy(true, L.T("Saving raw hosts file on {0}...", m.DisplayTitle));
         try
         {
             var res = await _ctx.Pool.CallAsync(m, interactive: true,
@@ -342,7 +343,7 @@ public partial class HostsBlockerView : UserControl
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Save raw failed: {AgentErrors.Describe(ex)}";
+            StatusText.Text = L.T("Save raw failed: {0}", AgentErrors.Describe(ex));
         }
         finally
         {
@@ -356,7 +357,7 @@ public partial class HostsBlockerView : UserControl
         var checkedTargets = _targets.Where(t => t.IsChecked).Select(t => t.Profile).ToList();
         if (checkedTargets.Count == 0)
         {
-            StatusText.Text = "Check one or more endpoints in the Multi-endpoint push list first.";
+            StatusText.Text = L.T("Check one or more endpoints in the Multi-endpoint push list first.");
             return;
         }
 
@@ -366,7 +367,7 @@ public partial class HostsBlockerView : UserControl
         var loopback = LoopbackIpBox.Text.Trim();
         var domains = _domains.ToList();
 
-        SetBusy(true, $"Pushing blocklist ({domains.Count} domains) to {checkedTargets.Count} endpoint(s)...");
+        SetBusy(true, L.T("Pushing blocklist ({0} domains) to {1} endpoint(s)...", domains.Count, checkedTargets.Count));
         var ok = 0;
         var fail = 0;
         foreach (var target in checkedTargets)
@@ -397,7 +398,7 @@ public partial class HostsBlockerView : UserControl
                 _ctx.Log("ALERT", $"[{target.DisplayTitle}] Hosts push failed: {AgentErrors.Describe(ex)}");
             }
         }
-        StatusText.Text = $"Multi-endpoint push finished: {ok} succeeded, {fail} failed.";
+        StatusText.Text = L.T("Multi-endpoint push finished: {0} succeeded, {1} failed.", ok, fail);
         SetBusy(false);
     }
 

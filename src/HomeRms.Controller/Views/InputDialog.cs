@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views;
 
@@ -44,7 +45,7 @@ public sealed class InputDialog : Window
         var ok = new Button { Content = "OK", MinWidth = 80, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
         ok.Click += (_, _) => Accept();
-        var cancel = new Button { Content = "Cancel", MinWidth = 80, IsCancel = true };
+        var cancel = new Button { Content = L.T("Cancel"), MinWidth = 80, IsCancel = true };
         cancel.SetResourceReference(StyleProperty, "GhostButton");
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);

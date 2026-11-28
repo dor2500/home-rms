@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using HomeRms.Controller.Services;
 using HomeRms.Shared.Security;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -44,7 +45,7 @@ public partial class MainWindow
         {
             // Fail closed: if the lock configuration cannot be read, lock the console.
             TwoFactorStore.LogSecurityEvent($"Startup lock config unreadable: {ex.Message}");
-            ShowLockOverlay($"Security settings could not be read ({ex.Message}).");
+            ShowLockOverlay(L.T("Security settings could not be read ({0}).", ex.Message));
             return;
         }
         if (TwoFactorStore.ControllerLoadWarning is { } warning)
@@ -115,7 +116,7 @@ public partial class MainWindow
             var cfg = TwoFactorStore.LoadController();
             MasterPasswordUnlockPanel.Visibility = TwoFactorStore.HasMasterPassword(cfg) ? Visibility.Visible : Visibility.Collapsed;
             var days = Math.Clamp(cfg.RememberDays <= 0 ? 30 : cfg.RememberDays, 1, 365);
-            RememberDeviceCheck.Content = $"Remember this device for {days} days (skip startup lock)";
+            RememberDeviceCheck.Content = L.T("Remember this device for {0} days (skip startup lock)", days);
             UpdateThrottleUi(cfg, null);
 
             if (!cfg.AllowPasskey)
@@ -123,13 +124,13 @@ public partial class MainWindow
                 _helloAvailable = false;
                 _helloAutoPromptPending = false;
                 HelloUnlockButton.Visibility = Visibility.Collapsed;
-                HelloStatusText.Text = "Windows Hello unlock is turned off in the security settings.";
+                HelloStatusText.Text = L.T("Windows Hello unlock is turned off in the security settings.");
                 return;
             }
 
             HelloUnlockButton.Visibility = Visibility.Visible;
             HelloUnlockButton.IsEnabled = false;
-            HelloStatusText.Text = "Checking Windows Hello...";
+            HelloStatusText.Text = L.T("Checking Windows Hello...");
 
             var availability = await WindowsHelloService.CheckAvailabilityAsync();
             if (!IsConsoleLocked) return;
@@ -138,7 +139,7 @@ public partial class MainWindow
             HelloUnlockButton.IsEnabled = _helloAvailable && !_helloBusy;
             HelloStatusText.Text = availability.IsAvailable
                 ? "Fingerprint, face or Windows Hello PIN."
-                : $"Windows Hello unavailable: {availability.Description}.";
+                : L.T("Windows Hello unavailable: {0}.", availability.Description);
 
             if (availability.IsAvailable && autoPrompt)
                 TryAutoPromptHello();
@@ -151,8 +152,8 @@ public partial class MainWindow
             _helloAvailable = false;
             _helloAutoPromptPending = false;
             HelloUnlockButton.IsEnabled = false;
-            HelloStatusText.Text = $"Security configuration error ({ex.GetType().Name}): {ex.Message}";
-            SetLockStatus($"Security settings could not be read ({ex.Message}).", warn: true);
+            HelloStatusText.Text = L.T("Security configuration error ({0}): {1}", ex.GetType().Name, ex.Message);
+            SetLockStatus(L.T("Security settings could not be read ({0}).", ex.Message), warn: true);
             TwoFactorStore.LogSecurityEvent($"RefreshLockOverlayAsync failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
@@ -185,13 +186,13 @@ public partial class MainWindow
 
         _helloBusy = true;
         HelloUnlockButton.IsEnabled = false;
-        HelloStatusText.Text = "Waiting for Windows Hello...";
+        HelloStatusText.Text = L.T("Waiting for Windows Hello...");
         try
         {
             if (!TwoFactorStore.LoadController().AllowPasskey)
             {
                 _helloAvailable = false;
-                HelloStatusText.Text = "Windows Hello unlock is turned off in the security settings.";
+                HelloStatusText.Text = L.T("Windows Hello unlock is turned off in the security settings.");
                 return;
             }
 
@@ -202,13 +203,13 @@ public partial class MainWindow
                 CompleteUnlock("Windows Hello");
                 return;
             }
-            HelloStatusText.Text = $"{result.Message} Retry with the button above or use another method below.";
+            HelloStatusText.Text = L.T("{0} Retry with the button above or use another method below.", result.Message);
             TwoFactorStore.LogSecurityEvent($"Windows Hello unlock not verified: {result.Result?.ToString() ?? "error"} ({result.Message})");
         }
         catch (Exception ex)
         {
             if (!IsConsoleLocked) return;
-            HelloStatusText.Text = $"Windows Hello error ({ex.GetType().Name}): {ex.Message}";
+            HelloStatusText.Text = L.T("Windows Hello error ({0}): {1}", ex.GetType().Name, ex.Message);
             TwoFactorStore.LogSecurityEvent($"Windows Hello unlock failed: {ex.GetType().Name}: {ex.Message}");
         }
         finally
@@ -251,7 +252,7 @@ public partial class MainWindow
             var input = UnlockPinBox.Password;
             if (string.IsNullOrWhiteSpace(input))
             {
-                SetLockStatus("Enter the 6-digit authenticator code or a backup code.", warn: true);
+                SetLockStatus(L.T("Enter the 6-digit authenticator code or a backup code."), warn: true);
                 FocusLockInput();
                 return;
             }
@@ -261,19 +262,19 @@ public partial class MainWindow
                 if (usedBackup)
                 {
                     TwoFactorStore.SaveController(updated);
-                    StatusText.Text = $"Backup code used. {updated.BackupCodes?.Count ?? 0} backup code(s) remain.";
+                    StatusText.Text = L.T("Backup code used. {0} backup code(s) remain.", updated.BackupCodes?.Count ?? 0);
                 }
                 CompleteUnlock(usedBackup ? "a backup code" : "an authenticator code");
             }
             else
             {
                 UnlockPinBox.Clear();
-                RecordUnlockFailure(cfg, "Invalid authenticator or backup code.");
+                RecordUnlockFailure(cfg, L.T("Invalid authenticator or backup code."));
             }
         }
         catch (Exception ex)
         {
-            SetLockStatus($"Security settings error ({ex.GetType().Name}): {ex.Message}", warn: true);
+            SetLockStatus(L.T("Security settings error ({0}): {1}", ex.GetType().Name, ex.Message), warn: true);
             TwoFactorStore.LogSecurityEvent($"Dashboard unlock failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
@@ -294,14 +295,14 @@ public partial class MainWindow
             var password = UnlockPasswordBox.Password;
             if (string.IsNullOrEmpty(password))
             {
-                SetLockStatus("Enter your master password.", warn: true);
+                SetLockStatus(L.T("Enter your master password."), warn: true);
                 UnlockPasswordBox.Focus();
                 return;
             }
 
             _unlockBusy = true;
             UpdateThrottleUi(cfg, null);
-            SetLockStatus("Verifying password...", warn: false);
+            SetLockStatus(L.T("Verifying password..."), warn: false);
             bool ok;
             try
             {
@@ -320,14 +321,14 @@ public partial class MainWindow
             else
             {
                 UnlockPasswordBox.Clear();
-                RecordUnlockFailure(TwoFactorStore.LoadController(), "Incorrect master password.");
+                RecordUnlockFailure(TwoFactorStore.LoadController(), L.T("Incorrect master password."));
                 UnlockPasswordBox.Focus();
             }
         }
         catch (Exception ex)
         {
             if (!IsConsoleLocked) return;
-            SetLockStatus($"Security settings error ({ex.GetType().Name}): {ex.Message}", warn: true);
+            SetLockStatus(L.T("Security settings error ({0}): {1}", ex.GetType().Name, ex.Message), warn: true);
             TwoFactorStore.LogSecurityEvent($"Master password unlock failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
@@ -345,7 +346,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            SetLockStatus($"Could not complete unlock ({ex.GetType().Name}): {ex.Message}", warn: true);
+            SetLockStatus(L.T("Could not complete unlock ({0}): {1}", ex.GetType().Name, ex.Message), warn: true);
             TwoFactorStore.LogSecurityEvent($"CompleteUnlock failed: {ex.GetType().Name}: {ex.Message}");
             return;
         }
@@ -386,7 +387,7 @@ public partial class MainWindow
         {
             _lockThrottleUntilUtc = DateTime.UtcNow + wait;
             var prefix = failureMessage is null ? "" : failureMessage + " ";
-            SetLockStatus($"{prefix}Too many failed attempts. Code and password entry are paused for {FormatWait(wait)}.", warn: true);
+            SetLockStatus(L.T("{0}Too many failed attempts. Code and password entry are paused for {1}.", prefix, FormatWait(wait)), warn: true);
             if (_lockThrottleTimer is null)
             {
                 _lockThrottleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -415,12 +416,12 @@ public partial class MainWindow
         var remaining = _lockThrottleUntilUtc - DateTime.UtcNow;
         if (remaining > TimeSpan.Zero)
         {
-            SetLockStatus($"Too many failed attempts. Code and password entry are paused for {FormatWait(remaining)}.", warn: true);
+            SetLockStatus(L.T("Too many failed attempts. Code and password entry are paused for {0}.", FormatWait(remaining)), warn: true);
             return;
         }
         _lockThrottleTimer?.Stop();
         UpdateThrottleUi(TwoFactorStore.LoadController(), null);
-        SetLockStatus("You can try again now.", warn: false);
+        SetLockStatus(L.T("You can try again now."), warn: false);
         FocusLockInput();
     }
 
@@ -483,12 +484,12 @@ public partial class MainWindow
             SecurityDiagText.Text = BuildSecurityDiagnostics(cfg, "checking...", null);
             var hello = await WindowsHelloService.CheckAvailabilityAsync();
             cfg = TwoFactorStore.LoadController();
-            var helloText = hello.Description + (cfg.AllowPasskey ? "" : " (unlock with Windows Hello turned off)");
+            var helloText = hello.Description + (cfg.AllowPasskey ? "" : L.T(" (unlock with Windows Hello turned off)"));
             SecurityDiagText.Text = BuildSecurityDiagnostics(cfg, helloText, hello);
         }
         catch (Exception ex)
         {
-            SecurityDiagText.Text = $"Security diagnostics unavailable ({ex.GetType().Name}): {ex.Message}";
+            SecurityDiagText.Text = L.T("Security diagnostics unavailable ({0}): {1}", ex.GetType().Name, ex.Message);
             TwoFactorStore.LogSecurityEvent($"RefreshSecuritySectionAsync failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
@@ -512,8 +513,8 @@ public partial class MainWindow
             ? "yes (Administrator / requireAdministrator)"
             : "no (standard user)";
         var throttle = TwoFactorStore.GetUnlockDelayRemaining(cfg) is var w && w > TimeSpan.Zero
-            ? $"\nUnlock throttle:  paused for {FormatWait(w)}"
-            : cfg.FailedUnlockAttempts > 0 ? $"\nFailed attempts:  {cfg.FailedUnlockAttempts}" : "";
+            ? L.T("\nUnlock throttle:  paused for {0}", FormatWait(w))
+            : cfg.FailedUnlockAttempts > 0 ? L.T("\nFailed attempts:  {0}", cfg.FailedUnlockAttempts) : "";
         return
             $"Windows Hello:    {helloStatus}\n" +
             $"Hello raw state:  {rawState}\n" +
@@ -547,7 +548,7 @@ public partial class MainWindow
     private void OnForgetDeviceClick(object sender, RoutedEventArgs e)
     {
         TwoFactorStore.SaveController(TwoFactorStore.ForgetDevice(TwoFactorStore.LoadController(), LocalDeviceId));
-        StatusText.Text = "This device is no longer remembered; the startup lock applies again.";
+        StatusText.Text = L.T("This device is no longer remembered; the startup lock applies again.");
         _ = RefreshSecuritySectionAsync();
     }
 
@@ -555,13 +556,13 @@ public partial class MainWindow
     {
         TestHelloButton.IsEnabled = false;
         TestHelloResultText.Visibility = Visibility.Visible;
-        TestHelloResultText.Text = "Waiting for Windows Hello...";
+        TestHelloResultText.Text = L.T("Waiting for Windows Hello...");
         try
         {
             var result = await WindowsHelloService.VerifyAsync(this, "Test Windows Hello for Home RMS");
             TestHelloResultText.Text = result.IsVerified
-                ? "Test passed: Windows Hello verified your identity."
-                : $"Test result: {result.Message}";
+                ? L.T("Test passed: Windows Hello verified your identity.")
+                : L.T("Test result: {0}", result.Message);
         }
         finally
         {
@@ -575,12 +576,12 @@ public partial class MainWindow
         var newPassword = NewMasterPasswordBox.Password;
         if (newPassword.Length < TwoFactorStore.MasterPasswordMinLength)
         {
-            ShowMasterPasswordStatus($"The master password must be at least {TwoFactorStore.MasterPasswordMinLength} characters.", warn: true);
+            ShowMasterPasswordStatus(L.T("The master password must be at least {0} characters.", TwoFactorStore.MasterPasswordMinLength), warn: true);
             return;
         }
         if (!string.Equals(newPassword, ConfirmMasterPasswordBox.Password, StringComparison.Ordinal))
         {
-            ShowMasterPasswordStatus("The new password and its confirmation do not match.", warn: true);
+            ShowMasterPasswordStatus(L.T("The new password and its confirmation do not match."), warn: true);
             return;
         }
 
@@ -592,13 +593,13 @@ public partial class MainWindow
                 ShowMasterPasswordStatus(message, warn: true);
                 return;
             }
-            ShowMasterPasswordStatus("Saving password...", warn: false);
+            ShowMasterPasswordStatus(L.T("Saving password..."), warn: false);
             var hadPassword = TwoFactorStore.HasMasterPassword(TwoFactorStore.LoadController());
             var updated = await Task.Run(() => TwoFactorStore.SetMasterPassword(TwoFactorStore.LoadController(), newPassword));
             TwoFactorStore.SaveController(updated);
             TwoFactorStore.LogSecurityEvent(hadPassword ? "Master password changed." : "Master password set.");
             ClearAboutSecretInputs();
-            ShowMasterPasswordStatus(hadPassword ? "Master password changed." : "Master password set. It now appears as an unlock option.", warn: false);
+            ShowMasterPasswordStatus(hadPassword ? L.T("Master password changed.") : L.T("Master password set. It now appears as an unlock option."), warn: false);
         });
     }
 
@@ -607,7 +608,7 @@ public partial class MainWindow
         if (_aboutSecurityBusy) return;
         if (!TwoFactorStore.HasMasterPassword(TwoFactorStore.LoadController()))
         {
-            ShowMasterPasswordStatus("No master password is set.", warn: false);
+            ShowMasterPasswordStatus(L.T("No master password is set."), warn: false);
             return;
         }
 
@@ -622,7 +623,7 @@ public partial class MainWindow
             TwoFactorStore.SaveController(TwoFactorStore.ClearMasterPassword(TwoFactorStore.LoadController()));
             TwoFactorStore.LogSecurityEvent("Master password removed.");
             ClearAboutSecretInputs();
-            ShowMasterPasswordStatus("Master password removed.", warn: false);
+            ShowMasterPasswordStatus(L.T("Master password removed."), warn: false);
         });
     }
 
@@ -637,7 +638,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            ShowMasterPasswordStatus($"Could not update the master password: {ex.Message}", warn: true);
+            ShowMasterPasswordStatus(L.T("Could not update the master password: {0}", ex.Message), warn: true);
         }
         finally
         {
@@ -657,16 +658,16 @@ public partial class MainWindow
         if (string.IsNullOrEmpty(input))
         {
             if (!cfg.AllowPasskey)
-                return (false, "Enter your current master password, authenticator code or backup code.");
+                return (false, L.T("Enter your current master password, authenticator code or backup code."));
             var hello = await WindowsHelloService.VerifyAsync(this, "Verify your identity to change the Home RMS master password");
             return hello.IsVerified
                 ? (true, "")
-                : (false, $"{hello.Message} Enter your current password or an authenticator code instead.");
+                : (false, L.T("{0} Enter your current password or an authenticator code instead.", hello.Message));
         }
 
         var wait = TwoFactorStore.GetUnlockDelayRemaining(cfg);
         if (wait > TimeSpan.Zero)
-            return (false, $"Too many failed attempts. Try again in {FormatWait(wait)}.");
+            return (false, L.T("Too many failed attempts. Try again in {0}.", FormatWait(wait)));
 
         if (TwoFactorStore.HasMasterPassword(cfg) &&
             await Task.Run(() => TwoFactorStore.VerifyMasterPassword(cfg, input)))
@@ -686,7 +687,7 @@ public partial class MainWindow
         TwoFactorStore.SaveController(failed);
         TwoFactorStore.LogSecurityEvent($"Re-authentication for a security change failed; consecutive failures: {failed.FailedUnlockAttempts}");
         CurrentFactorBox.Clear();
-        return (false, "The current password or code is incorrect.");
+        return (false, L.T("The current password or code is incorrect."));
     }
 
     private void ShowMasterPasswordStatus(string message, bool warn)

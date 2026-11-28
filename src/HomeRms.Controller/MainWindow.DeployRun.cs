@@ -12,6 +12,7 @@ using HomeRms.Controller.Services;
 using HomeRms.Controller.Views.Deploy;
 using HomeRms.Shared.Protocol;
 using HomeRms.Shared.Server;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -27,7 +28,7 @@ public partial class MainWindow
     private void InitializeInstallView()
     {
         InstallV.OptionsChanged += (_, _) => RegenerateScript();
-        InstallV.CopyScriptBtn.Click += (_, _) => CopyText(InstallV.ScriptBox.Text, () => InstallV.CopyScriptText.Text = "Copied!");
+        InstallV.CopyScriptBtn.Click += (_, _) => CopyText(InstallV.ScriptBox.Text, () => InstallV.CopyScriptText.Text = L.T("Copied!"));
         InstallV.DownloadScriptBtn.Click += OnDownloadScriptClick;
         InstallV.DeployBtn.Click += OnDeploySelectedWingetClick;
         InstallV.CancelBtn.Click += OnCancelWingetDeployClick;
@@ -84,7 +85,7 @@ public partial class MainWindow
         if (apps.Count == 0)
         {
             InstallV.ScriptBox.Text = "";
-            InstallV.ScriptNote.Text = "Select at least one app to generate a script.";
+            InstallV.ScriptNote.Text = L.T("Select at least one app to generate a script.");
             InstallV.ScriptNote.Foreground = Themes.Palette.Get("DeployMutedTextBrush");
             return;
         }
@@ -100,8 +101,8 @@ public partial class MainWindow
             };
             InstallV.ScriptNote.Text = tab switch
             {
-                InstallTab.Batch => $"{apps.Count} app(s). Save as .bat and run it; use an elevated prompt for machine-scope installs.",
-                InstallTab.PowerShell => $"{apps.Count} app(s). Paste into PowerShell or save as .ps1; use an elevated session for machine-scope installs.",
+                InstallTab.Batch => L.T("{0} app(s). Save as .bat and run it; use an elevated prompt for machine-scope installs.", apps.Count),
+                InstallTab.PowerShell => L.T("{0} app(s). Paste into PowerShell or save as .ps1; use an elevated session for machine-scope installs.", apps.Count),
                 _ => $"{apps.Count} package(s). Run: winget import -i winget-import.json --accept-package-agreements --accept-source-agreements (scope and advanced options are not part of the import format).",
             };
             InstallV.ScriptNote.Foreground = Themes.Palette.Get("DeployMutedTextBrush");
@@ -109,10 +110,10 @@ public partial class MainWindow
         catch (ArgumentException ex)
         {
             InstallV.ScriptBox.Text = "";
-            InstallV.ScriptNote.Text = $"Cannot generate this script: {ex.Message}";
+            InstallV.ScriptNote.Text = L.T("Cannot generate this script: {0}", ex.Message);
             InstallV.ScriptNote.Foreground = Themes.Palette.Danger;
         }
-        InstallV.CopyScriptText.Text = "Copy to clipboard";
+        InstallV.CopyScriptText.Text = L.T("Copy to clipboard");
     }
 
     private void OnDownloadScriptClick(object sender, RoutedEventArgs e)
@@ -127,7 +128,7 @@ public partial class MainWindow
         };
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Save install script",
+            Title = L.T("Save install script"),
             FileName = InstallV.ActiveTab == InstallTab.WingetImport ? "winget-import.json" : "homerms-install" + ext,
             DefaultExt = ext,
             Filter = filter + "|All files (*.*)|*.*",
@@ -137,12 +138,12 @@ public partial class MainWindow
         try
         {
             File.WriteAllText(dlg.FileName, text, encoding);
-            StatusText.Text = $"Saved {Path.GetFileName(dlg.FileName)}.";
-            InstallV.ScriptNote.Text = $"Saved to {dlg.FileName}";
+            StatusText.Text = L.T("Saved {0}.", Path.GetFileName(dlg.FileName));
+            InstallV.ScriptNote.Text = L.T("Saved to {0}", dlg.FileName);
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Could not save the script: {ex.Message}";
+            StatusText.Text = L.T("Could not save the script: {0}", ex.Message);
         }
     }
 
@@ -154,14 +155,14 @@ public partial class MainWindow
         // Linux endpoints are listed for Update All (Linux agents) and skipped by winget app deploys.
         foreach (var m in _machines.Where(m => m.IsWindows || m.Kind == EndpointKind.Linux || m.IsLinuxAgent))
         {
-            var mode = IsLinuxAgent(m) ? "Linux agent · Update All only"
+            var mode = IsLinuxAgent(m) ? L.T("Linux agent · Update All only")
                 : m.IsAgentless ? "WinRM" : m.Kind != EndpointKind.Linux ? "agent" : "SSH · not supported";
             var state = m.IsConnected ? "connected" : m.IsOnline ? "online" : "offline";
             _deployTargets.Add(new DeployTarget { Profile = m, Detail = $"  {mode} · {state}", IsChecked = wasChecked.Contains(m) });
         }
         InstallV.TargetHint.Text = _deployTargets.Count == 0
-            ? "No saved Windows endpoints: deploys go to the connected session."
-            : "Nothing checked = the connected (or selected WinRM) endpoint. Check several to deploy to each in turn. Update All upgrades every installed package.";
+            ? L.T("No saved Windows endpoints: deploys go to the connected session.")
+            : L.T("Nothing checked = the connected (or selected WinRM) endpoint. Check several to deploy to each in turn. Update All upgrades every installed package.");
     }
 
     private async Task<List<WingetTarget>?> ResolveWingetTargetsAsync()
@@ -210,7 +211,7 @@ public partial class MainWindow
         var items = _selectedApps.Where(i => WingetRules.IsValidPackageId(i.Id)).ToList();
         if (items.Count == 0)
         {
-            StatusText.Text = "Select at least one app to deploy.";
+            StatusText.Text = L.T("Select at least one app to deploy.");
             return;
         }
 
@@ -221,7 +222,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Could not resolve deployment targets: {ex.Message}";
+            StatusText.Text = L.T("Could not resolve deployment targets: {0}", ex.Message);
             return;
         }
         if (targets is null || targets.Count == 0) return;
@@ -231,7 +232,7 @@ public partial class MainWindow
         targets = targets.Except(nonWindows).ToList();
         if (targets.Count == 0)
         {
-            StatusText.Text = "None of the checked endpoints runs Windows: app deploys use winget.";
+            StatusText.Text = L.T("None of the checked endpoints runs Windows: app deploys use winget.");
             return;
         }
         var targetCount = targets.Count;
@@ -296,7 +297,7 @@ public partial class MainWindow
                 var list = outcomes[item];
                 var reported = list.Select(o => o.Target).ToHashSet();
                 foreach (var t in targets.Where(t => !reported.Contains(t.Label)))
-                    list.Add(new WingetOutcome(t.Label, DeployItemStatus.Cancelled, "Not run (cancelled)"));
+                    list.Add(new WingetOutcome(t.Label, DeployItemStatus.Cancelled, L.T("Not run (cancelled)")));
 
                 var status = list.Any(o => o.Status == DeployItemStatus.Failed) ? DeployItemStatus.Failed
                     : list.Any(o => o.Status == DeployItemStatus.Cancelled) ? DeployItemStatus.Cancelled
@@ -324,7 +325,7 @@ public partial class MainWindow
             DeployStatusBadge.Text = wasCancelled ? "CANCELLED" : failed > 0 ? "COMPLETED WITH ERRORS" : "COMPLETE";
             var summary = $"Finished: {ok} installed, {skipped} up to date, {failed} failed, {cancelled} cancelled.";
             DeployLog("winget", null, summary);
-            StatusText.Text = $"Winget deployment {summary}";
+            StatusText.Text = L.T("Winget deployment {0}", summary);
         }
     }
 
@@ -341,7 +342,7 @@ public partial class MainWindow
             var conn = await ResolveAgentConnectionAsync(target.Profile, ct);
             if (conn is null)
             {
-                failure = "Not connected to an agent.";
+                failure = L.T("Not connected to an agent.");
                 return;
             }
 
@@ -415,7 +416,7 @@ public partial class MainWindow
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Unimplemented)
         {
-            failure = "This agent does not support RunWinget; update the agent to v2.1 or newer.";
+            failure = L.T("This agent does not support RunWinget; update the agent to v2.1 or newer.");
         }
         catch (RpcException ex)
         {
@@ -430,7 +431,7 @@ public partial class MainWindow
             DeployLog(target.Label, null, failure);
         foreach (var item in all.Where(i => !finished.Contains(i.Id)))
             record(item, target.Label, failure is null ? DeployItemStatus.Failed : failureStatus,
-                failure ?? "The agent ended the stream without a result for this package.");
+                failure ?? L.T("The agent ended the stream without a result for this package."));
     }
 
     /// <summary>The live session when it is this endpoint, else a pooled + paired connection; null when there is neither.</summary>
@@ -565,7 +566,7 @@ public partial class MainWindow
         var pending = _deployFiles.Where(f => f.DeployStatus is DeployItemStatus.Pending).ToList();
         if (pending.Count == 0)
         {
-            StatusText.Text = "No pending files: drop installers/scripts here or use Browse.";
+            StatusText.Text = L.T("No pending files: drop installers/scripts here or use Browse.");
             return;
         }
 

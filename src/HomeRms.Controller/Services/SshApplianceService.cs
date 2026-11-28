@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HomeRms.Controller.Models;
 using Renci.SshNet;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -67,7 +68,7 @@ public sealed class SshApplianceService
             }
             catch (Exception ex) when (profile.Kind is EndpointKind.HomeAssistant or EndpointKind.WebService && string.IsNullOrWhiteSpace(profile.Username))
             {
-                return new ApplianceMetrics(pingOk, latency, pingOk ? "Ping OK (HTTP down)" : ex.Message, 0, 0, "--", "Unreachable");
+                return new ApplianceMetrics(pingOk, latency, pingOk ? L.T("Ping OK (HTTP down)") : ex.Message, 0, 0, "--", L.T("Unreachable"));
             }
         }
 
@@ -98,7 +99,7 @@ public sealed class SshApplianceService
             catch { }
         }
 
-        return new ApplianceMetrics(pingOk, latency, pingOk ? "ICMP Reachable" : "Offline", 0, 0, "--", "--");
+        return new ApplianceMetrics(pingOk, latency, pingOk ? L.T("ICMP Reachable") : L.T("Offline"), 0, 0, "--", "--");
     }
 
     public Task<(bool Ok, string Output)> ExecuteSshAsync(MachineProfile profile, string command, CancellationToken ct = default)

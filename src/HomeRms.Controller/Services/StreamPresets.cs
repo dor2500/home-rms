@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using HomeRms.Shared.Network;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -31,27 +32,27 @@ public static class StreamPresets
 
     public static string Label(StreamPreset p) => p switch
     {
-        StreamPreset.LanHighQuality => "LAN High Quality",
-        StreamPreset.Balanced => "Balanced",
-        StreamPreset.LowBandwidth => "Low Bandwidth",
-        _ => "Custom",
+        StreamPreset.LanHighQuality => L.T("LAN High Quality"),
+        StreamPreset.Balanced => L.T("Balanced"),
+        StreamPreset.LowBandwidth => L.T("Low Bandwidth"),
+        _ => L.T("Custom"),
     };
 
     /// <summary>Short form for the status line.</summary>
     public static string ShortLabel(StreamPreset p) => p switch
     {
         StreamPreset.LanHighQuality => "LAN HQ",
-        StreamPreset.Balanced => "Balanced",
-        StreamPreset.LowBandwidth => "Low BW",
-        _ => "Custom",
+        StreamPreset.Balanced => L.T("Balanced"),
+        StreamPreset.LowBandwidth => L.T("Low BW"),
+        _ => L.T("Custom"),
     };
 
     public static string Description(StreamPreset p) => p switch
     {
-        StreamPreset.LanHighQuality => "60 fps, JPEG 95, native resolution, 4:4:4 colour; still areas become pixel-exact (lossless) after 120 ms",
-        StreamPreset.Balanced => "30 fps, JPEG 85, native resolution, 4:4:4 colour",
-        StreamPreset.LowBandwidth => "15 fps, JPEG 65, at most 1280 px wide, 4:2:0 colour",
-        _ => "Your own FPS / JPEG quality / resolution",
+        StreamPreset.LanHighQuality => L.T("60 fps, JPEG 95, native resolution, 4:4:4 colour; still areas become pixel-exact (lossless) after 120 ms"),
+        StreamPreset.Balanced => L.T("30 fps, JPEG 85, native resolution, 4:4:4 colour"),
+        StreamPreset.LowBandwidth => L.T("15 fps, JPEG 65, at most 1280 px wide, 4:2:0 colour"),
+        _ => L.T("Your own FPS / JPEG quality / resolution"),
     };
 
     /// <summary>

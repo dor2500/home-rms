@@ -7,6 +7,7 @@ using Grpc.Core;
 using HomeRms.Controller.Models;
 using HomeRms.Controller.Themes;
 using HomeRms.Shared.Network;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -41,21 +42,21 @@ public static class EndpointAddress
     {
         error = "";
         host = host?.Trim() ?? "";
-        if (host.Length == 0) { error = "Enter a computer name or IP address."; return false; }
+        if (host.Length == 0) { error = L.T("Enter a computer name or IP address."); return false; }
         if (IsIpAddress(host)) return true;
-        if (host.Contains(':')) { error = "That is not a valid IPv6 address."; return false; }
+        if (host.Contains(':')) { error = L.T("That is not a valid IPv6 address."); return false; }
 
         var name = host.EndsWith('.') ? host[..^1] : host;
-        if (name.Length is 0 or > 253) { error = "Computer names are at most 253 characters."; return false; }
+        if (name.Length is 0 or > 253) { error = L.T("Computer names are at most 253 characters."); return false; }
         var labels = name.Split('.');
         foreach (var label in labels)
         {
-            if (label.Length is 0 or > 63) { error = "Each part of a name must be 1-63 characters (no empty parts)."; return false; }
+            if (label.Length is 0 or > 63) { error = L.T("Each part of a name must be 1-63 characters (no empty parts)."); return false; }
             if (!label.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
-            { error = "Computer names may contain only letters, digits and hyphens (and dots between parts)."; return false; }
+            { error = L.T("Computer names may contain only letters, digits and hyphens (and dots between parts)."); return false; }
             if (label[0] == '-' || label[^1] == '-') { error = "A name part cannot start or end with a hyphen."; return false; }
         }
-        if (labels.All(l => l.All(char.IsAsciiDigit))) { error = "That looks like an incomplete IP address (use four numbers, e.g. 192.168.1.20)."; return false; }
+        if (labels.All(l => l.All(char.IsAsciiDigit))) { error = L.T("That looks like an incomplete IP address (use four numbers, e.g. 192.168.1.20)."); return false; }
         return true;
     }
 

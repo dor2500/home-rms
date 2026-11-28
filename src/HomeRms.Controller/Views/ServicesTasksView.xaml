@@ -40,10 +40,10 @@
                                 <Button Content="Stop" Style="{StaticResource SmallPillButton}" Margin="0,0,4,0" Tag="stop" Click="OnServiceActionClick"/>
                                 <Button Content="Restart" Style="{StaticResource SmallPillButton}" Margin="0,0,10,0" Tag="restart" Click="OnServiceActionClick"/>
                                 <ComboBox x:Name="StartupTypeCombo" Width="140" Margin="0,0,4,0" SelectedIndex="2">
-                                    <ComboBoxItem Content="Automatic"/>
-                                    <ComboBoxItem Content="AutomaticDelayed"/>
-                                    <ComboBoxItem Content="Manual"/>
-                                    <ComboBoxItem Content="Disabled"/>
+                                    <ComboBoxItem Content="Automatic" Tag="Automatic"/>
+                                    <ComboBoxItem Content="AutomaticDelayed" Tag="AutomaticDelayed"/>
+                                    <ComboBoxItem Content="Manual" Tag="Manual"/>
+                                    <ComboBoxItem Content="Disabled" Tag="Disabled"/>
                                 </ComboBox>
                                 <Button Content="Set startup" Style="{StaticResource SmallPillButton}" Margin="0,0,10,0" Click="OnSetStartupClick"/>
                                 <Button Content="Refresh" Style="{StaticResource SmallPillButton}" Click="OnRefreshServicesClick"/>

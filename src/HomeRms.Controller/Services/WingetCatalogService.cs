@@ -1,3 +1,4 @@
+using HomeRms.Shared.Localization;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -95,14 +96,14 @@ public sealed class WingetAppItem : INotifyPropertyChanged
 
     public string StatusLabel => _deployStatus switch
     {
-        DeployItemStatus.Queued => "Queued",
-        DeployItemStatus.Downloading => _percent >= 0 ? $"Downloading {_percent}%" : "Downloading",
-        DeployItemStatus.Installing => _percent >= 0 ? $"Installing {_percent}%" : "Installing",
-        DeployItemStatus.Success => "Installed",
-        DeployItemStatus.Skipped => "Up to date",
-        DeployItemStatus.Failed => "Failed",
-        DeployItemStatus.Cancelled => "Cancelled",
-        _ => "Ready",
+        DeployItemStatus.Queued => L.T("Queued"),
+        DeployItemStatus.Downloading => _percent >= 0 ? L.T("Downloading {0}%", _percent) : L.T("Downloading"),
+        DeployItemStatus.Installing => _percent >= 0 ? L.T("Installing {0}%", _percent) : L.T("Installing"),
+        DeployItemStatus.Success => L.T("Installed"),
+        DeployItemStatus.Skipped => L.T("Up to date"),
+        DeployItemStatus.Failed => L.T("Failed"),
+        DeployItemStatus.Cancelled => L.T("Cancelled"),
+        _ => L.T("Ready"),
     };
 
     // ---------------- Install view (versions & advanced options) ----------------

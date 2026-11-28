@@ -1,202 +1,231 @@
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
 /// <summary>
-/// Runtime English / Hebrew (עברית) UI localization with RTL FlowDirection support.
-/// Translates static labels, buttons, tabs, headers, and tooltips across the WPF tree
-/// while keeping code/terminal/remote-screen areas LeftToRight.
+/// Runtime English / Hebrew (עברית) localization of the WPF controller.
+/// <para>
+/// XAML keeps its English literals; this service walks the element tree and swaps the
+/// user-visible text properties (Text, Content, Header, ToolTip, search-box placeholders,
+/// DataGrid / GridView column headers, window titles) through the shared catalog in
+/// <see cref="L"/>. Elements that appear later (templates, tab pages, context menus, popups,
+/// dialogs) are translated as they load, via a class-wide Loaded handler.
+/// </para>
+/// The English original of every swapped value is remembered per element, so switching back
+/// to English restores the exact text; text that code-behind already produced through
+/// <c>L.T</c> is mapped back through the catalog's reverse lookup.
+/// Technical surfaces (screen, terminal, hosts editor, logs, input boxes, images) stay LeftToRight.
 /// </summary>
 public static class LocalizationService
 {
-    public const string English = "en";
-    public const string Hebrew = "he";
+    public const string English = L.English;
+    public const string Hebrew = L.Hebrew;
 
-    public static string CurrentLanguage { get; private set; } = English;
-    public static bool IsHebrew => string.Equals(CurrentLanguage, Hebrew, StringComparison.OrdinalIgnoreCase);
+    public static string CurrentLanguage => L.Language;
+    public static bool IsHebrew => L.IsHebrew;
 
-    private static readonly Dictionary<string, string> EnToHe = new(StringComparer.Ordinal)
+    /// <summary>Elements that always stay LeftToRight (remote screen, terminal, raw hosts editor, live console).</summary>
+    private static readonly HashSet<string> LtrNames = new(StringComparer.Ordinal)
     {
-        // Top bar & navigation
-        ["Overview"] = "סקירה כללית",
-        ["Endpoints"] = "מחשבים ונקודות קצה",
-        ["Inventory & procs"] = "מלאי ותהליכים",
-        ["Remote desktop"] = "שולחן עבודה מרוחק",
-        ["PowerShell"] = "טרמינל / PowerShell",
-        ["Files"] = "מנהל קבצים",
-        ["Services & tasks"] = "שירותים ומשימות",
-        ["Hosts & blocker"] = "קובץ Hosts וחוסם אתרים",
-        ["System & settings"] = "מערכת והגדרות",
-        ["Deploy"] = "התקנת תוכנות",
-        ["Windows Update"] = "עדכוני Windows",
-        ["Script library"] = "ספריית סקריפטים",
-        ["Server & PKI"] = "שרת ואבטחת PKI",
-        ["Monitor"] = "ניטור",
-        ["Manage"] = "ניהול",
-        ["Automate"] = "אוטומציה",
-        ["Admin"] = "מנהל מערכת",
-        ["Alerts"] = "התראות",
-        ["Scan LAN"] = "סרוק רשת",
-        ["Console"] = "קונסולה",
-        ["Updates"] = "עדכונים",
-        ["Add endpoint"] = "הוסף מחשב",
-        ["Hub relay online"] = "שרת Hub פעיל",
-        ["Standby"] = "המתנה",
-
-        // Overview & Fleet
-        ["View all endpoints"] = "הצג את כל המחשבים",
-        ["Export fleet report"] = "ייצוא דוח רשת",
-        ["Endpoints online"] = "מחשבים מחוברים",
-        ["Active tunnel"] = "חיבור פעיל",
-        ["Fleet CPU / RAM"] = "עומס CPU / RAM ברשת",
-        ["Relay latency (RTT)"] = "זמן תגובה (RTT)",
-        ["Relay latency & utilization"] = "זמן תגובה וניצולת",
-        ["Audit & relay events"] = "אירועי מערכת וביקורת",
-        ["Managed endpoints"] = "מחשבים מנוהלים",
-        ["Update all agents"] = "עדכן את כל הסוכנים",
-        ["Wake all offline"] = "הער מכובים (WOL)",
-        ["Run on all online"] = "הרץ על כל המחוברים",
-        ["Broadcast PowerShell"] = "פקודת רוחב (PowerShell)",
-        ["Connect"] = "התחבר",
-        ["Disconnect"] = "נתק",
-
-        // Remote desktop
-        ["Start viewing"] = "התחל צפייה",
-        ["Stop viewing"] = "עצור צפייה",
-        ["Input control"] = "שליטה בעכבר ומקלדת",
-        ["Curtain mode"] = "מסך וילון (פרטיות)",
-        ["Send clipboard"] = "שלח לוח",
-        ["Pull clipboard"] = "משוך לוח",
-        ["Screenshot"] = "צילום מסך",
-        ["Full screen (F11)"] = "מסך מלא (F11)",
-
-        // Alert center
-        ["Health monitoring"] = "ניטור תקינות",
-        ["Alert center"] = "מרכז התראות",
-        ["Ack all"] = "אשר הכל",
-        ["Clear"] = "נקה",
-        ["Alert thresholds"] = "ספי התראה",
-        ["Alert types to receive"] = "סוגי התראות לקבלה",
-        ["Notifications & background LAN discovery"] = "נוטיפיקציות וסריקת רשת ברקע",
-        ["Save alert settings"] = "שמור הגדרות התראות",
-        ["Blocked sites"] = "אתרים חסומים",
-        ["Offline"] = "ניתוק מחשב",
-        ["High CPU"] = "CPU גבוה",
-        ["High RAM"] = "זיכרון גבוה",
-        ["Low disk"] = "מקום דיסק נמוך",
-        ["Thermal"] = "חום גבוה",
-        ["Agent warnings"] = "אזהרות סוכן",
-        ["Console updates"] = "עדכוני קונסולה",
-        ["Desktop toast popup"] = "הודעת Toast על המסך",
-        ["Play alert sound"] = "השמע צליל התראה",
-        ["Auto-scan LAN every"] = "סרוק רשת אוטומטית כל",
-        ["Auto-connect"] = "התחבר אוטומטית",
-
-        // Hosts & website blocker
-        ["Hosts & website blocker"] = "עורך Hosts וחוסם אתרים",
-        ["Endpoint"] = "מחשב יעד",
-        ["Load"] = "טען",
-        ["Enable Blocked-Access Listener & Alerts"] = "הפעל מאזין והתראות גישה לאתר חסום",
-        ["Apply listener"] = "החל מאזין",
-        ["Quick block list"] = "רשימת חסימה מהירה",
-        ["Raw hosts editor (advanced)"] = "עריכה ידנית של קובץ Hosts (מתקדם)",
-        ["Add domain"] = "הוסף דומיין",
-        ["Remove selected"] = "הסר מסומנים",
-        ["Dry run"] = "בדיקת שינויים",
-        ["Save blocklist"] = "שמור רשימת חסימה",
-        ["Automatically include www. subdomains"] = "כלול אוטומטית תת-דומיין www.",
-        ["Multi-endpoint push"] = "החלה למספר מחשבים",
-        ["Also apply listener setting above"] = "החל גם את הגדרת המאזין למעלה",
-        ["Push to checked endpoints"] = "שלח למחשבים המסומנים",
-        ["Validate syntax"] = "בדוק תחביר",
-        ["Reload from agent"] = "טען מחדש מהסוכן",
-        ["Save raw hosts file"] = "שמור קובץ Hosts",
-        ["Export"] = "ייצוא",
-        ["Import"] = "ייבוא",
-
-        // Services & Files & Scripts
-        ["Services & scheduled tasks"] = "שירותים ומשימות מתוזמנות",
-        ["Services"] = "שירותים",
-        ["Scheduled tasks"] = "משימות מתוזמנות",
-        ["Start"] = "הפעל",
-        ["Stop"] = "עצור",
-        ["Restart"] = "הפעל מחדש",
-        ["Refresh"] = "רענן",
-        ["Details"] = "פרטים",
-        ["Cancel"] = "ביטול",
-        ["Close"] = "סגור",
-        ["Save"] = "שמור",
-        ["Delete"] = "מחק",
-        ["Upload"] = "העלה",
-        ["Download"] = "הורד",
+        "ScreenImage", "ShellOutput", "RawHostsBox", "ConsoleList", "ShellInputBox", "DeployOutputBox",
+        "LogBox", "OutputBox", "EditorBox", "BodyBox", "ScriptBodyBox", "ScreenHost", "ScreenViewbox",
     };
 
-    private static readonly Dictionary<string, string> HeToEn = BuildReverse();
+    private static readonly ConditionalWeakTable<DependencyObject, Dictionary<DependencyProperty, string>> Originals = new();
+    private static readonly ConditionalWeakTable<DataGridColumn, string> ColumnOriginals = new();
+    private static readonly ConditionalWeakTable<GridViewColumn, string> GridColumnOriginals = new();
+    private static bool _hooked;
+    private static bool _everTranslated;
 
-    private static Dictionary<string, string> BuildReverse()
-    {
-        var d = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (en, he) in EnToHe)
-            d.TryAdd(he, en);
-        return d;
-    }
+    /// <summary>"en" / "he" preference → the language actually used ("auto" / unknown follows Windows).</summary>
+    public static string Normalize(string? lang) => L.Resolve(lang);
 
-    public static string Normalize(string? lang) =>
-        string.Equals(lang, Hebrew, StringComparison.OrdinalIgnoreCase) ? Hebrew : English;
-
+    /// <summary>Activates <paramref name="lang"/> and (re)translates every open window.</summary>
     public static void Apply(Window window, string? lang)
     {
-        CurrentLanguage = Normalize(lang);
-        var toHe = IsHebrew;
-        window.FlowDirection = toHe ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        TranslateSubtree(window, toHe ? EnToHe : HeToEn);
+        HookLoaded();
+        L.SetLanguage(lang);
+        if (L.IsHebrew) _everTranslated = true;
+        var windows = Application.Current?.Windows.OfType<Window>().ToList() ?? [];
+        if (!windows.Contains(window)) windows.Add(window);
+        foreach (var w in windows) ApplyTo(w);
     }
 
-    private static void TranslateSubtree(DependencyObject node, Dictionary<string, string> map)
+    /// <summary>Translates one window (and its whole tree) to the active language.</summary>
+    public static void ApplyTo(Window window)
+    {
+        if (!_everTranslated && !L.IsHebrew) return;
+        window.FlowDirection = L.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        TranslateTree(window);
+    }
+
+    /// <summary>Translates an element subtree (used for views built in code after the window loaded).</summary>
+    public static void TranslateTree(DependencyObject root)
+    {
+        if (!_everTranslated && !L.IsHebrew) return;
+        var seen = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
+        Walk(root, seen);
+    }
+
+    private static void HookLoaded()
+    {
+        if (_hooked) return;
+        _hooked = true;
+        EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler(OnElementLoaded), handledEventsToo: true);
+        EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent,
+            new RoutedEventHandler((s, _) => { if (s is DependencyObject d) TranslateTree(d); }), handledEventsToo: true);
+        EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent,
+            new RoutedEventHandler((s, _) => { if (s is ToolTip t) TranslateNode(t); }), handledEventsToo: true);
+    }
+
+    private static void OnElementLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_everTranslated && !L.IsHebrew) return;
+        if (sender is Window w)
+        {
+            w.FlowDirection = L.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            TranslateTree(w);
+            return;
+        }
+        if (sender is DependencyObject d)
+        {
+            TranslateNode(d);
+            // Inline runs and column headers are not FrameworkElements: handle them with their owner.
+            foreach (var child in LogicalTreeHelper.GetChildren(d).Cast<object>().ToList())
+                if (child is FrameworkContentElement fce) TranslateTree(fce);
+        }
+    }
+
+    private static void Walk(DependencyObject node, HashSet<DependencyObject> seen)
+    {
+        if (!seen.Add(node)) return;
+        TranslateNode(node);
+
+        // Snapshot: translating a child can rebuild its parent's logical children (Text → Inlines, Content).
+        foreach (var child in LogicalTreeHelper.GetChildren(node).Cast<object>().ToList())
+            if (child is DependencyObject dep) Walk(dep, seen);
+
+        if (node is Visual or System.Windows.Media.Media3D.Visual3D)
+        {
+            var kids = new List<DependencyObject>();
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) kids.Add(VisualTreeHelper.GetChild(node, i));
+            foreach (var k in kids) Walk(k, seen);
+        }
+
+        // Context menus and tooltips that are elements live outside the tree until opened.
+        if (node is FrameworkElement fe)
+        {
+            if (fe.ContextMenu is { } cm) Walk(cm, seen);
+            if (fe.ToolTip is DependencyObject tip) Walk(tip, seen);
+        }
+    }
+
+    /// <summary>Translates the text properties of a single node (no recursion).</summary>
+    public static void TranslateNode(DependencyObject node)
     {
         switch (node)
         {
-            case TextBlock tb when !string.IsNullOrEmpty(tb.Text) && map.TryGetValue(tb.Text, out var t1):
-                tb.Text = t1;
+            case TextBlock tb:
+                // A TextBlock built from several inlines is handled run by run (its Text is a concatenation).
+                if (tb.Inlines.Count <= 1) Swap(tb, TextBlock.TextProperty);
+                break;
+            case Run run:
+                // A lone run IS its TextBlock's Text (handled above; touching it would drop a Text binding).
+                if (run.Parent is TextBlock { Inlines.Count: <= 1 }) break;
+                if (run.Parent is TextBlock owner && DependencyPropertyHelper.GetValueSource(owner, TextBlock.TextProperty).IsExpression) break;
+                Swap(run, Run.TextProperty);
                 break;
             case HeaderedContentControl hcc:
-                if (hcc.Header is string hs && map.TryGetValue(hs, out var h1))
-                    hcc.Header = h1;
-                if (hcc.Content is string cs && map.TryGetValue(cs, out var c1))
-                    hcc.Content = c1;
+                Swap(hcc, HeaderedContentControl.HeaderProperty);
+                Swap(hcc, ContentControl.ContentProperty);
                 break;
-            case ContentControl cc when cc.Content is string s && map.TryGetValue(s, out var c2):
-                cc.Content = c2;
+            case HeaderedItemsControl hic:
+                Swap(hic, HeaderedItemsControl.HeaderProperty);
                 break;
+            case Window win:
+                Swap(win, Window.TitleProperty);
+                break;
+            case ContentControl cc:
+                Swap(cc, ContentControl.ContentProperty);
+                break;
+        }
+
+        if (node is TextBox or PasswordBox or ComboBox)
+        {
+            // Search boxes show their Tag as a placeholder hint.
+            if (node is TextBox && ((FrameworkElement)node).Tag is string)
+                Swap(node, FrameworkElement.TagProperty);
+            else if (node is TextBox or PasswordBox && node is FrameworkElement input)
+                input.FlowDirection = FlowDirection.LeftToRight; // hosts, IPs, paths, codes, scripts
         }
 
         if (node is FrameworkElement fe)
         {
-            if (fe.ToolTip is string tip && map.TryGetValue(tip, out var tTip))
-                fe.ToolTip = tTip;
-            if (fe.Tag is string tag && map.TryGetValue(tag, out var tTag))
-                fe.Tag = tTag;
+            Swap(fe, FrameworkElement.ToolTipProperty);
+            if (fe is Image || (fe.Name.Length > 0 && LtrNames.Contains(fe.Name)))
+                fe.FlowDirection = FlowDirection.LeftToRight;
         }
-
-        // Keep technical/code/screen surfaces LTR even in Hebrew RTL mode.
-        if (node is FrameworkElement elem && elem.Name is "ScreenImage" or "ShellOutput" or "RawHostsBox" or "ConsoleList")
-            elem.FlowDirection = FlowDirection.LeftToRight;
-
-        // Walk logical children (covers TabItems, MenuItems, ContentControls, collapsed panels)
-        foreach (var child in LogicalTreeHelper.GetChildren(node))
+        else if (node is FrameworkContentElement fce)
         {
-            if (child is DependencyObject dep)
-                TranslateSubtree(dep, map);
+            Swap(fce, FrameworkContentElement.ToolTipProperty);
         }
 
-        // Also walk visual children when available (covers templates & DataGrid headers)
-        if (node is Visual or System.Windows.Media.Media3D.Visual3D)
+        if (node is DataGrid grid)
         {
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++)
-                TranslateSubtree(VisualTreeHelper.GetChild(node, i), map);
+            foreach (var col in grid.Columns.ToList())
+            {
+                if (col.Header is not string h) continue;
+                if (!ColumnOriginals.TryGetValue(col, out var orig) || (h != orig && h != L.In(Hebrew, orig)))
+                {
+                    orig = ToEnglish(h);
+                    ColumnOriginals.AddOrUpdate(col, orig);
+                }
+                col.Header = L.T(orig);
+            }
         }
+        else if (node is ListView { View: GridView gv })
+        {
+            foreach (var col in gv.Columns.ToList())
+            {
+                if (col.Header is not string h) continue;
+                if (!GridColumnOriginals.TryGetValue(col, out var orig) || (h != orig && h != L.In(Hebrew, orig)))
+                {
+                    orig = ToEnglish(h);
+                    GridColumnOriginals.AddOrUpdate(col, orig);
+                }
+                col.Header = L.T(orig);
+            }
+        }
+    }
+
+    /// <summary>The English source of <paramref name="text"/> (itself, or the reverse lookup of a Hebrew value).</summary>
+    private static string ToEnglish(string text) => L.TryGetEnglish(text, out var en) ? en : text;
+
+    private static void Swap(DependencyObject obj, DependencyProperty prop)
+    {
+        if (obj.GetValue(prop) is not string current || current.Length == 0) return;
+
+        // Never replace bindings / template bindings with a local value (that would break live data).
+        var source = DependencyPropertyHelper.GetValueSource(obj, prop);
+        if (source.IsExpression || source.BaseValueSource is BaseValueSource.Inherited or BaseValueSource.Default) return;
+
+        var originals = Originals.GetOrCreateValue(obj);
+        string english;
+        if (originals.TryGetValue(prop, out var orig) && (current == orig || current == L.In(Hebrew, orig)))
+            english = orig;                       // still the text we translated earlier
+        else
+            english = ToEnglish(current);          // new text (from XAML or code-behind, either language)
+
+        var target = L.T(english);
+        if (english != target || originals.ContainsKey(prop)) originals[prop] = english;
+        if (!string.Equals(current, target, StringComparison.Ordinal))
+            obj.SetValue(prop, target);
     }
 }

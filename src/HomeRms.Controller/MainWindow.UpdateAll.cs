@@ -11,6 +11,7 @@ using HomeRms.Controller.Services;
 using HomeRms.Controller.Views.Deploy;
 using HomeRms.Shared.Protocol;
 using HomeRms.Shared.Server;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -47,7 +48,7 @@ public partial class MainWindow
     {
         _showingUpgradeRows = upgrade;
         InstallV.QueueList.ItemsSource = upgrade ? _upgradeRows : _selectedApps;
-        InstallV.QueueTitle.Text = upgrade ? "Progress · Update All" : "Progress";
+        InstallV.QueueTitle.Text = upgrade ? L.T("Progress · Update All") : L.T("Progress");
         SyncQueueEmptyText();
     }
 
@@ -71,7 +72,7 @@ public partial class MainWindow
     {
         null => "connected agent",
         { IsAgentless: true } => "WinRM · winget",
-        var p when IsLinuxAgent(p) => "Linux agent · package manager",
+        var p when IsLinuxAgent(p) => L.T("Linux agent · package manager"),
         { IsAppliance: true } => "SSH appliance · will be skipped",
         _ => "agent · winget",
     };
@@ -80,7 +81,7 @@ public partial class MainWindow
     {
         if (_wingetDeployCts is not null)
         {
-            StatusText.Text = "A deployment is already running: wait for it to finish or cancel it first.";
+            StatusText.Text = L.T("A deployment is already running: wait for it to finish or cancel it first.");
             return;
         }
 
@@ -91,7 +92,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Could not resolve the target endpoints: {ex.Message}";
+            StatusText.Text = L.T("Could not resolve the target endpoints: {0}", ex.Message);
             return;
         }
         if (targets is null || targets.Count == 0 || _wingetDeployCts is not null) return;
@@ -100,11 +101,11 @@ public partial class MainWindow
         var silent = InstallV.Options.Silent;
         var list = string.Join("\n", targets.Select(t => $"  •  {t.Label}   ({DescribeUpdateTarget(t)})"));
         var prompt =
-            $"Upgrade ALL installed packages on {targets.Count} endpoint{(targets.Count == 1 ? "" : "s")}?\n\n{list}\n\n" +
+            L.T("Upgrade ALL installed packages on {0} endpoint(s)?", targets.Count) + $"\n\n{list}\n\n" +
             $"Windows: winget upgrade --all{(silent ? " --silent" : "")}{(includeUnknown ? " --include-unknown" : "")}\n" +
-            "Linux agents: the distribution's package manager (apt-get, dnf, yum, zypper or pacman).\n\n" +
-            $"Running apps may be closed or restarted while they are upgraded. Up to {UpdateAllParallelism} endpoints are updated at a time.";
-        if (MessageBox.Show(this, prompt, "Home RMS - Update All", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+            L.T("Linux agents: the distribution's package manager (apt-get, dnf, yum, zypper or pacman).") + "\n\n" +
+            L.T("Running apps may be closed or restarted while they are upgraded. Up to {0} endpoints are updated at a time.", UpdateAllParallelism);
+        if (RtlMessageBox.Show(this, prompt, L.T("Home RMS - Update All"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
             != MessageBoxResult.Yes) return;
         if (_wingetDeployCts is not null) return;
 
@@ -122,14 +123,14 @@ public partial class MainWindow
         async Task RunOne(WingetTarget target)
         {
             var summary = UpgradeRowFor(target.Label, "");
-            summary.Stage = "Waiting";
+            summary.Stage = L.T("Waiting");
             try
             {
                 await gate.WaitAsync(cts.Token);
             }
             catch (OperationCanceledException)
             {
-                FinishRow(summary, DeployItemStatus.Cancelled, "Not run (cancelled).");
+                FinishRow(summary, DeployItemStatus.Cancelled, L.T("Not run (cancelled)."));
                 outcomes.Add(UpdateOutcome.Cancelled);
                 return;
             }
@@ -175,7 +176,7 @@ public partial class MainWindow
     {
         if (target.Profile is { } p && p.IsAppliance && !IsLinuxAgent(p))
         {
-            const string msg = "Skipped: SSH appliances are not supported by Update All (install the Home RMS Linux agent on it).";
+            var msg = L.T("Skipped: SSH appliances are not supported by Update All (install the Home RMS Linux agent on it).");
             FinishRow(summary, DeployItemStatus.Skipped, msg);
             DeployLog(target.Label, null, msg);
             return UpdateOutcome.Skipped;
@@ -194,15 +195,15 @@ public partial class MainWindow
 
         try
         {
-            summary.Stage = "Connecting";
+            summary.Stage = L.T("Connecting");
             conn = await ResolveAgentConnectionAsync(target.Profile, ct);
             if (conn is null)
             {
-                failure = "Not connected to an agent.";
+                failure = L.T("Not connected to an agent.");
             }
             else
             {
-                summary.Stage = "Checking";
+                summary.Stage = L.T("Checking");
                 using var call = conn.Client.UpgradeAll(new UpgradeAllRequest { IncludeUnknown = includeUnknown, Silent = silent }, cancellationToken: ct);
                 await foreach (var m in call.ResponseStream.ReadAllAsync(ct))
                 {
@@ -210,7 +211,7 @@ public partial class MainWindow
                     var outcome = ApplyUpgradeProgress(target.Label, summary, m, linux);
                     if (m.Done) return outcome;
                 }
-                failure = "The agent ended the stream without a final result.";
+                failure = L.T("The agent ended the stream without a final result.");
             }
         }
         catch (RpcException ex) when (ex.StatusCode is StatusCode.PermissionDenied or StatusCode.Unauthenticated)
@@ -227,7 +228,7 @@ public partial class MainWindow
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Unimplemented)
         {
-            failure = $"This agent ({await AgentVersionLabelAsync(conn)}) doesn't support Update All — update the agent first.";
+            failure = L.T("This agent ({0}) doesn't support Update All — update the agent first.", await AgentVersionLabelAsync(conn));
         }
         catch (RpcException ex)
         {
@@ -310,7 +311,7 @@ public partial class MainWindow
         var cancelled = failure is null;
         if (!cancelled) DeployLog(label, null, failure!);
         foreach (var row in _upgradeRows.Where(r => r.Endpoint == label && !r.IsSummary && r.IsBusy).ToList())
-            FinishRow(row, cancelled ? DeployItemStatus.Cancelled : DeployItemStatus.Failed, cancelled ? "Cancelled." : "Not upgraded.");
+            FinishRow(row, cancelled ? DeployItemStatus.Cancelled : DeployItemStatus.Failed, cancelled ? L.T("Cancelled.") : L.T("Not upgraded."));
         FinishRow(summary, cancelled ? DeployItemStatus.Cancelled : DeployItemStatus.Failed, cancelled ? "Cancelled." : failure!);
         return cancelled ? UpdateOutcome.Cancelled : UpdateOutcome.Failed;
     }
@@ -328,19 +329,19 @@ public partial class MainWindow
             case WingetPhase.Queued:
                 if (row.IsFinished) break;
                 row.DeployStatus = DeployItemStatus.Queued;
-                if (isSummary) row.Stage = "Checking";
+                if (isSummary) row.Stage = L.T("Checking");
                 break;
             case WingetPhase.Downloading:
                 if (row.IsFinished) break;
                 row.DeployStatus = DeployItemStatus.Downloading;
                 row.Percent = m.Percent;
-                row.Stage = isSummary ? (linux ? "Refreshing" : "Checking") : null;
+                row.Stage = isSummary ? (linux ? L.T("Refreshing") : L.T("Checking")) : null;
                 break;
             case WingetPhase.Installing:
                 if (row.IsFinished) break;
                 row.DeployStatus = DeployItemStatus.Installing;
                 row.Percent = isSummary ? summary.Percent : m.Percent;
-                row.Stage = isSummary ? "Upgrading" : null;
+                row.Stage = isSummary ? L.T("Upgrading") : null;
                 break;
             default:
                 if (isSummary && !m.Done) break;
@@ -407,7 +408,7 @@ public partial class MainWindow
         ShowUpgradeQueue(true);
         var pc = UpgradeRowFor("OFFICE-PC", "");
         pc.DeployStatus = DeployItemStatus.Installing;
-        pc.Stage = "Upgrading";
+        pc.Stage = L.T("Upgrading");
         pc.Percent = 50;
         FinishRow(UpgradeRowFor("OFFICE-PC", "Git.Git"), DeployItemStatus.Success, "Upgraded");
         var edge = UpgradeRowFor("OFFICE-PC", "Microsoft.Edge");
@@ -417,7 +418,7 @@ public partial class MainWindow
         FinishRow(UpgradeRowFor("OFFICE-PC", "Zoom.Zoom"), DeployItemStatus.Failed, "exit 1603 (0x00000643): Installer failed with exit code: 1603");
         var nas = UpgradeRowFor("ubuntu-server", "");
         nas.DeployStatus = DeployItemStatus.Downloading;
-        nas.Stage = "Refreshing";
+        nas.Stage = L.T("Refreshing");
         FinishRow(UpgradeRowFor("garage-nas", ""), DeployItemStatus.Skipped,
             "Skipped: SSH appliances are not supported by Update All (install the Home RMS Linux agent on it).");
     }

@@ -15,6 +15,7 @@ using HomeRms.Controller.Models;
 using HomeRms.Controller.Services;
 using HomeRms.Controller.Views.Deploy;
 using HomeRms.Shared.Server;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -76,11 +77,11 @@ public sealed class DeployFileItem : INotifyPropertyChanged
     public string StatusLabel => _status switch
     {
         DeployItemStatus.Downloading => $"Uploading {Math.Max(0, _percent)}%",
-        DeployItemStatus.Installing => "Running",
-        DeployItemStatus.Success => "Done",
-        DeployItemStatus.Failed => "Failed",
-        DeployItemStatus.Cancelled => "Cancelled",
-        _ => "Pending",
+        DeployItemStatus.Installing => L.T("Running"),
+        DeployItemStatus.Success => L.T("Done"),
+        DeployItemStatus.Failed => L.T("Failed"),
+        DeployItemStatus.Cancelled => L.T("Cancelled"),
+        _ => L.T("Pending"),
     };
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -228,7 +229,7 @@ public partial class MainWindow
 
         // App page
         DetailV.BackBtn.Click += (_, _) => shell.Show(shell.Previous);
-        DetailV.CopyBtn.Click += (_, _) => CopyText(DetailV.CommandBox.Text, () => DetailV.CopyText.Text = "Copied!");
+        DetailV.CopyBtn.Click += (_, _) => CopyText(DetailV.CommandBox.Text, () => DetailV.CopyText.Text = L.T("Copied!"));
         DetailV.InstallNowBtn.Click += (_, _) =>
         {
             if (DetailV.Item is { } item) SetQueued(item, true);
@@ -323,8 +324,8 @@ public partial class MainWindow
     private async Task EnsureWingetIndexAsync(bool force)
     {
         DiscoverV.IndexStatusText.Text = force
-            ? "Checking cdn.winget.microsoft.com for a newer winget index..."
-            : "Loading the official winget index (downloads about 4 MB at most once a day)...";
+            ? L.T("Checking cdn.winget.microsoft.com for a newer winget index...")
+            : L.T("Loading the official winget index (downloads about 4 MB at most once a day)...");
         DeployStatusBadge.Text = "INDEX...";
         try
         {
@@ -364,19 +365,19 @@ public partial class MainWindow
         if (s.Available)
         {
             var updated = s.UpdatedUtc is { } u ? u.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "unknown date";
-            text = $"Official winget index (cdn.winget.microsoft.com), updated {updated}.";
-            if (s.Error is not null) text += $" Last refresh failed: {s.Error} (using the cached copy).";
+            text = L.T("Official winget index (cdn.winget.microsoft.com), updated {0}.", updated);
+            if (s.Error is not null) text += L.T(" Last refresh failed: {0} (using the cached copy).", s.Error);
             DiscoverV.PackageCountText.Text = s.PackageCount.ToString("N0");
             DeployShell.TopSearchBox.Tag = $"Search {s.PackageCount / 50 * 50:N0}+ apps";
         }
         else if (s.Error is not null)
         {
-            text = $"Official winget index unavailable: {s.Error}. Browsing uses api.winstall.app, then the built-in list.";
+            text = L.T("Official winget index unavailable: {0}. Browsing uses api.winstall.app, then the built-in list.", s.Error);
             DiscoverV.PackageCountText.Text = _appsTotal > 0 ? _appsTotal.ToString("N0") : "—";
         }
         else
         {
-            text = "Official winget index not downloaded yet; it loads when this tab opens.";
+            text = L.T("Official winget index not downloaded yet; it loads when this tab opens.");
         }
         DiscoverV.IndexStatusText.Text = text;
         DiscoverV.IndexStatusText.ToolTip = text;
@@ -400,13 +401,13 @@ public partial class MainWindow
             {
                 _trendingApps.Clear();
                 foreach (var i in items) { _trendingApps.Add(i); _wingetIcons.Attach(i); }
-                DiscoverV.TrendingSubtitle.Text = "Popular downloads this week.";
+                DiscoverV.TrendingSubtitle.Text = L.T("Popular downloads this week.");
             }
             if (page.Stale) notes.Add("trending apps are from the offline cache");
         }
         catch (Exception ex)
         {
-            DiscoverV.TrendingSubtitle.Text = "Curated favourites (winstall trending is unavailable).";
+            DiscoverV.TrendingSubtitle.Text = L.T("Curated favourites (winstall trending is unavailable).");
             notes.Add($"trending apps unavailable ({Reason(ex)}), showing the built-in list");
         }
 
@@ -426,7 +427,7 @@ public partial class MainWindow
             notes.Add($"featured packs unavailable ({Reason(ex)}), showing Home RMS presets");
         }
 
-        DiscoverV.OfflineNote.Text = notes.Count == 0 ? "" : "Offline: " + string.Join("; ", notes) + ".";
+        DiscoverV.OfflineNote.Text = notes.Count == 0 ? "" : L.T("Offline: {0}.", string.Join("; ", notes));
         DiscoverV.OfflineNote.Visibility = notes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         foreach (var n in notes) DeployLog("catalog", null, n);
     }
@@ -463,7 +464,7 @@ public partial class MainWindow
         var offset = append ? _appsOffset : 0;
         _appsLoading = true;
         _appsLoaded = true;
-        if (!append) AppsV.ResultText.Text = "Loading...";
+        if (!append) AppsV.ResultText.Text = L.T("Loading...");
 
         List<WingetAppItem>? page = null;
         var total = 0;
@@ -558,9 +559,9 @@ public partial class MainWindow
             AppsV.LoadMoreBtn.Visibility = _appsCanPage && _appsOffset < _appsTotal ? Visibility.Visible : Visibility.Collapsed;
             AppsV.EmptyText.Visibility = _appsResults.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            AppsV.TitleText.Text = query.Length > 0 ? $"Results for “{query}” ({_appsTotal:N0})"
+            AppsV.TitleText.Text = query.Length > 0 ? L.T("Results for “{0}” ({1:N0})", query, _appsTotal)
                 : category is not null ? $"{category.Label} ({_appsTotal:N0})"
-                : $"All apps ({_appsTotal:N0})";
+                : L.T("All apps ({0:N0})", _appsTotal);
             if (query.Length == 0 && category is null && source.StartsWith("api.winstall", StringComparison.Ordinal) && !_wingetIndex.IsAvailable)
                 DiscoverV.PackageCountText.Text = _appsTotal.ToString("N0");
 
@@ -604,14 +605,14 @@ public partial class MainWindow
             if (!item.IsBuiltIn && d.Description.Length > 0) item.Description = d.Description;
             if (d.LatestVersion.Length > 0 && !item.IsBuiltIn) item.Version = d.LatestVersion;
             item.DetailsLoaded = true;
-            if (toPage) DetailV.SetDetails(item, d, stale ? "Details from the offline cache (api.winstall.app is unreachable)." : null);
+            if (toPage) DetailV.SetDetails(item, d, stale ? L.T("Details from the offline cache (api.winstall.app is unreachable).") : null);
         }
         catch (Exception ex)
         {
             item.EnsureVersionOptions();
             var note = ex is System.Net.Http.HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }
                 ? "winstall has no page for this package; showing what the winget index knows."
-                : $"Details unavailable ({Reason(ex)}); showing what the winget index knows.";
+                : L.T("Details unavailable ({0}); showing what the winget index knows.", Reason(ex));
             if (toPage) DetailV.SetDetails(item, null, note);
         }
         finally
@@ -624,11 +625,11 @@ public partial class MainWindow
     private void UpdateWingetSelectedCount()
     {
         var n = _selectedApps.Count;
-        InstallV.SelectedTitle.Text = $"Selected apps ({n})";
+        InstallV.SelectedTitle.Text = L.T("Selected apps ({0})", n);
         InstallV.SelectedEmptyText.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
         InstallV.QueueEmptyText.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
-        InstallV.DeployBtnText.Text = n == 0 ? "Deploy" : $"Deploy {n} app{(n == 1 ? "" : "s")}";
-        PacksV.NewPackHint.Text = $"Saves the {n} selected app{(n == 1 ? "" : "s")} under a name (stored in winget-packs.json). Saving under an existing custom pack name replaces it.";
+        InstallV.DeployBtnText.Text = n == 0 ? L.T("Deploy") : n == 1 ? L.T("Deploy 1 app") : L.T("Deploy {0} apps", n);
+        PacksV.NewPackHint.Text = (n == 1 ? L.T("Saves the selected app under a name (stored in winget-packs.json). Saving under an existing custom pack name replaces it.") : L.T("Saves the {0} selected apps under a name (stored in winget-packs.json). Saving under an existing custom pack name replaces it.", n));
         RegenerateScript(); // MainWindow.DeployRun.cs
     }
 
@@ -649,7 +650,7 @@ public partial class MainWindow
         if (item.IsBusy && _wingetDeployCts is not null)
         {
             item.IsSelected = true;
-            StatusText.Text = $"{item.Name} is being deployed; cancel the deployment first.";
+            StatusText.Text = L.T("{0} is being deployed; cancel the deployment first.", item.Name);
             return;
         }
         item.IsSelected = false;
@@ -697,8 +698,8 @@ public partial class MainWindow
                     Version = meta?.Version ?? "",
                     Category = "Other",
                     Description = !string.IsNullOrWhiteSpace(meta?.Description) ? meta.Description!
-                        : _wingetIndex.IsAvailable ? "Not in the official winget index; winget will report if it cannot be found."
-                        : "Not verified (official index unavailable).",
+                        : _wingetIndex.IsAvailable ? L.T("Not in the official winget index; winget will report if it cannot be found.")
+                        : L.T("Not verified (official index unavailable)."),
                 });
             }
 
@@ -731,7 +732,7 @@ public partial class MainWindow
             AppCount = pack.PackageIds.Count,
             PackageIds = pack.PackageIds,
             Pack = pack,
-            Badge = pack.IsCustom ? "Custom" : "Preset",
+            Badge = pack.IsCustom ? L.T("Custom") : L.T("Preset"),
         };
     }
 
@@ -765,11 +766,11 @@ public partial class MainWindow
             var page = await _winstall.TrendingPacksAsync();
             _featuredPacks.Clear();
             foreach (var p in page.Items) _featuredPacks.Add(CardFromWinstall(p));
-            PacksV.FeaturedSubtitle.Text = page.Stale ? "Trending public packs on winstall.app (offline cache)." : "Trending public packs on winstall.app.";
+            PacksV.FeaturedSubtitle.Text = page.Stale ? L.T("Trending public packs on winstall.app (offline cache).") : L.T("Trending public packs on winstall.app.");
         }
         catch (Exception ex)
         {
-            PacksV.FeaturedSubtitle.Text = $"winstall packs are unavailable ({Reason(ex)}). Presets and your packs still work.";
+            PacksV.FeaturedSubtitle.Text = L.T("winstall packs are unavailable ({0}). Presets and your packs still work.", Reason(ex));
         }
         await LoadCommunityPacksAsync(append: false);
     }
@@ -786,12 +787,12 @@ public partial class MainWindow
                 _communityPacks.Add(CardFromWinstall(p));
             _communityOffset = offset + page.Items.Count;
             _communityTotal = page.Total;
-            PacksV.CommunityTitle.Text = $"Community packs ({_communityTotal:N0})";
+            PacksV.CommunityTitle.Text = L.T("Community packs ({0:N0})", _communityTotal);
             PacksV.LoadMoreBtn.Visibility = _communityOffset < _communityTotal && page.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception ex)
         {
-            PacksV.CommunityTitle.Text = $"Community packs (unavailable: {Reason(ex)})";
+            PacksV.CommunityTitle.Text = L.T("Community packs (unavailable: {0})", Reason(ex));
             PacksV.LoadMoreBtn.Visibility = Visibility.Collapsed;
         }
     }
@@ -808,7 +809,7 @@ public partial class MainWindow
             }
             else if (card.WinstallId is not null)
             {
-                SetPackStatus($"Fetching winstall pack '{card.Title}'...");
+                SetPackStatus(L.T("Fetching winstall pack '{0}'...", card.Title));
                 info = await WinstallImporter.FetchPackAsync(card.WinstallId);
                 ids = info.Ids;
             }
@@ -816,13 +817,13 @@ public partial class MainWindow
 
             var (added, notInIndex) = AddIdsToQueue(ids, info);
             var msg = $"Pack '{card.Title}': {ids.Count} apps, {added} added to the selection.";
-            if (notInIndex.Count > 0) msg += $" Not in the official index: {string.Join(", ", notInIndex)}.";
+            if (notInIndex.Count > 0) msg += L.T(" Not in the official index: {0}.", string.Join(", ", notInIndex));
             DeployLog("packs", null, msg);
             SetPackStatus(msg);
         }
         catch (Exception ex)
         {
-            var msg = $"Could not load pack '{card.Title}': {Reason(ex)}";
+            var msg = L.T("Could not load pack '{0}': {1}", card.Title, Reason(ex));
             DeployLog("packs", null, msg);
             SetPackStatus(msg);
         }
@@ -881,26 +882,26 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            BarV.PackResultText.Text = $"Could not update the pack: {ex.Message}";
+            BarV.PackResultText.Text = L.T("Could not update the pack: {0}", ex.Message);
         }
     }
 
     private void DeleteCustomPack(PackCard card)
     {
         if (card.Pack is not { IsCustom: true } pack) return;
-        if (MessageBox.Show(this, $"Delete the custom pack '{pack.Name}'?", "Home RMS - Packs",
+        if (RtlMessageBox.Show(this, L.T("Delete the custom pack '{0}'?", pack.Name), L.T("Home RMS - Packs"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
         try
         {
             _winget.DeleteCustomPack(pack.Name);
             RefreshPackLists();
-            SetPackStatus($"Deleted custom pack '{pack.Name}'.");
+            SetPackStatus(L.T("Deleted custom pack '{0}'.", pack.Name));
             DeployLog("packs", null, $"Deleted custom pack '{pack.Name}'.");
         }
         catch (Exception ex)
         {
-            SetPackStatus($"Could not delete pack: {ex.Message}");
+            SetPackStatus(L.T("Could not delete pack: {0}", ex.Message));
             DeployLog("packs", null, $"Delete failed: {ex.Message}");
         }
     }
@@ -920,14 +921,14 @@ public partial class MainWindow
             var text = Clipboard.GetText();
             if (string.IsNullOrWhiteSpace(text))
             {
-                PacksV.ImportResultText.Text = "The clipboard has no text.";
+                PacksV.ImportResultText.Text = L.T("The clipboard has no text.");
                 return;
             }
             PacksV.ImportBox.Text = text;
         }
         catch (Exception ex)
         {
-            PacksV.ImportResultText.Text = $"Could not read the clipboard: {ex.Message}";
+            PacksV.ImportResultText.Text = L.T("Could not read the clipboard: {0}", ex.Message);
         }
     }
 
@@ -936,7 +937,7 @@ public partial class MainWindow
         var text = PacksV.ImportBox.Text.Trim();
         if (text.Length == 0)
         {
-            PacksV.ImportResultText.Text = "Paste a winstall pack URL, a winget script, JSON or a list of IDs first.";
+            PacksV.ImportResultText.Text = L.T("Paste a winstall pack URL, a winget script, JSON or a list of IDs first.");
             return;
         }
 
@@ -946,7 +947,7 @@ public partial class MainWindow
         {
             if (WinstallImporter.TryGetPackId(text, out var packId))
             {
-                PacksV.ImportResultText.Text = $"Fetching winstall pack {packId}...";
+                PacksV.ImportResultText.Text = L.T("Fetching winstall pack {0}...", packId);
                 result = await WinstallImporter.FetchPackAsync(packId);
             }
             else
@@ -956,8 +957,8 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            var msg = ex is TaskCanceledException ? "winstall did not answer in time. Paste the pack's generated winget script instead." : ex.Message;
-            PacksV.ImportResultText.Text = $"Import failed: {msg}";
+            var msg = ex is TaskCanceledException ? L.T("winstall did not answer in time. Paste the pack's generated winget script instead.") : ex.Message;
+            PacksV.ImportResultText.Text = L.T("Import failed: {0}", msg);
             DeployLog("import", null, $"Import failed: {msg}");
             return;
         }
@@ -968,7 +969,7 @@ public partial class MainWindow
 
         if (result.Ids.Count == 0 && result.Rejected.Count == 0)
         {
-            PacksV.ImportResultText.Text = $"No package IDs found ({result.Format}). Supported: winstall pack URL, 'winget install --id=X -e' scripts, winget export JSON, {{\"apps\":[{{\"id\":...}}]}} JSON, one ID per line.";
+            PacksV.ImportResultText.Text = L.T("No package IDs found ({0}). Supported: winstall pack URL, 'winget install --id=X -e' scripts, winget export JSON, {{\"apps\":[{{\"id\":...}}]}} JSON, one ID per line.", result.Format);
             return;
         }
 
@@ -978,7 +979,7 @@ public partial class MainWindow
             $"{result.Format}{(string.IsNullOrWhiteSpace(result.PackName) ? "" : $" '{result.PackName}'")}: {result.Ids.Count} valid ID(s), {added} added to the selection.",
         };
         if (notInIndex.Count > 0)
-            parts.Add($"Not in the official index (selected anyway): {string.Join(", ", notInIndex)}.");
+            parts.Add(L.T("Not in the official index (selected anyway): {0}.", string.Join(", ", notInIndex)));
         if (result.Rejected.Count > 0)
             parts.Add($"Rejected (not valid winget IDs): {string.Join(", ", result.Rejected)}.");
         var summary = string.Join(" ", parts);
@@ -999,7 +1000,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Could not copy to the clipboard: {ex.Message}";
+            StatusText.Text = L.T("Could not copy to the clipboard: {0}", ex.Message);
         }
     }
 }

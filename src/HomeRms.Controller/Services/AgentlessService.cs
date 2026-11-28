@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using HomeRms.Controller.Models;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -238,7 +239,7 @@ public sealed class AgentlessService
         var (ok, stdout, stderr) = await InvokeWinRmAsync(profile, script, ct, timeoutMs: 120000);
         if (!string.IsNullOrWhiteSpace(stdout)) onLog(stdout.Trim());
         if (!string.IsNullOrWhiteSpace(stderr)) onLog(stderr.Trim());
-        return (ok, ok ? "Agent installed as Windows Service on port 7443." : "Remote Agent installation failed.");
+        return (ok, ok ? L.T("Agent installed as Windows Service on port 7443.") : L.T("Remote Agent installation failed."));
     }
 
     public void LaunchRdpSession(MachineProfile profile, bool multimon)
@@ -375,7 +376,7 @@ public sealed class AgentlessService
     {
         var wrapper = BuildWinRmWrapper(profile.Username, profile.GetPlainPassword(), profile.Host, scriptBody);
         if (scriptBody.Length > MaxScriptChars)
-            return (false, "", $"The script is too large to send over WinRM ({scriptBody.Length:N0} characters; the limit is {MaxScriptChars:N0}).");
+            return (false, "", L.T("The script is too large to send over WinRM ({0:N0} characters; the limit is {1:N0}).", scriptBody.Length, MaxScriptChars));
         return await RunLocalPowerShellAsync(wrapper, ct, timeoutMs);
     }
 
@@ -405,7 +406,7 @@ public sealed class AgentlessService
         psi.Environment.Remove("PSModulePath");
 
         using var proc = Process.Start(psi);
-        if (proc is null) return (false, "", "Failed to start PowerShell.");
+        if (proc is null) return (false, "", L.T("Failed to start PowerShell."));
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeoutMs);
@@ -431,7 +432,7 @@ public sealed class AgentlessService
         catch (Exception ex) when (ex is OperationCanceledException or IOException)
         {
             try { proc.Kill(true); } catch { }
-            return (false, "", ex is IOException ? $"PowerShell failed: {ex.Message}" : "WinRM command timed out or was cancelled.");
+            return (false, "", ex is IOException ? L.T("PowerShell failed: {0}", ex.Message) : L.T("WinRM command timed out or was cancelled."));
         }
     }
 

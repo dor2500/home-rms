@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using HomeRms.Controller.Util;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -107,24 +108,24 @@ public partial class MainWindow
         var menu = new ContextMenu();
         foreach (var combo in RemoteKeyCombos.All)
         {
-            var item = new MenuItem { Header = combo.Label, InputGestureText = combo.Hint, Tag = combo };
+            var item = new MenuItem { Header = combo.Label, InputGestureText = L.T(combo.Hint), Tag = combo };
             item.Click += OnRemoteKeyComboClick;
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
         var sas = new MenuItem
         {
-            Header = "Ctrl+Alt+Del (not available)",
+            Header = L.T("Ctrl+Alt+Del (not available)"),
             IsEnabled = false,
-            ToolTip = "Windows only accepts Ctrl+Alt+Del from SendSAS called by a SYSTEM service; injected keys are ignored.",
+            ToolTip = L.T("Windows only accepts Ctrl+Alt+Del from SendSAS called by a SYSTEM service; injected keys are ignored."),
         };
         ToolTipService.SetShowOnDisabled(sas, true);
         menu.Items.Add(sas);
 
         var button = new Button
         {
-            Content = "Keys ▾",
-            ToolTip = "Send a key combination to the remote PC (needs Input control)",
+            Content = L.T("Keys ▾"),
+            ToolTip = L.T("Send a key combination to the remote PC (needs Input control)"),
             Margin = new Thickness(0, 0, 8, 0),
             ContextMenu = menu,
         };
@@ -148,7 +149,7 @@ public partial class MainWindow
         if (sender is not MenuItem { Tag: RemoteKeyCombo combo }) return;
         if (_inputCall is null)
         {
-            StatusText.Text = "Turn on Input control while viewing the screen to send key combinations.";
+            StatusText.Text = L.T("Turn on Input control while viewing the screen to send key combinations.");
             return;
         }
 
@@ -164,13 +165,13 @@ public partial class MainWindow
             }
             catch (Exception ex)
             {
-                StatusText.Text = "Lock failed: " + Short(ex);
+                StatusText.Text = L.T("Lock failed: {0}", Short(ex));
             }
             return;
         }
 
         foreach (var ev in RemoteKeyCombos.ToEvents(combo)) QueueInput(ev);
         ScreenImage.Focus();
-        StatusText.Text = $"Sent {combo.Label} to {_agentInfo?.MachineName}.";
+        StatusText.Text = L.T("Sent {0} to {1}.", combo.Label, _agentInfo?.MachineName);
     }
 }

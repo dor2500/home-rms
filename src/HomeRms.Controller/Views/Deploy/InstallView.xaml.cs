@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
 using HomeRms.Controller.Services;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views.Deploy;
 
@@ -100,7 +101,7 @@ public partial class InstallView : UserControl
             InstallTab.WingetImport => "Download .json",
             _ => "Download .bat",
         };
-        CopyScriptText.Text = "Copy to clipboard";
+        CopyScriptText.Text = L.T("Copy to clipboard");
     }
 
     public void SetOptionsOpen(bool open)

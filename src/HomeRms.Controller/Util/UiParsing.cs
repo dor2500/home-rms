@@ -1,3 +1,4 @@
+using HomeRms.Shared.Localization;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -38,7 +39,7 @@ public static class AutoLockSetting
     /// <summary>Any stored value becomes one of <see cref="Choices"/> (unknown values fall back to the default).</summary>
     public static int Normalize(int minutes) => Choices.Contains(minutes) ? minutes : DefaultMinutes;
 
-    public static string Label(int minutes) => minutes <= 0 ? "Off" : minutes == 60 ? "1 hour" : $"{minutes} minutes";
+    public static string Label(int minutes) => minutes <= 0 ? L.T("Off") : minutes == 60 ? L.T("1 hour") : L.T("{0} minutes", minutes);
 
     private sealed class Stored
     {
