@@ -17,6 +17,15 @@ public sealed class UiSettings
     public bool MinimizeToTray { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
 
+    /// <summary>Remote desktop picture scaling when sizes differ: "Fit" (letterbox, default) or "Fill" (stretch).</summary>
+    public string RemoteScaleMode { get; set; } = "Fit";
+    /// <summary>Full screen asks the agent to switch to this monitor's resolution (restored on exit).</summary>
+    public bool MatchResolutionInFullScreen { get; set; } = true;
+    /// <summary>Windowed viewer asks the agent for the viewer's size whenever the window is resized.</summary>
+    public bool MatchResolutionToWindow { get; set; }
+    /// <summary>Full-screen connection bar stays visible instead of auto-hiding.</summary>
+    public bool ConnectionBarPinned { get; set; }
+
     /// <summary>Remote-desktop quality preset chosen per endpoint (key: StreamPresets.EndpointKey, value: StreamPreset name).</summary>
     public Dictionary<string, string> StreamPresetByEndpoint { get; set; } = new();
 

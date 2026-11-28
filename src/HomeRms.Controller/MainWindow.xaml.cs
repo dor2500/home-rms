@@ -726,7 +726,7 @@ public partial class MainWindow : Window
             SetConsoleOpen(ConsoleDrawer.Visibility != Visibility.Visible, persist: true);
             return;
         }
-        if (e.Key == Key.F11)
+        if (e.Key == Key.F11 || IsCtrlAltBreak(e))
         {
             e.Handled = true;
             if (NavDesktop.IsChecked != true)
@@ -734,7 +734,9 @@ public partial class MainWindow : Window
             SetFullScreen(!_isFullScreen);
             return;
         }
-        if (e.Key == Key.Escape && _isFullScreen)
+        // Like mstsc, Esc belongs to the remote PC in full screen (leave with Ctrl+Alt+Break, F11 or the bar);
+        // without input control there is nothing to send it to, so it leaves full screen.
+        if (e.Key == Key.Escape && _isFullScreen && _inputCall is null)
         {
             e.Handled = true;
             SetFullScreen(false);
@@ -769,7 +771,6 @@ public partial class MainWindow : Window
 
         if (fullScreen)
         {
-            _prevWindowState = WindowState;
             RailColumn.Width = new GridLength(0);
             RailBorder.Visibility = Visibility.Collapsed;
             TopBarBorder.Visibility = Visibility.Collapsed;
@@ -778,20 +779,13 @@ public partial class MainWindow : Window
             WorkspaceGrid.Margin = new Thickness(0);
             ScreenCanvasBorder.CornerRadius = new CornerRadius(0);
             ScreenCanvasBorder.BorderThickness = new Thickness(0);
-            FullscreenHud.Visibility = Visibility.Visible;
-
-            WindowStyle = WindowStyle.None;
-            ResizeMode = ResizeMode.NoResize;
-            WindowState = WindowState.Normal;
-            WindowState = WindowState.Maximized;
+            EnterNativeFullScreen(); // MainWindow.FullScreen.cs: borderless on this monitor, bar, keyboard capture
             ScreenImage.Focus();
         }
         else
         {
             ReleaseHeldRemoteInput(); // leaving full screen: nothing may stay pressed remotely
-            WindowStyle = WindowStyle.SingleBorderWindow;
-            ResizeMode = ResizeMode.CanResize;
-            WindowState = _prevWindowState == WindowState.Minimized ? WindowState.Normal : _prevWindowState;
+            ExitNativeFullScreen();   // MainWindow.FullScreen.cs
 
             RailColumn.Width = GridLength.Auto;
             RailBorder.Visibility = Visibility.Visible;
@@ -1896,7 +1890,8 @@ public partial class MainWindow : Window
     // QueueInput (ordered behind a pending clipboard sync) lives in MainWindow.RemoteInput.cs.
 
     private bool TryMapToScreen(Point p, out int nx, out int ny) =>
-        Util.RemoteScreenMath.TryMap(p.X, p.Y, ScreenImage.ActualWidth, ScreenImage.ActualHeight, _frameWidth, _frameHeight, out nx, out ny);
+        Util.RemoteScreenMath.TryMap(p.X, p.Y, ScreenImage.ActualWidth, ScreenImage.ActualHeight, _frameWidth, _frameHeight, out nx, out ny,
+            stretch: ScreenImage.Stretch == Stretch.Fill);
 
     private long _lastMoveTicks;
 
@@ -2039,17 +2034,24 @@ public partial class MainWindow : Window
         e.Handled = true;
         var vk = ResolveVirtualKey(e);
         if (vk == 0) return;
+        ForwardKeyDown(vk, (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control);
+    }
+
+    /// <summary>Sends a key down (from WPF, or from the full-screen keyboard hook with its own Ctrl state).</summary>
+    private void ForwardKeyDown(int vk, bool ctrlDown)
+    {
+        if (_inputCall is null || vk == 0) return;
 
         // Auto-sync clipboard (files or text) on Ctrl+V before injecting V into the remote desktop. The V down
         // waits for the sync; the V / Ctrl ups that follow are queued behind it, so they can never overtake it.
         var down = new InputEvent { Kind = InputEvent.Types.Kind.KeyDown, KeyCode = vk };
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && (e.Key == Key.V || vk == 0x56) && _conn is not null)
+        if (ctrlDown && vk == 0x56 && _conn is not null)
             QueueInputAfterClipboardSync(down);
         else
             QueueInput(down);
 
         // Auto-sync clipboard on Ctrl+C after remote app copies selection
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && (e.Key == Key.C || vk == 0x43) && _conn is not null)
+        if (ctrlDown && vk == 0x43 && _conn is not null)
         {
             _ = Task.Run(async () =>
             {
@@ -2134,8 +2136,12 @@ public partial class MainWindow : Window
     {
         if (_inputCall is null) return;
         e.Handled = true;
-        var vk = ResolveVirtualKey(e);
-        if (vk != 0)
+        ForwardKeyUp(ResolveVirtualKey(e));
+    }
+
+    private void ForwardKeyUp(int vk)
+    {
+        if (_inputCall is not null && vk != 0)
             QueueInput(new InputEvent { Kind = InputEvent.Types.Kind.KeyUp, KeyCode = vk });
     }
 

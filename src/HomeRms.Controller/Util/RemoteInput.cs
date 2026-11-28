@@ -115,14 +115,16 @@ public static class RemoteScreenMath
     /// Returns false outside the picture or while the frame / view size is unknown (0 would give NaN and
     /// a click at the top-left corner).
     /// </summary>
-    public static bool TryMap(double px, double py, double viewW, double viewH, int frameW, int frameH, out int nx, out int ny)
+    public static bool TryMap(double px, double py, double viewW, double viewH, int frameW, int frameH, out int nx, out int ny,
+        bool stretch = false)
     {
         nx = ny = 0;
         if (!(viewW > 0) || !(viewH > 0) || frameW <= 0 || frameH <= 0 || double.IsNaN(px) || double.IsNaN(py)) return false;
 
-        var scale = Math.Min(viewW / frameW, viewH / frameH);
-        var contentW = frameW * scale;
-        var contentH = frameH * scale;
+        // Stretch=Fill: the picture covers the whole view (independent X / Y scale); Uniform: letterboxed
+        var (sx, sy) = Scale(viewW, viewH, frameW, frameH, stretch);
+        var contentW = frameW * sx;
+        var contentH = frameH * sy;
         if (!(contentW > 0) || !(contentH > 0)) return false;
         var fx = (px - (viewW - contentW) / 2) / contentW;
         var fy = (py - (viewH - contentH) / 2) / contentH;
@@ -131,5 +133,14 @@ public static class RemoteScreenMath
         nx = (int)(fx * 65535);
         ny = (int)(fy * 65535);
         return true;
+    }
+
+    /// <summary>Horizontal / vertical picture scale for Stretch=Uniform (same factor) or Stretch=Fill.</summary>
+    public static (double X, double Y) Scale(double viewW, double viewH, int frameW, int frameH, bool stretch)
+    {
+        if (frameW <= 0 || frameH <= 0) return (0, 0);
+        if (stretch) return (viewW / frameW, viewH / frameH);
+        var s = Math.Min(viewW / frameW, viewH / frameH);
+        return (s, s);
     }
 }

@@ -27,6 +27,7 @@ public partial class MainWindow
         Deactivated += (_, _) => ReleaseHeldRemoteInput();
         AddHandler(Keyboard.LostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(OnAnyLostKeyboardFocus), handledEventsToo: true);
         BuildRemoteKeysMenu();
+        InitializeFullScreen(); // MainWindow.FullScreen.cs: connection bar, keyboard capture, resolution matching
     }
 
     private void OnAnyLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -104,23 +105,7 @@ public partial class MainWindow
         // just before the stream status pill (or before Full screen when the layout changed).
         if (FullScreenBtn?.Parent is not Panel host) return;
 
-        var menu = new ContextMenu();
-        foreach (var combo in RemoteKeyCombos.All)
-        {
-            var item = new MenuItem { Header = combo.Label, InputGestureText = combo.Hint, Tag = combo };
-            item.Click += OnRemoteKeyComboClick;
-            menu.Items.Add(item);
-        }
-        menu.Items.Add(new Separator());
-        var sas = new MenuItem
-        {
-            Header = "Ctrl+Alt+Del (not available)",
-            IsEnabled = false,
-            ToolTip = "Windows only accepts Ctrl+Alt+Del from SendSAS called by a SYSTEM service; injected keys are ignored.",
-        };
-        ToolTipService.SetShowOnDisabled(sas, true);
-        menu.Items.Add(sas);
-
+        var menu = CreateRemoteKeysMenu();
         var button = new Button
         {
             Content = "Keys ▾",
@@ -141,6 +126,29 @@ public partial class MainWindow
             ? host.Children.IndexOf(statusPill)
             : host.Children.IndexOf(FullScreenBtn);
         host.Children.Insert(Math.Max(0, index), button);
+    }
+
+    /// <summary>The "Keys" menu (toolbar button and full-screen connection bar share it).</summary>
+    private ContextMenu CreateRemoteKeysMenu()
+    {
+        var menu = new ContextMenu();
+        foreach (var combo in RemoteKeyCombos.All)
+        {
+            var item = new MenuItem { Header = combo.Label, InputGestureText = combo.Hint, Tag = combo };
+            item.Click += OnRemoteKeyComboClick;
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        var sas = new MenuItem
+        {
+            Header = "Ctrl+Alt+Del (not available)",
+            IsEnabled = false,
+            ToolTip = "Windows only accepts Ctrl+Alt+Del from SendSAS called by a SYSTEM service; injected keys are ignored. " +
+                      "It cannot be captured in full screen either: Windows handles it before any application.",
+        };
+        ToolTipService.SetShowOnDisabled(sas, true);
+        menu.Items.Add(sas);
+        return menu;
     }
 
     private async void OnRemoteKeyComboClick(object sender, RoutedEventArgs e)
