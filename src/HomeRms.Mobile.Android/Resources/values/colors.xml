@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Obsidian & Lime": same tokens as the Controller and the web console (app.css). -->
+<resources>
+  <color name="canvas">#0F0F0D</color>
+  <color name="surface">#161614</color>
+  <color name="elevated">#1C1C19</color>
+  <color name="hover">#23231F</color>
+  <color name="border">#2A2A25</color>
+  <color name="text">#F2F1EA</color>
+  <color name="text_muted">#B9B7AC</color>
+  <color name="text_faint">#85837A</color>
+  <color name="accent">#C6F432</color>
+  <color name="accent_pressed">#A9D21F</color>
+  <color name="accent_soft">#1FC6F432</color>
+  <color name="on_accent">#0F0F0D</color>
+  <color name="danger">#FF5A5F</color>
+  <color name="danger_soft">#1FFF5A5F</color>
+  <color name="ripple">#26F2F1EA</color>
+</resources>

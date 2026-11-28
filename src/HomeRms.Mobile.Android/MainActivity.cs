@@ -1,445 +1,849 @@
-using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
-using System.Text.Json;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
-using Android.Graphics;
 using Android.OS;
+using Android.Runtime;
+using Android.Text.Format;
 using Android.Views;
+using Android.Views.InputMethods;
 using Android.Webkit;
 using Android.Widget;
+using Android.Window;
+using OperationCanceledException = System.OperationCanceledException;
+using Color = Android.Graphics.Color;
 
 namespace HomeRms.Mobile.Android;
 
+/// <summary>
+/// Home RMS for Android: a native "consoles" screen (discover / saved / manual address, language)
+/// plus a locked-down WebView that shows the Controller's Central Hub web console.
+/// The app never sees the hub access key or 2FA code: sign-in happens inside the console page and the
+/// resulting HttpOnly session cookie stays in the WebView's cookie jar.
+/// </summary>
 [Activity(
-    Label = "Home RMS",
+    Label = "@string/app_name",
     MainLauncher = true,
-    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.KeyboardHidden)]
-public class MainActivity : Activity
+    Exported = true,
+    LaunchMode = LaunchMode.SingleTop,
+    Theme = "@style/Theme.HomeRms",
+    WindowSoftInputMode = SoftInput.AdjustResize,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout |
+                           ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.Keyboard |
+                           ConfigChanges.Navigation | ConfigChanges.UiMode)]
+public sealed class MainActivity : Activity, IConsoleHost
 {
-    private const string PrefsName = "homerms_prefs";
-    private const string KeyHubUrl = "hub_url";
-    private const string KeyLang = "lang";
-    private const string ChannelId = "homerms_alerts";
+    private const int RequestLanPermission = 201;
+    private const int RequestNotifications = 202;
+    private const int RequestFileChooser = 203;
+    private const string StateScreen = "screen";
+    private const string StateConsole = "console";
+    private const string KeyAskedNotifications = "asked_notifications";
+    private const string LocalNetworkPermission = "android.permission.ACCESS_LOCAL_NETWORK";
 
-    private LinearLayout _connectPanel = null!;
-    private LinearLayout _webPanel = null!;
-    private EditText _urlBox = null!;
-    private TextView _statusText = null!;
-    private TextView _subTitleText = null!;
-    private TextView _urlLabel = null!;
-    private Button _connectBtn = null!;
-    private Button _scanBtn = null!;
-    private Button _langBtn = null!;
-    private Button _refreshBtn = null!;
-    private Button _switchBtn = null!;
-    private bool _isHebrew;
+    private ConsoleStore _store = null!;
+
+    // Consoles screen
+    private View _connectScreen = null!;
+    private View _savedCard = null!;
+    private LinearLayout _savedList = null!;
+    private LinearLayout _foundList = null!;
+    private ProgressBar _discoverProgress = null!;
+    private TextView _discoverStatus = null!;
+    private Button _discoverButton = null!;
+    private EditText _manualInput = null!;
+    private TextView _manualError = null!;
+    private Button _manualConnect = null!;
+    private TextView _languageChip = null!;
+
+    // Console screen
+    private View _consoleScreen = null!;
+    private TextView _consoleHost = null!;
+    private FrameLayout _webHost = null!;
+    private ProgressBar _pageProgress = null!;
+    private View _errorView = null!;
+    private ImageView _errorIcon = null!;
+    private TextView _errorTitle = null!, _errorBody = null!, _errorDetail = null!;
     private WebView _webView = null!;
-    private CancellationTokenSource? _alertPollCts;
-    private readonly HashSet<string> _seenAlertIds = new(StringComparer.Ordinal);
-    private int _notifId = 100;
+    private PullRefreshLayout _pull = null!;
+
+    private volatile HubAddress? _current;
+    private HubAddress? _loaded;
+    private bool _mainFrameFailed;
+    private bool _clearHistoryOnFinish;
+    private AlertPoller? _poller;
+    private CancellationTokenSource? _scanCts;
+    private readonly List<HubAddress> _found = [];
+    private TaskCompletionSource<bool>? _lanPermissionTcs;
+    private IValueCallback? _fileCallback;
+    private BackCallback? _backCallback;
+    private bool _backRegistered;
+    private bool _started;
+
+    public HubAddress? CurrentConsole => _current;
+
+    protected override void AttachBaseContext(Context? @base) =>
+        base.AttachBaseContext(@base is null ? null : AppLocale.Wrap(@base));
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        SetContentView(Resource.Layout.activity_main);
+        _store = new ConsoleStore(this);
 
-        Window?.SetStatusBarColor(Color.ParseColor("#0B0D12"));
-        CreateNotificationChannel();
-        RequestNotificationPermissionIfNeeded();
+        BindViews();
+        SetUpEdgeToEdge();
+        CreateWebView();
+        AlertNotifier.EnsureChannel(this);
+        WireEvents();
+        RenderSaved();
 
-        var root = new LinearLayout(this)
+        if (OperatingSystem.IsAndroidVersionAtLeast(33))
+            _backCallback = new BackCallback(() => HandleBack());
+
+        var screen = savedInstanceState?.GetString(StateScreen);
+        var target = savedInstanceState?.GetString(StateConsole) ?? Intent?.GetStringExtra(AlertNotifier.ExtraFromAlert);
+        if (screen == "connect")
         {
-            Orientation = Orientation.Vertical,
-            LayoutParameters = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
-        };
-        root.SetBackgroundColor(Color.ParseColor("#0B0D12"));
-
-        BuildConnectPanel();
-        BuildWebPanel();
-
-        root.AddView(_connectPanel);
-        root.AddView(_webPanel);
-        SetContentView(root);
-
-        var prefs = GetSharedPreferences(PrefsName, FileCreationMode.Private)!;
-        _isHebrew = prefs.GetString(KeyLang, "en") == "he";
-        ApplyAndroidLanguage();
-
-        var saved = prefs.GetString(KeyHubUrl, "");
-        if (!string.IsNullOrWhiteSpace(saved))
-        {
-            _urlBox.Text = saved;
-            OpenHub(saved);
+            if (HubAddress.TryParse(target, out var keep)) _current = keep; // keep "back returns to console"
+            ShowConnect();
         }
+        else if (HubAddress.TryParse(target, out var a) && _store.All().Any(c => c.Address.Equals(a)))
+            _ = OpenConsoleAsync(a!, fromManualEntry: false);
+        else if (_store.Last is { } last)
+            _ = OpenConsoleAsync(last, fromManualEntry: false);
+        else
+            ShowConnect();
     }
 
-    private void BuildConnectPanel()
+    // ------------------------------------------------------------------ setup
+
+    private void BindViews()
     {
-        _connectPanel = new LinearLayout(this)
-        {
-            Orientation = Orientation.Vertical,
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
-        };
-        _connectPanel.SetPadding(48, 96, 48, 48);
+        _connectScreen = FindViewById(Resource.Id.connect_screen)!;
+        _savedCard = FindViewById(Resource.Id.saved_card)!;
+        _savedList = FindViewById<LinearLayout>(Resource.Id.saved_list)!;
+        _foundList = FindViewById<LinearLayout>(Resource.Id.found_list)!;
+        _discoverProgress = FindViewById<ProgressBar>(Resource.Id.discover_progress)!;
+        _discoverStatus = FindViewById<TextView>(Resource.Id.discover_status)!;
+        _discoverButton = FindViewById<Button>(Resource.Id.discover_button)!;
+        _manualInput = FindViewById<EditText>(Resource.Id.manual_input)!;
+        _manualError = FindViewById<TextView>(Resource.Id.manual_error)!;
+        _manualConnect = FindViewById<Button>(Resource.Id.manual_connect)!;
+        _languageChip = FindViewById<TextView>(Resource.Id.language_chip)!;
 
-        var title = new TextView(this)
-        {
-            Text = "Home RMS",
-            TextSize = 28,
-            Typeface = Typeface.DefaultBold
-        };
-        title.SetTextColor(Color.ParseColor("#E7EAF0"));
-
-        _subTitleText = new TextView(this)
-        {
-            Text = "Central Operations Mobile Console (.NET Android)",
-            TextSize = 14
-        };
-        _subTitleText.SetTextColor(Color.ParseColor("#A7AFBE"));
-        _subTitleText.SetPadding(0, 6, 0, 36);
-
-        _urlLabel = new TextView(this)
-        {
-            Text = "Central Hub URL (PC running Home RMS Console)",
-            TextSize = 13
-        };
-        _urlLabel.SetTextColor(Color.ParseColor("#A7AFBE"));
-        _urlLabel.SetPadding(0, 0, 0, 8);
-
-        _urlBox = new EditText(this)
-        {
-            Hint = "http://192.168.1.4:7480",
-            TextSize = 16
-        };
-        _urlBox.SetTextColor(Color.ParseColor("#E7EAF0"));
-        _urlBox.SetHintTextColor(Color.ParseColor("#697388"));
-        _urlBox.SetBackgroundColor(Color.ParseColor("#151922"));
-        _urlBox.SetPadding(24, 24, 24, 24);
-
-        _connectBtn = new Button(this) { Text = "Connect to Hub" };
-        _connectBtn.SetBackgroundColor(Color.ParseColor("#5D69EB"));
-        _connectBtn.SetTextColor(Color.White);
-        _connectBtn.Click += (_, _) =>
-        {
-            var raw = (_urlBox.Text ?? "").Trim();
-            if (string.IsNullOrWhiteSpace(raw)) return;
-            if (!raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
-                !raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                raw = "http://" + raw;
-            if (!raw.Contains(':', StringComparison.Ordinal) || raw.LastIndexOf(':') < 7)
-                raw = raw.TrimEnd('/') + ":7480";
-            OpenHub(raw);
-        };
-
-        _scanBtn = new Button(this) { Text = "Scan LAN for Hub (:7480)" };
-        _scanBtn.SetBackgroundColor(Color.ParseColor("#1A1F2A"));
-        _scanBtn.SetTextColor(Color.ParseColor("#E7EAF0"));
-        _scanBtn.Click += async (_, _) => await ScanLanForHubAsync();
-
-        _langBtn = new Button(this) { Text = "עברית / English" };
-        _langBtn.SetBackgroundColor(Color.ParseColor("#151922"));
-        _langBtn.SetTextColor(Color.ParseColor("#A7AFBE"));
-        _langBtn.Click += (_, _) => ToggleAndroidLanguage();
-
-        _statusText = new TextView(this)
-        {
-            Text = "Tip: Make sure 'Allow LAN access' is enabled in Server & PKI if connecting from another device.",
-            TextSize = 13
-        };
-        _statusText.SetTextColor(Color.ParseColor("#7C8597"));
-        _statusText.SetPadding(0, 24, 0, 0);
-
-        var spacer1 = new Space(this) { LayoutParameters = new LinearLayout.LayoutParams(1, 24) };
-        var spacer2 = new Space(this) { LayoutParameters = new LinearLayout.LayoutParams(1, 16) };
-        var spacer3 = new Space(this) { LayoutParameters = new LinearLayout.LayoutParams(1, 16) };
-
-        _connectPanel.AddView(title);
-        _connectPanel.AddView(_subTitleText);
-        _connectPanel.AddView(_urlLabel);
-        _connectPanel.AddView(_urlBox);
-        _connectPanel.AddView(spacer1);
-        _connectPanel.AddView(_connectBtn);
-        _connectPanel.AddView(spacer2);
-        _connectPanel.AddView(_scanBtn);
-        _connectPanel.AddView(spacer3);
-        _connectPanel.AddView(_langBtn);
-        _connectPanel.AddView(_statusText);
+        _consoleScreen = FindViewById(Resource.Id.console_screen)!;
+        _consoleHost = FindViewById<TextView>(Resource.Id.console_host)!;
+        _webHost = FindViewById<FrameLayout>(Resource.Id.web_host)!;
+        _pageProgress = FindViewById<ProgressBar>(Resource.Id.page_progress)!;
+        _errorView = FindViewById(Resource.Id.error_view)!;
+        _errorIcon = FindViewById<ImageView>(Resource.Id.error_icon)!;
+        _errorTitle = FindViewById<TextView>(Resource.Id.error_title)!;
+        _errorBody = FindViewById<TextView>(Resource.Id.error_body)!;
+        _errorDetail = FindViewById<TextView>(Resource.Id.error_detail)!;
     }
 
-    private void BuildWebPanel()
+    /// <summary>
+    /// Android 15+ forces edge-to-edge; do it on 11+ too so insets are handled one way everywhere.
+    /// The bars stay obsidian because the window background (canvas) shows through them.
+    /// </summary>
+    private void SetUpEdgeToEdge()
     {
-        _webPanel = new LinearLayout(this)
+        if (!OperatingSystem.IsAndroidVersionAtLeast(30)) return;
+        if (!OperatingSystem.IsAndroidVersionAtLeast(35))
         {
-            Orientation = Orientation.Vertical,
-            Visibility = ViewStates.Gone,
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
-        };
-
-        var bar = new LinearLayout(this)
-        {
-            Orientation = Orientation.Horizontal,
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
-        };
-        bar.SetBackgroundColor(Color.ParseColor("#10131A"));
-        bar.SetPadding(20, 12, 20, 12);
-
-        var barTitle = new TextView(this)
-        {
-            Text = "Home RMS",
-            TextSize = 16,
-            Typeface = Typeface.DefaultBold,
-            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { Gravity = GravityFlags.CenterVertical }
-        };
-        barTitle.SetTextColor(Color.ParseColor("#E7EAF0"));
-
-        _refreshBtn = new Button(this) { Text = "Refresh" };
-        _refreshBtn.SetBackgroundColor(Color.ParseColor("#1A1F2A"));
-        _refreshBtn.SetTextColor(Color.ParseColor("#E7EAF0"));
-        _refreshBtn.Click += (_, _) => _webView.Reload();
-
-        _switchBtn = new Button(this) { Text = "Hubs" };
-        _switchBtn.SetBackgroundColor(Color.ParseColor("#1A1F2A"));
-        _switchBtn.SetTextColor(Color.ParseColor("#E7EAF0"));
-        _switchBtn.Click += (_, _) =>
-        {
-            _alertPollCts?.Cancel();
-            _webPanel.Visibility = ViewStates.Gone;
-            _connectPanel.Visibility = ViewStates.Visible;
-        };
-
-        var webLangBtn = new Button(this) { Text = "EN/עב" };
-        webLangBtn.SetBackgroundColor(Color.ParseColor("#1A1F2A"));
-        webLangBtn.SetTextColor(Color.ParseColor("#E7EAF0"));
-        webLangBtn.Click += (_, _) => ToggleAndroidLanguage();
-
-        bar.AddView(barTitle);
-        bar.AddView(webLangBtn);
-        bar.AddView(_refreshBtn);
-        bar.AddView(_switchBtn);
-
-        _webView = new WebView(this)
-        {
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
-        };
-        _webView.Settings.JavaScriptEnabled = true;
-        _webView.Settings.DomStorageEnabled = true;
-        _webView.Settings.BuiltInZoomControls = true;
-        _webView.Settings.DisplayZoomControls = false;
-        _webView.SetWebViewClient(new WebViewClient());
-        CookieManager.Instance?.SetAcceptCookie(true);
-        CookieManager.Instance?.SetAcceptThirdPartyCookies(_webView, true);
-
-        _webPanel.AddView(bar);
-        _webPanel.AddView(_webView);
-    }
-
-    private void ToggleAndroidLanguage()
-    {
-        _isHebrew = !_isHebrew;
-        var prefs = GetSharedPreferences(PrefsName, FileCreationMode.Private)!;
-        prefs.Edit()!.PutString(KeyLang, _isHebrew ? "he" : "en")!.Apply();
-        ApplyAndroidLanguage();
-    }
-
-    private void ApplyAndroidLanguage()
-    {
-        if (_isHebrew)
-        {
-            _subTitleText.Text = "קונסולת ניהול לנייד (.NET Android)";
-            _urlLabel.Text = "כתובת שרת ה-Central Hub (המחשב שמריץ את הקונסולה)";
-            _connectBtn.Text = "התחבר ל-Hub";
-            _scanBtn.Text = "סרוק רשת למציאת Hub (:7480)";
-            _langBtn.Text = "Switch to English";
-            _statusText.Text = "טיפ: ודא ש-'Allow LAN access' מופעל תחת Server & PKI.";
-            _refreshBtn.Text = "רענן";
-            _switchBtn.Text = "שרתים";
+#pragma warning disable CA1422 // 35+ is edge-to-edge already; this only opts 30-34 in
+            Window!.SetDecorFitsSystemWindows(false);
+#pragma warning restore CA1422
         }
+        FindViewById(Resource.Id.root)!.SetOnApplyWindowInsetsListener(new InsetsListener());
+    }
+
+    private void CreateWebView()
+    {
+        _webView = new WebView(this);
+        AppLocale.ReapplyAfterWebView(this);
+        _webView.SetBackgroundColor(Color.ParseColor("#0F0F0D"));
+        _webView.OverScrollMode = OverScrollMode.Never;
+
+        var s = _webView.Settings;
+        s.JavaScriptEnabled = true;          // the console is a JS single-page app
+        s.DomStorageEnabled = true;
+        s.AllowFileAccess = false;           // no file:// access at all
+        s.AllowContentAccess = false;        // no content:// access
+#pragma warning disable CA1422
+        s.AllowFileAccessFromFileURLs = false;
+        s.AllowUniversalAccessFromFileURLs = false;
+#pragma warning restore CA1422
+        s.MixedContentMode = MixedContentHandling.NeverAllow;
+        s.SetGeolocationEnabled(false);
+        s.JavaScriptCanOpenWindowsAutomatically = false;
+        s.SetSupportMultipleWindows(false);
+        s.MediaPlaybackRequiresUserGesture = true;
+        s.BuiltInZoomControls = true;
+        s.DisplayZoomControls = false;
+        s.UserAgentString = $"{s.UserAgentString} HomeRmsAndroid/{AppVersion}";
+        // Deliberately no AddJavascriptInterface: pages get no bridge into the app.
+
+        _webView.SetWebViewClient(new ConsoleWebViewClient(this));
+        _webView.SetWebChromeClient(new ConsoleChromeClient(this));
+        var cookies = CookieManager.Instance!;
+        cookies.SetAcceptCookie(true);
+        cookies.SetAcceptThirdPartyCookies(_webView, false);
+#if DEBUG
+        WebView.SetWebContentsDebuggingEnabled(true);
+#else
+        WebView.SetWebContentsDebuggingEnabled(false);
+#endif
+
+        _pull = new PullRefreshLayout(this) { CanChildScrollUp = () => _webView.CanScrollVertically(-1) };
+        _pull.SetContent(_webView);
+        _pull.Refresh += (_, _) => ReloadConsole();
+        _webHost.RemoveAllViews();
+        _webHost.AddView(_pull, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+    }
+
+    private void WireEvents()
+    {
+        _discoverButton.Click += async (_, _) => await ToggleScanAsync();
+        _manualConnect.Click += async (_, _) => await ConnectManualAsync();
+        _manualInput.EditorAction += async (_, e) =>
+        {
+            e.Handled = e.ActionId == ImeAction.Go || e.ActionId == ImeAction.Done;
+            if (e.Handled) await ConnectManualAsync();
+        };
+        _manualInput.TextChanged += (_, _) => _manualError.Visibility = ViewStates.Gone;
+        _languageChip.Click += (_, _) => ShowLanguageDialog();
+        _languageChip.ContentDescription = $"{GetString(Resource.String.language)}: {CurrentLanguageName()}";
+
+        FindViewById(Resource.Id.console_reload)!.Click += (_, _) => ReloadConsole();
+        FindViewById(Resource.Id.console_switch)!.Click += (_, _) => ShowConnect();
+        var more = FindViewById(Resource.Id.console_more)!;
+        more.Click += (_, _) => ShowConsoleMenu(more);
+        FindViewById(Resource.Id.error_retry)!.Click += (_, _) => ReloadConsole();
+        FindViewById(Resource.Id.error_choose)!.Click += (_, _) => ShowConnect();
+    }
+
+    // ------------------------------------------------------------------ screens
+
+    private void ShowConnect()
+    {
+        _consoleScreen.Visibility = ViewStates.Gone;
+        _connectScreen.Visibility = ViewStates.Visible;
+        _poller?.Stop();
+        RenderSaved();
+        UpdateBackCallback();
+    }
+
+    private void ShowConsoleScreen(HubAddress address)
+    {
+        _current = address;
+        _consoleHost.Text = address.Display;
+        _connectScreen.Visibility = ViewStates.Gone;
+        _consoleScreen.Visibility = ViewStates.Visible;
+        HideKeyboard();
+        UpdateBackCallback();
+        StartPoller();
+    }
+
+    private bool IsConsoleVisible => _consoleScreen.Visibility == ViewStates.Visible;
+
+    private async Task OpenConsoleAsync(HubAddress address, bool fromManualEntry)
+    {
+        if (!await EnsureLanPermissionAsync())
+        {
+            ShowConnect();
+            ShowManualError(GetString(Resource.String.err_lan_permission));
+            return;
+        }
+
+        LanVerdict verdict;
+        try { verdict = await LanPolicy.CheckAsync(address, CancellationToken.None); }
+        catch { verdict = LanVerdict.Unresolvable; }
+
+        if (verdict == LanVerdict.NotPrivate)
+        {
+            ShowConnect();
+            ShowManualError(Fmt(Resource.String.err_public_http, Ltr(address.Display)));
+            return;
+        }
+        if (verdict == LanVerdict.Unresolvable && fromManualEntry)
+        {
+            ShowManualError(Fmt(Resource.String.err_dns, Ltr(address.Display)));
+            return;
+        }
+
+        _store.Touch(address);
+        var alreadyShowing = address.Equals(_loaded) && !_mainFrameFailed && !string.IsNullOrEmpty(_webView.Url);
+        ShowConsoleScreen(address);
+        if (verdict == LanVerdict.Unresolvable)
+        {
+            _loaded = null;
+            ShowError(ConsoleErrorKind.Unreachable, "DNS");
+            return;
+        }
+        if (!alreadyShowing) LoadConsole(address);
+    }
+
+    private void LoadConsole(HubAddress address)
+    {
+        HideError();
+        _mainFrameFailed = false;
+        _clearHistoryOnFinish = true;
+        _loaded = address;
+
+        // Language hint for the web console: query string on the first load + a cookie for later pages.
+        var lang = AppLocale.Effective(this);
+        var cookies = CookieManager.Instance!;
+        cookies.SetCookie(address.BaseUrl, $"hrms_lang={lang}; Path=/; SameSite=Strict; Max-Age=31536000");
+        cookies.Flush();
+        var headers = new Dictionary<string, string>
+        {
+            ["Accept-Language"] = lang == "he" ? "he-IL,he;q=0.9,en;q=0.6" : "en-US,en;q=0.9",
+        };
+        _webView.LoadUrl($"{address.BaseUrl}/?lang={lang}", headers);
+    }
+
+    private void ReloadConsole()
+    {
+        if (_current is null) { _pull.Refreshing = false; return; }
+        if (_mainFrameFailed || _loaded is null || !_current.Equals(_loaded) || string.IsNullOrEmpty(_webView.Url) || _webView.Url == "about:blank")
+            LoadConsole(_current);
         else
         {
-            _subTitleText.Text = "Central Operations Mobile Console (.NET Android)";
-            _urlLabel.Text = "Central Hub URL (PC running Home RMS Console)";
-            _connectBtn.Text = "Connect to Hub";
-            _scanBtn.Text = "Scan LAN for Hub (:7480)";
-            _langBtn.Text = "עברית / English";
-            _statusText.Text = "Tip: Make sure 'Allow LAN access' is enabled in Server & PKI if connecting from another device.";
-            _refreshBtn.Text = "Refresh";
-            _switchBtn.Text = "Hubs";
+            HideError();
+            _webView.Reload();
         }
     }
 
-    private void OpenHub(string url)
-    {
-        var prefs = GetSharedPreferences(PrefsName, FileCreationMode.Private)!;
-        prefs.Edit()!.PutString(KeyHubUrl, url)!.Apply();
+    // ------------------------------------------------------------------ saved consoles
 
-        _connectPanel.Visibility = ViewStates.Gone;
-        _webPanel.Visibility = ViewStates.Visible;
-        _webView.LoadUrl(url);
-        StartAlertPolling(url);
+    private void RenderSaved()
+    {
+        _savedList.RemoveAllViews();
+        var all = _store.All();
+        _savedCard.Visibility = all.Count > 0 ? ViewStates.Visible : ViewStates.Gone;
+        var now = Java.Lang.JavaSystem.CurrentTimeMillis();
+        foreach (var c in all)
+        {
+            var when = c.LastUsedMs > 0
+                ? DateUtils.GetRelativeTimeSpanString(c.LastUsedMs, now, DateUtils.MinuteInMillis)?.ToString() ?? ""
+                : "";
+            var subtitle = c.LastUsedMs <= 0 ? ""
+                : now - c.LastUsedMs < 60_000 ? GetString(Resource.String.saved_just_now)
+                : Fmt(Resource.String.saved_last_used, when);
+            var row = InflateRow(_savedList, c.Address.Display, subtitle, showForget: true);
+            row.Click += async (_, _) => await OpenConsoleAsync(c.Address, fromManualEntry: false);
+            var forget = row.FindViewById(Resource.Id.item_action)!;
+            forget.ContentDescription = $"{GetString(Resource.String.saved_forget)} {c.Address.Display}";
+            forget.Click += (_, _) => ConfirmForget(c.Address);
+        }
     }
 
-    private async Task ScanLanForHubAsync()
+    private View InflateRow(LinearLayout parent, string title, string subtitle, bool showForget)
     {
-        _scanBtn.Enabled = false;
-        _statusText.Text = "Scanning local subnet on port 7480...";
+        var row = LayoutInflater.Inflate(Resource.Layout.item_console, parent, false)!;
+        row.FindViewById<TextView>(Resource.Id.item_title)!.Text = title;
+        var sub = row.FindViewById<TextView>(Resource.Id.item_subtitle)!;
+        sub.Text = subtitle;
+        sub.Visibility = subtitle.Length > 0 ? ViewStates.Visible : ViewStates.Gone;
+        row.FindViewById(Resource.Id.item_action)!.Visibility = showForget ? ViewStates.Visible : ViewStates.Gone;
+        row.FindViewById(Resource.Id.item_chevron)!.Visibility = showForget ? ViewStates.Gone : ViewStates.Visible;
+        row.ContentDescription = subtitle.Length > 0 ? $"{title}, {subtitle}" : title;
+        parent.AddView(row);
+        return row;
+    }
+
+    private void ConfirmForget(HubAddress address)
+    {
+        new AlertDialog.Builder(this)
+            .SetTitle(Resource.String.saved_forget_title)!
+            .SetMessage(Fmt(Resource.String.saved_forget_message, Ltr(address.Display)))!
+            .SetNegativeButton(Resource.String.action_cancel, (IDialogInterfaceOnClickListener?)null)!
+            .SetPositiveButton(Resource.String.saved_forget_confirm, (_, _) =>
+            {
+                if (address.Equals(_current))
+                {
+                    _poller?.Stop();
+                    _poller = null;
+                    _current = null;
+                    _loaded = null;
+                    _webView.LoadUrl("about:blank");
+                    _webView.ClearHistory();
+                }
+                _store.Forget(address);
+                RenderSaved();
+                UpdateBackCallback();
+            })!
+            .Show();
+    }
+
+    // ------------------------------------------------------------------ discovery + manual entry
+
+    private async Task ToggleScanAsync()
+    {
+        if (_scanCts is not null)
+        {
+            _scanCts.Cancel();
+            return;
+        }
+
+        _foundList.RemoveAllViews();
+        _found.Clear();
+        _discoverStatus.Visibility = ViewStates.Visible;
+
+        if (!await EnsureLanPermissionAsync())
+        {
+            _discoverStatus.Text = GetString(Resource.String.err_lan_permission);
+            return;
+        }
+
+        var range = HubDiscovery.GetLocalRange(this);
+        if (range is null || range.Hosts.Count == 0)
+        {
+            _discoverStatus.Text = GetString(Resource.String.discover_no_network);
+            return;
+        }
+
+        var cts = _scanCts = new CancellationTokenSource();
+        var total = range.Hosts.Count;
+        var label = Ltr(range.Label);
+        _discoverButton.Text = GetString(Resource.String.discover_stop);
+        _discoverButton.SetBackgroundResource(Resource.Drawable.bg_button_ghost);
+        _discoverButton.SetTextColor(new Color(GetColor(Resource.Color.text)));
+        _discoverProgress.Max = total;
+        _discoverProgress.Progress = 0;
+        _discoverProgress.Visibility = ViewStates.Visible;
+        _discoverStatus.Text = Fmt(Resource.String.discover_progress, label, 0, total);
+
         try
         {
-            var basePrefix = GetLocalSubnetPrefix();
-            if (basePrefix is null)
-            {
-                _statusText.Text = "Could not determine local Wi-Fi/LAN subnet. Enter the Hub IP manually.";
-                return;
-            }
-
-            using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(900) };
-            string? found = null;
-            using var cts = new CancellationTokenSource();
-
-            var tasks = Enumerable.Range(1, 254).Select(async i =>
-            {
-                if (cts.IsCancellationRequested) return;
-                var candidate = $"http://{basePrefix}.{i}:7480";
-                try
+            await HubDiscovery.ScanAsync(range,
+                done => RunOnUiThread(() =>
                 {
-                    using var res = await http.GetAsync(candidate + "/api/hub/status", cts.Token);
-                    if (res.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized)
-                    {
-                        found = candidate;
-                        cts.Cancel();
-                    }
-                }
-                catch { }
-            });
+                    if (cts.IsCancellationRequested) return;
+                    _discoverProgress.Progress = done;
+                    _discoverStatus.Text = Fmt(Resource.String.discover_progress, label, done, total);
+                }),
+                (address, authRequired) => RunOnUiThread(() => AddFound(address, authRequired)),
+                cts.Token);
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            _scanCts = null;
+            cts.Dispose();
+        }
 
-            await Task.WhenAll(tasks);
-            if (found is not null)
+        if (IsFinishing || IsDestroyed) return;
+        _discoverProgress.Visibility = ViewStates.Gone;
+        _discoverButton.Text = GetString(Resource.String.discover_again);
+        _discoverButton.SetBackgroundResource(Resource.Drawable.bg_button_primary);
+        _discoverButton.SetTextColor(new Color(GetColor(Resource.Color.on_accent)));
+        _discoverStatus.Text = _found.Count == 0
+            ? Fmt(Resource.String.discover_none, label)
+            : Resources!.GetQuantityString(Resource.Plurals.discover_found, _found.Count, _found.Count);
+    }
+
+    private void AddFound(HubAddress address, bool authRequired)
+    {
+        if (_found.Contains(address)) return;
+        _found.Add(address);
+        var row = InflateRow(_foundList, address.Display,
+            GetString(authRequired ? Resource.String.console_signin_required : Resource.String.console_open_access), showForget: false);
+        row.Click += async (_, _) =>
+        {
+            _scanCts?.Cancel();
+            await OpenConsoleAsync(address, fromManualEntry: false);
+        };
+    }
+
+    private async Task ConnectManualAsync()
+    {
+        _manualError.Visibility = ViewStates.Gone;
+        if (!HubAddress.TryParse(_manualInput.Text, out var address))
+        {
+            ShowManualError(GetString(Resource.String.err_invalid_address));
+            return;
+        }
+        if (!_manualConnect.Enabled) return;
+
+        if (!await EnsureLanPermissionAsync())
+        {
+            ShowManualError(GetString(Resource.String.err_lan_permission));
+            return;
+        }
+
+        HideKeyboard();
+        _manualConnect.Enabled = false;
+        _manualConnect.Text = Fmt(Resource.String.manual_checking, Ltr(address!.Display));
+        try
+        {
+            var verdict = await LanPolicy.CheckAsync(address, CancellationToken.None);
+            if (verdict == LanVerdict.NotPrivate) { ShowManualError(Fmt(Resource.String.err_public_http, Ltr(address.Display))); return; }
+            if (verdict == LanVerdict.Unresolvable) { ShowManualError(Fmt(Resource.String.err_dns, Ltr(address.Display))); return; }
+
+            var probe = await HubDiscovery.ProbeAsync(address, TimeSpan.FromSeconds(5), CancellationToken.None);
+            switch (probe.Status)
             {
-                _urlBox.Text = found;
-                _statusText.Text = $"Found Central Hub at {found}!";
-                OpenHub(found);
+                case ProbeStatus.Console:
+                    _manualInput.Text = "";
+                    await OpenConsoleAsync(address, fromManualEntry: true);
+                    break;
+                case ProbeStatus.NotConsole:
+                    ShowManualError(Fmt(Resource.String.err_not_console, Ltr(address.Display)));
+                    break;
+                default:
+                    ShowManualError(Fmt(Resource.String.err_unreachable, Ltr(address.Display)));
+                    break;
             }
-            else
-            {
-                _statusText.Text = $"No Central Hub found on {basePrefix}.1-254:7480.";
-            }
+        }
+        catch (Exception)
+        {
+            ShowManualError(Fmt(Resource.String.err_unreachable, Ltr(address!.Display)));
         }
         finally
         {
-            _scanBtn.Enabled = true;
+            _manualConnect.Enabled = true;
+            _manualConnect.Text = GetString(Resource.String.manual_connect);
         }
     }
 
-    private static string? GetLocalSubnetPrefix()
+    private void ShowManualError(string message)
     {
-        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (ni.OperationalStatus != OperationalStatus.Up) continue;
-            if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-            foreach (var ua in ni.GetIPProperties().UnicastAddresses)
-            {
-                if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
-                var bytes = ua.Address.GetAddressBytes();
-                if (bytes[0] == 127) continue;
-                return $"{bytes[0]}.{bytes[1]}.{bytes[2]}";
-            }
-        }
-        return null;
+        _manualError.Text = message;
+        _manualError.Visibility = ViewStates.Visible;
+        _manualError.Parent?.RequestChildFocus(_manualError, _manualError);
     }
 
-    private void StartAlertPolling(string baseUrl)
-    {
-        _alertPollCts?.Cancel();
-        _alertPollCts = new CancellationTokenSource();
-        var ct = _alertPollCts.Token;
+    // ------------------------------------------------------------------ console chrome
 
-        _ = Task.Run(async () =>
+    private void ShowConsoleMenu(View anchor)
+    {
+        var menu = new PopupMenu(this, anchor);
+        menu.MenuInflater!.Inflate(Resource.Menu.console_menu, menu.Menu);
+        menu.MenuItemClick += (_, e) =>
         {
-            while (!ct.IsCancellationRequested)
+            switch (e.Item?.ItemId)
             {
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(15), ct);
-                    var cookie = CookieManager.Instance?.GetCookie(baseUrl);
-                    if (string.IsNullOrWhiteSpace(cookie)) continue;
-
-                    using var handler = new HttpClientHandler { UseCookies = false };
-                    using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
-                    using var req = new HttpRequestMessage(HttpMethod.Get, baseUrl.TrimEnd('/') + "/api/alerts");
-                    req.Headers.TryAddWithoutValidation("Cookie", cookie);
-                    using var res = await http.SendAsync(req, ct);
-                    if (!res.IsSuccessStatusCode) continue;
-
-                    var json = await res.Content.ReadAsStringAsync(ct);
-                    using var doc = JsonDocument.Parse(json);
-                    if (doc.RootElement.ValueKind != JsonValueKind.Array) continue;
-
-                    foreach (var el in doc.RootElement.EnumerateArray())
-                    {
-                        var id = el.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
-                        var ack = el.TryGetProperty("acknowledged", out var ackEl) && ackEl.GetBoolean();
-                        if (string.IsNullOrEmpty(id) || ack || !_seenAlertIds.Add(id)) continue;
-
-                        var title = el.TryGetProperty("title", out var tEl) ? tEl.GetString() ?? "Alert" : "Alert";
-                        var ep = el.TryGetProperty("endpointName", out var eEl) ? eEl.GetString() ?? "" : "";
-                        var detail = el.TryGetProperty("detail", out var dEl) ? dEl.GetString() ?? "" : "";
-                        RunOnUiThread(() => PostNotification($"{title} — {ep}", detail));
-                    }
-                }
-                catch (System.OperationCanceledException) { break; }
-                catch { }
+                case Resource.Id.menu_reload: ReloadConsole(); break;
+                case Resource.Id.menu_consoles: ShowConnect(); break;
+                case Resource.Id.menu_language: ShowLanguageDialog(); break;
+                case Resource.Id.menu_browser:
+                    if (_current is not null) OpenExternal(global::Android.Net.Uri.Parse(_current.BaseUrl + "/")!);
+                    break;
             }
-        }, ct);
-    }
-
-    private void CreateNotificationChannel()
-    {
-        if (Build.VERSION.SdkInt < BuildVersionCodes.O) return;
-        var channel = new NotificationChannel(ChannelId, "Home RMS Alerts", NotificationImportance.High)
-        {
-            Description = "Real-time endpoint and blocked-site alerts from Home RMS Central Hub"
         };
-        var mgr = (NotificationManager?)GetSystemService(NotificationService);
-        mgr?.CreateNotificationChannel(channel);
+        menu.Show();
     }
 
-    private void RequestNotificationPermissionIfNeeded()
+    private void ShowLanguageDialog()
     {
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu)
+        var current = AppLocale.GetOverride(this);
+        var labels = new[]
         {
-            if (CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != Permission.Granted)
-                RequestPermissions([global::Android.Manifest.Permission.PostNotifications], 101);
+            GetString(Resource.String.language_system),
+            GetString(Resource.String.language_en),
+            GetString(Resource.String.language_he),
+        };
+        var selected = Math.Max(0, Array.IndexOf(AppLocale.Choices, current));
+        AlertDialog? dialog = null;
+        dialog = new AlertDialog.Builder(this)
+            .SetTitle(Resource.String.language)!
+            .SetSingleChoiceItems(labels, selected, (_, e) =>
+            {
+                dialog?.Dismiss();
+                var tag = AppLocale.Choices[e.Which];
+                if (tag != current) AppLocale.SetOverride(this, tag);
+            })!
+            .SetNegativeButton(Resource.String.action_cancel, (IDialogInterfaceOnClickListener?)null)!
+            .Show();
+    }
+
+    private string CurrentLanguageName() =>
+        AppLocale.Effective(this) == "he" ? GetString(Resource.String.language_he) : GetString(Resource.String.language_en);
+
+    private void ShowError(ConsoleErrorKind kind, string detail)
+    {
+        _mainFrameFailed = true;
+        _pull.Refreshing = false;
+        _pageProgress.Visibility = ViewStates.Gone;
+        var display = Ltr(_current?.Display ?? "");
+
+        var (icon, tint, title, body) = kind switch
+        {
+            ConsoleErrorKind.Offline => (Resource.Drawable.ic_wifi_off, Resource.Color.accent,
+                GetString(Resource.String.error_offline_title), GetString(Resource.String.error_offline_body)),
+            ConsoleErrorKind.Certificate => (Resource.Drawable.ic_lock, Resource.Color.danger,
+                GetString(Resource.String.error_ssl_title), Fmt(Resource.String.error_ssl_body, display)),
+            _ => (Resource.Drawable.ic_monitor, Resource.Color.accent,
+                GetString(Resource.String.error_title), Fmt(Resource.String.error_body, display)),
+        };
+        _errorIcon.SetImageResource(icon);
+        _errorIcon.ImageTintList = global::Android.Content.Res.ColorStateList.ValueOf(new Color(GetColor(tint)));
+        _errorTitle.Text = title;
+        _errorBody.Text = body;
+        _errorDetail.Text = detail.Length > 0 ? Fmt(Resource.String.error_detail, detail) : "";
+        _errorDetail.Visibility = detail.Length > 0 ? ViewStates.Visible : ViewStates.Gone;
+        _errorView.Visibility = ViewStates.Visible;
+        UpdateBackCallback();
+    }
+
+    private void HideError()
+    {
+        _errorView.Visibility = ViewStates.Gone;
+    }
+
+    // ------------------------------------------------------------------ IConsoleHost (WebView callbacks, UI thread)
+
+    void IConsoleHost.OnPageStarted(string url)
+    {
+        if (url == "about:blank") return;
+        _pageProgress.Progress = 5;
+        _pageProgress.Visibility = ViewStates.Visible;
+    }
+
+    void IConsoleHost.OnPageFinished(string url)
+    {
+        _pageProgress.Visibility = ViewStates.Gone;
+        _pull.Refreshing = false;
+        if (url == "about:blank" || _mainFrameFailed) return;
+        HideError();
+        if (_clearHistoryOnFinish)
+        {
+            _clearHistoryOnFinish = false;
+            _webView.ClearHistory(); // back from the first console page returns to the app, not a previous console
+        }
+        MaybeAskForNotifications();
+    }
+
+    void IConsoleHost.OnProgress(int percent)
+    {
+        _pageProgress.Progress = Math.Max(5, percent);
+        if (percent >= 100) _pageProgress.Visibility = ViewStates.Gone;
+    }
+
+    void IConsoleHost.OnMainFrameError(ConsoleErrorKind kind, string detail) => ShowError(kind, detail);
+
+    public void OpenExternal(global::Android.Net.Uri uri)
+    {
+        try
+        {
+            var intent = new Intent(Intent.ActionView, uri).AddCategory(Intent.CategoryBrowsable).AddFlags(ActivityFlags.NewTask);
+            StartActivity(intent);
+        }
+        catch (ActivityNotFoundException)
+        {
+            Toast.MakeText(this, Resource.String.no_browser, ToastLength.Short)!.Show();
         }
     }
 
-    private void PostNotification(string title, string text)
+    void IConsoleHost.ShowBlockedLink() =>
+        Toast.MakeText(this, Resource.String.external_blocked, ToastLength.Short)!.Show();
+
+    bool IConsoleHost.ShowFileChooser(IValueCallback callback, WebChromeClient.FileChooserParams? parameters)
     {
-        var mgr = (NotificationManager?)GetSystemService(NotificationService);
-        if (mgr is null) return;
-        var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O
-            ? new Notification.Builder(this, ChannelId)
-            : new Notification.Builder(this);
-        builder.SetContentTitle(title)
-               .SetContentText(text)
-               .SetSmallIcon(global::Android.Resource.Drawable.IcDialogAlert)
-               .SetAutoCancel(true);
-        mgr.Notify(_notifId++, builder.Build());
+        _fileCallback?.OnReceiveValue(null);
+        _fileCallback = callback;
+        try
+        {
+            var intent = parameters?.CreateIntent() ?? new Intent(Intent.ActionGetContent).SetType("*/*").AddCategory(Intent.CategoryOpenable);
+            StartActivityForResult(intent, RequestFileChooser);
+            return true;
+        }
+        catch (ActivityNotFoundException)
+        {
+            _fileCallback = null;
+            return false;
+        }
     }
 
+    void IConsoleHost.OnRendererGone()
+    {
+        var reload = _current;
+        _webHost.RemoveAllViews();
+        _webView.Destroy();
+        CreateWebView();
+        _loaded = null;
+        if (reload is not null && IsConsoleVisible) LoadConsole(reload);
+    }
+
+    protected override void OnActivityResult(int requestCode, [GeneratedEnum] Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode != RequestFileChooser || _fileCallback is null) return;
+        var uris = WebChromeClient.FileChooserParams.ParseResult((int)resultCode, data);
+        _fileCallback.OnReceiveValue(uris is null ? null : new Java.Lang.Object(JNIEnv.NewArray(uris), JniHandleOwnership.TransferLocalRef));
+        _fileCallback = null;
+    }
+
+    // ------------------------------------------------------------------ alerts
+
+    private void StartPoller()
+    {
+        var hub = _current;
+        if (hub is null || !_started || !IsConsoleVisible) return;
+        if (_poller is not null && !_poller.Hub.Equals(hub)) { _poller.Stop(); _poller = null; }
+        _poller ??= new AlertPoller(this, hub);
+        _poller.Start();
+    }
+
+    private void MaybeAskForNotifications()
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(33)) return;
+        if (CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) == Permission.Granted) return;
+        if (_store.Prefs.GetBoolean(KeyAskedNotifications, false)) return;
+        _store.Prefs.Edit()!.PutBoolean(KeyAskedNotifications, true)!.Apply();
+        RequestPermissions([global::Android.Manifest.Permission.PostNotifications], RequestNotifications);
+    }
+
+    // ------------------------------------------------------------------ permissions
+
+    /// <summary>Android 17 (API 37) requires ACCESS_LOCAL_NETWORK for LAN traffic; earlier versions need nothing.</summary>
+    private Task<bool> EnsureLanPermissionAsync()
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(37) || CheckSelfPermission(LocalNetworkPermission) == Permission.Granted)
+            return Task.FromResult(true);
+        _lanPermissionTcs?.TrySetResult(false);
+        _lanPermissionTcs = new TaskCompletionSource<bool>();
+        RequestPermissions([LocalNetworkPermission], RequestLanPermission);
+        return _lanPermissionTcs.Task;
+    }
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, [GeneratedEnum] Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == RequestLanPermission)
+        {
+            var ok = grantResults.Length > 0 && grantResults[0] == Permission.Granted;
+            _lanPermissionTcs?.TrySetResult(ok);
+            _lanPermissionTcs = null;
+        }
+    }
+
+    // ------------------------------------------------------------------ back navigation
+
+    /// <summary>Returns false when the system should handle back (leave the app).</summary>
+    private bool HandleBack()
+    {
+        if (IsConsoleVisible)
+        {
+            if (_errorView.Visibility != ViewStates.Visible && _webView.CanGoBack())
+            {
+                _webView.GoBack();
+                return true;
+            }
+            ShowConnect();
+            return true;
+        }
+        if (_current is not null && _loaded is not null && _current.Equals(_loaded))
+        {
+            ShowConsoleScreen(_current);
+            return true;
+        }
+        return false;
+    }
+
+    private void UpdateBackCallback()
+    {
+        if (_backCallback is null || !OperatingSystem.IsAndroidVersionAtLeast(33)) return;
+        var intercept = IsConsoleVisible || (_current is not null && _loaded is not null && _current.Equals(_loaded));
+        if (intercept == _backRegistered) return;
+        if (intercept) OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(0, _backCallback);
+        else OnBackInvokedDispatcher.UnregisterOnBackInvokedCallback(_backCallback);
+        _backRegistered = intercept;
+    }
+
+#pragma warning disable CA1422 // used on Android 12 and older only; 13+ goes through OnBackInvokedCallback
     public override void OnBackPressed()
     {
-        if (_webPanel.Visibility == ViewStates.Visible && _webView.CanGoBack())
-        {
-            _webView.GoBack();
-            return;
-        }
-        base.OnBackPressed();
+        if (!HandleBack()) base.OnBackPressed();
+    }
+#pragma warning restore CA1422
+
+    private sealed class BackCallback(Action onBack) : Java.Lang.Object, IOnBackInvokedCallback
+    {
+        public void OnBackInvoked() => onBack();
+    }
+
+    // ------------------------------------------------------------------ lifecycle
+
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        if (HubAddress.TryParse(intent?.GetStringExtra(AlertNotifier.ExtraFromAlert), out var a) &&
+            _store.All().Any(c => c.Address.Equals(a)) && !(IsConsoleVisible && a!.Equals(_current)))
+            _ = OpenConsoleAsync(a!, fromManualEntry: false);
+    }
+
+    protected override void OnStart()
+    {
+        base.OnStart();
+        _started = true;
+        StartPoller();
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        _webView.OnResume();
+    }
+
+    protected override void OnPause()
+    {
+        _webView.OnPause();
+        CookieManager.Instance?.Flush();
+        base.OnPause();
+    }
+
+    protected override void OnStop()
+    {
+        _started = false;
+        _poller?.Stop();
+        base.OnStop();
+    }
+
+    protected override void OnSaveInstanceState(Bundle outState)
+    {
+        base.OnSaveInstanceState(outState);
+        outState.PutString(StateScreen, IsConsoleVisible ? "console" : "connect");
+        if (_current is not null) outState.PutString(StateConsole, _current.BaseUrl);
     }
 
     protected override void OnDestroy()
     {
-        _alertPollCts?.Cancel();
+        _scanCts?.Cancel();
+        _poller?.Dispose();
+        _fileCallback?.OnReceiveValue(null);
+        _webHost.RemoveAllViews();
+        _webView.Destroy();
         base.OnDestroy();
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private void HideKeyboard()
+    {
+        var imm = (InputMethodManager?)GetSystemService(InputMethodService);
+        imm?.HideSoftInputFromWindow(_manualInput.WindowToken, HideSoftInputFlags.None);
+    }
+
+    private string Fmt(int id, params object[] args) => Res.Fmt(this, id, args);
+
+    /// <summary>Isolates an address/port as left-to-right inside Hebrew sentences (LRI ... PDI).</summary>
+    private static string Ltr(string s) => "⁦" + s + "⁩";
+
+    private static string AppVersion =>
+        typeof(MainActivity).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0";
+
+    private sealed class InsetsListener : Java.Lang.Object, View.IOnApplyWindowInsetsListener
+    {
+        public WindowInsets OnApplyWindowInsets(View v, WindowInsets insets)
+        {
+            if (!OperatingSystem.IsAndroidVersionAtLeast(30)) return insets;
+            var bars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout());
+            var ime = insets.GetInsets(WindowInsets.Type.Ime());
+            v.SetPadding(bars.Left, bars.Top, bars.Right, Math.Max(bars.Bottom, ime.Bottom));
+            return WindowInsets.Consumed!;
+        }
     }
 }
