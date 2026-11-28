@@ -1,3 +1,4 @@
+using HomeRms.Shared.Localization;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -122,7 +123,7 @@ public partial class MainWindow
 
         if (_fsBar is not null)
         {
-            _fsBar.SetTitle(_connectedProfile?.DisplayTitle ?? _agentInfo?.MachineName ?? "Remote desktop");
+            _fsBar.SetTitle(_connectedProfile?.DisplayTitle ?? _agentInfo?.MachineName ?? L.T("Remote desktop"));
             _fsBar.SetPinned(_ui.ConnectionBarPinned);
             _fsBar.SetScaleLabel(ScaleLabel(CurrentScaleMode));
             _fsBar.Visibility = Visibility.Visible;
@@ -214,7 +215,7 @@ public partial class MainWindow
     private static RemoteScaleMode ParseScaleMode(string? value) =>
         string.Equals(value, nameof(RemoteScaleMode.Fill), StringComparison.OrdinalIgnoreCase) ? RemoteScaleMode.Fill : RemoteScaleMode.Fit;
 
-    private static string ScaleLabel(RemoteScaleMode mode) => mode == RemoteScaleMode.Fill ? "Fill" : "Fit";
+    private static string ScaleLabel(RemoteScaleMode mode) => mode == RemoteScaleMode.Fill ? L.T("Fill") : L.T("Fit");
 
     private void ApplyScaleMode(RemoteScaleMode mode, bool persist = true)
     {
@@ -232,8 +233,8 @@ public partial class MainWindow
     private ContextMenu CreateDisplayMenu()
     {
         var menu = new ContextMenu();
-        var fit = new MenuItem { Header = "Fit (keep aspect ratio)", IsCheckable = true, IsChecked = CurrentScaleMode == RemoteScaleMode.Fit };
-        var fill = new MenuItem { Header = "Fill (stretch to the window)", IsCheckable = true, IsChecked = CurrentScaleMode == RemoteScaleMode.Fill };
+        var fit = new MenuItem { Header = L.T("Fit (keep aspect ratio)"), IsCheckable = true, IsChecked = CurrentScaleMode == RemoteScaleMode.Fit };
+        var fill = new MenuItem { Header = L.T("Fill (stretch to the window)"), IsCheckable = true, IsChecked = CurrentScaleMode == RemoteScaleMode.Fill };
         fit.Click += (_, _) => ApplyScaleMode(RemoteScaleMode.Fit);
         fill.Click += (_, _) => ApplyScaleMode(RemoteScaleMode.Fill);
         menu.Items.Add(fit);
@@ -242,8 +243,8 @@ public partial class MainWindow
 
         var matchFull = new MenuItem
         {
-            Header = "Match remote resolution in full screen", IsCheckable = true, IsChecked = _ui.MatchResolutionInFullScreen,
-            ToolTip = "Full screen switches the remote display to this monitor's resolution (restored when you leave)",
+            Header = L.T("Match remote resolution in full screen"), IsCheckable = true, IsChecked = _ui.MatchResolutionInFullScreen,
+            ToolTip = L.T("Full screen switches the remote display to this monitor's resolution (restored when you leave)"),
         };
         matchFull.Click += (_, _) =>
         {
@@ -255,8 +256,8 @@ public partial class MainWindow
         };
         var matchWindow = new MenuItem
         {
-            Header = "Match remote resolution to window", IsCheckable = true, IsChecked = _ui.MatchResolutionToWindow,
-            ToolTip = "Outside full screen, resize the remote display whenever this window is resized",
+            Header = L.T("Match remote resolution to window"), IsCheckable = true, IsChecked = _ui.MatchResolutionToWindow,
+            ToolTip = L.T("Outside full screen, resize the remote display whenever this window is resized"),
         };
         matchWindow.Click += (_, _) =>
         {
@@ -271,14 +272,14 @@ public partial class MainWindow
 
         var restore = new MenuItem
         {
-            Header = "Restore remote resolution now",
+            Header = L.T("Restore remote resolution now"),
             IsEnabled = _resizedMonitor >= 0 && ReferenceEquals(_resizedConn, _conn),
         };
         restore.Click += (_, _) => _ = RestoreRemoteResolutionAsync();
         menu.Items.Add(new Separator());
         menu.Items.Add(restore);
         if (_conn is not null && ReferenceEquals(_resolutionUnsupportedConn, _conn))
-            menu.Items.Add(new MenuItem { Header = "This agent cannot change its resolution (update it)", IsEnabled = false });
+            menu.Items.Add(new MenuItem { Header = L.T("This agent cannot change its resolution (update it)"), IsEnabled = false });
         return menu;
     }
 
@@ -287,8 +288,8 @@ public partial class MainWindow
         if (FullScreenBtn?.Parent is not Panel host) return;
         var button = new Button
         {
-            Content = "Display ▾",
-            ToolTip = "Picture scaling (Fit / Fill) and remote resolution matching",
+            Content = L.T("Display ▾"),
+            ToolTip = L.T("Picture scaling (Fit / Fill) and remote resolution matching"),
             Margin = new Thickness(0, 0, 8, 0),
         };
         if (TryFindResource("SmallPillButton") is Style style) button.Style = style;
@@ -354,7 +355,7 @@ public partial class MainWindow
             }
             else
             {
-                StatusText.Text = $"Remote resolution unchanged ({reply.Message}); the picture is scaled instead.";
+                StatusText.Text = L.T("Remote resolution unchanged ({0}); the picture is scaled instead.", reply.Message);
             }
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Unimplemented)
@@ -364,11 +365,11 @@ public partial class MainWindow
         }
         catch (RpcException ex)
         {
-            StatusText.Text = "Remote resolution unchanged: " + ex.Status.Detail;
+            StatusText.Text = L.T("Remote resolution unchanged: {0}", ex.Status.Detail);
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Remote resolution unchanged: " + Short(ex);
+            StatusText.Text = L.T("Remote resolution unchanged: {0}", Short(ex));
         }
         finally
         {

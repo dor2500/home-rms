@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using HomeRms.Controller.Models;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -148,9 +149,9 @@ public sealed class TransferLimiter(int perSession = 2, int total = 4, int start
             if (!_starts.TryGetValue(session, out var q)) _starts[session] = q = new Queue<DateTime>();
             while (q.Count > 0 && now - q.Peek() > TimeSpan.FromMinutes(1)) q.Dequeue();
 
-            if (q.Count >= startsPerMinute) { reason = $"Too many transfers started (limit {startsPerMinute} per minute)."; return null; }
-            if (_active.GetValueOrDefault(session) >= perSession) { reason = $"At most {perSession} transfers can run at once per browser session."; return null; }
-            if (_total >= total) { reason = "The hub is busy with other transfers; try again shortly."; return null; }
+            if (q.Count >= startsPerMinute) { reason = L.T("Too many transfers started (limit {0} per minute).", startsPerMinute); return null; }
+            if (_active.GetValueOrDefault(session) >= perSession) { reason = L.T("At most {0} transfers can run at once per browser session.", perSession); return null; }
+            if (_total >= total) { reason = L.T("The hub is busy with other transfers; try again shortly."); return null; }
 
             q.Enqueue(now);
             _active[session] = _active.GetValueOrDefault(session) + 1;
@@ -251,6 +252,7 @@ public static class WebAssets
             ["/"] = ("index.html", "text/html; charset=utf-8"),
             ["/index.html"] = ("index.html", "text/html; charset=utf-8"),
             ["/app.js"] = ("app.js", "text/javascript; charset=utf-8"),
+            ["/i18n.js"] = ("i18n.js", "text/javascript; charset=utf-8"),
             ["/app.css"] = ("app.css", "text/css; charset=utf-8"),
             ["/favicon.svg"] = ("favicon.svg", "image/svg+xml"),
         };

@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using HomeRms.Controller.Services;
+using HomeRms.Shared.Localization;
 using HomeRms.Controller.Themes;
 
 namespace HomeRms.Controller;
@@ -37,10 +38,11 @@ public partial class MainWindow
         var theme = ThemeManager.Normalize(_ui.Theme);
         ThemeManager.Apply(theme, this);
         SelectThemeCombo(theme);
+        // "auto" (the default) follows the Windows display language; en / he are explicit choices.
         var lang = LocalizationService.Normalize(_ui.Language);
         SelectLangCombo(lang);
-        if (lang == LocalizationService.Hebrew)
-            LocalizationService.Apply(this, lang);
+        LocalizationService.Apply(this, lang);
+        HomeRms.Shared.Localization.L.LanguageChanged += OnUiLanguageChanged;
         SourceInitialized += (_, _) => ThemeManager.ApplyWindowChrome(this);
         Palette.ThemeChanged += OnThemeChanged;
 
@@ -75,6 +77,21 @@ public partial class MainWindow
         _ui.Language = next;
         _ui.Save();
         LocalizationService.Apply(this, next);
+    }
+
+    /// <summary>Re-renders text that code-behind produced (cards, badges, combos) in the new language.</summary>
+    private void OnUiLanguageChanged()
+    {
+        foreach (var m in _machines) m.RefreshLocalized();
+        try
+        {
+            UpdateOverviewMetrics();
+            UpdateNavBadges();
+            UpdateConsoleCount();
+            RefreshAlertBadge();
+        }
+        catch { /* best effort: the next refresh repaints these anyway */ }
+        LocalizationService.TranslateTree(this);
     }
 
     private void SelectLangCombo(string lang)
@@ -175,7 +192,7 @@ public partial class MainWindow
         // Called from Checked handlers while InitializeComponent is still building the tree.
         if (ConsoleCountText is null || ConsoleList is null) return;
         var count = _consoleView is ListCollectionView lcv ? lcv.Count : ConsoleList.Items.Count;
-        ConsoleCountText.Text = count == 1 ? "1 line" : $"{count} lines";
+        ConsoleCountText.Text = count == 1 ? L.T("1 line") : L.T("{0} lines", count);
     }
 
     private void ApplySidebarState(bool animate)

@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -351,7 +352,7 @@ public partial class MainWindow
     {
         if (ScreenImage?.Source is not BitmapSource bmp)
         {
-            StatusText.Text = "No remote screen frame is currently displayed.";
+            StatusText.Text = L.T("No remote screen frame is currently displayed.");
             return;
         }
         try
@@ -372,12 +373,12 @@ public partial class MainWindow
                 enc.Save(fs);
 
             try { Clipboard.SetImage(bmp); } catch { }
-            StatusText.Text = $"Saved screenshot to {file} (also copied to clipboard).";
+            StatusText.Text = L.T("Saved screenshot to {0} (also copied to clipboard).", file);
             AddActivity("SCREEN", $"Saved remote screenshot: {file}");
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Screenshot failed: {ex.Message}";
+            StatusText.Text = L.T("Screenshot failed: {0}", ex.Message);
         }
     }
 
@@ -420,9 +421,9 @@ public partial class MainWindow
     {
         ApplyUpscaling();
         if (HudUpscaleText is null || UpscaleBox is null) return;
-        var label = UpscaleBox.SelectedIndex switch { 0 => "Sharp+", 1 => "Sharp", _ => "Off" };
+        var label = UpscaleBox.SelectedIndex switch { 0 => L.T("Sharp+"), 1 => L.T("Sharp"), _ => "Off" };
         HudUpscaleText.Text = label;
-        HudUpscaleBtn.ToolTip = $"Upscaling: {label.ToLowerInvariant()} (click to change)";
+        HudUpscaleBtn.ToolTip = L.T("Upscaling: {0} (click to change)", label.ToLowerInvariant());
     }
 
     /// <summary>Full-screen bar: cycles sharp+ → sharp → off.</summary>

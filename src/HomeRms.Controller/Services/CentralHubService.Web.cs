@@ -131,7 +131,7 @@ public sealed partial class CentralHubService
         isLinux = m.IsLinuxAgent,
         online = m.IsOnline || m.IsConnected,
         connected = m.IsConnected,
-        status = m.StatusLabel,
+        status = m.StatusLabelRaw,
         lastSeen = m.LastSeenUtc?.ToString("O"),
         health = m.HealthLine,
         cpu = Math.Round(m.CpuPercent, 1),

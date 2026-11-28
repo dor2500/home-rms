@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
 using HomeRms.Controller.Services;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views.Deploy;
 
@@ -25,7 +26,7 @@ public sealed class UpgradeRow : INotifyPropertyChanged
     public required string Package { get; init; }
     public bool IsSummary => Package.Length == 0;
 
-    public string Name => IsSummary ? $"{Endpoint} · All packages" : $"{Endpoint} · {Package}";
+    public string Name => IsSummary ? L.T("{0} · All packages", Endpoint) : $"{Endpoint} · {Package}";
     public string Monogram
     {
         get
@@ -78,14 +79,14 @@ public sealed class UpgradeRow : INotifyPropertyChanged
             var pct = _percent >= 0 ? $" {_percent}%" : "";
             return _status switch
             {
-                DeployItemStatus.Queued => _stage ?? "Queued",
-                DeployItemStatus.Downloading => (_stage ?? "Downloading") + pct,
-                DeployItemStatus.Installing => (_stage ?? "Upgrading") + pct,
-                DeployItemStatus.Success => IsSummary ? "Completed" : "Upgraded",
-                DeployItemStatus.Skipped => IsSummary ? "Up to date" : "Skipped",
-                DeployItemStatus.Failed => "Failed",
-                DeployItemStatus.Cancelled => "Cancelled",
-                _ => "Ready",
+                DeployItemStatus.Queued => _stage ?? L.T("Queued"),
+                DeployItemStatus.Downloading => (_stage ?? L.T("Downloading")) + pct,
+                DeployItemStatus.Installing => (_stage ?? L.T("Upgrading")) + pct,
+                DeployItemStatus.Success => IsSummary ? L.T("Completed") : L.T("Upgraded"),
+                DeployItemStatus.Skipped => IsSummary ? L.T("Up to date") : L.T("Skipped"),
+                DeployItemStatus.Failed => L.T("Failed"),
+                DeployItemStatus.Cancelled => L.T("Cancelled"),
+                _ => L.T("Ready"),
             };
         }
     }

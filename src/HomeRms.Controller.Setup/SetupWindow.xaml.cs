@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using Microsoft.Win32;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Setup;
 
@@ -12,15 +13,18 @@ public partial class SetupWindow : Window
     {
         InitializeComponent();
         var ver = Assembly.GetExecutingAssembly().GetName().Version;
-        VersionSubtitle.Text = $"v{ver?.Major}.{ver?.Minor}.{ver?.Build} • Fleet Command Center • GitHub Auto-Update Ready";
+        VersionSubtitle.Text = L.T("v{0}.{1}.{2} • Fleet Command Center • GitHub Auto-Update Ready", ver?.Major, ver?.Minor, ver?.Build);
         InstallPathBox.Text = SetupEngine.DefaultInstallDir;
+        // Translate the static XAML texts before VersionSubtitle / status texts set in code are shown.
+        SetupLocalizer.Apply(this);
+        VersionSubtitle.Text = L.T("v{0}.{1}.{2} • Fleet Command Center • GitHub Auto-Update Ready", ver?.Major, ver?.Minor, ver?.Build);
     }
 
     private void OnBrowseClick(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFolderDialog
         {
-            Title = "Choose Install Folder",
+            Title = L.T("Choose Install Folder"),
             InitialDirectory = InstallPathBox.Text
         };
         if (dlg.ShowDialog(this) == true)
@@ -34,7 +38,7 @@ public partial class SetupWindow : Window
 
         InstallBtn.IsEnabled = false;
         Progress.Value = 25;
-        StatusLabel.Text = "Extracting HomeRmsController.exe…";
+        StatusLabel.Text = L.T("Extracting HomeRmsController.exe…");
 
         try
         {
@@ -43,7 +47,7 @@ public partial class SetupWindow : Window
             var exePath = await Task.Run(() => SetupEngine.Install(dir, desktop, startMenu));
 
             Progress.Value = 100;
-            StatusLabel.Text = "Installation complete!";
+            StatusLabel.Text = L.T("Installation complete!");
             StatusLabel.Foreground = (System.Windows.Media.Brush)FindResource("SuccessBrush");
 
             if (LaunchAfterCheck.IsChecked == true && File.Exists(exePath))
@@ -54,7 +58,7 @@ public partial class SetupWindow : Window
         catch (Exception ex)
         {
             Progress.Value = 0;
-            StatusLabel.Text = "Install failed: " + ex.Message;
+            StatusLabel.Text = L.T("Install failed: {0}", ex.Message);
             StatusLabel.Foreground = (System.Windows.Media.Brush)FindResource("DangerBrush");
             InstallBtn.IsEnabled = true;
         }
@@ -63,7 +67,7 @@ public partial class SetupWindow : Window
     private void OnUninstallClick(object sender, RoutedEventArgs e)
     {
         SetupEngine.Uninstall(silent: false);
-        StatusLabel.Text = "Uninstalled Home RMS Controller.";
+        StatusLabel.Text = L.T("Uninstalled Home RMS Controller.");
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => Close();
@@ -142,8 +146,8 @@ internal static class SetupEngine
 
     public static void Uninstall(bool silent)
     {
-        if (!silent && MessageBox.Show("Uninstall Home RMS Controller from this computer?",
-                "Home RMS — Uninstall", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!silent && MessageBox.Show(L.T("Uninstall Home RMS Controller from this computer?"),
+                L.T("Home RMS — Uninstall"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.None, L.IsHebrew ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : MessageBoxOptions.None) != MessageBoxResult.Yes)
             return;
 
         foreach (var p in Process.GetProcessesByName("HomeRmsController"))
@@ -166,7 +170,7 @@ internal static class SetupEngine
         TryDelete(exe);
 
         if (!silent)
-            MessageBox.Show("Home RMS Controller has been uninstalled.", "Home RMS", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(L.T("Home RMS Controller has been uninstalled."), L.T("Home RMS"), MessageBoxButton.OK, MessageBoxImage.Information, MessageBoxResult.None, L.IsHebrew ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : MessageBoxOptions.None);
     }
 
     private static void TryDelete(string path)

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using HomeRms.Controller.Services;
 using HomeRms.Controller.Themes;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -49,9 +50,9 @@ public partial class App : Application
         _errorDialogOpen = true;
         try
         {
-            MessageBox.Show(
-                $"An unexpected error occurred:\n\n{root.Message}\n\nDetails were written to:\n{ErrorLogPath}",
-                "Home RMS — Warning",
+            RtlMessageBox.Show(
+                L.T("An unexpected error occurred:\n\n{0}\n\nDetails were written to:\n{1}", root.Message, ErrorLogPath),
+                L.T("Home RMS — Warning"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }

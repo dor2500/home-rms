@@ -13,6 +13,7 @@ using HomeRms.Shared;
 using HomeRms.Shared.Network;
 using HomeRms.Shared.Protocol;
 using HomeRms.Shared.Security;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -166,7 +167,7 @@ public partial class MainWindow
                 ComputerName = s.MachineName,
                 LastKnownIp = ip.ToString(),
                 KnownAddresses = s.Addresses.Select(a => a.ToString()).ToList(),
-                StatusLabel = "Discovered",
+                StatusLabel = L.T("Discovered"),
             });
             added++;
             AddActivity("LAN SCAN", $"Discovered agent {s.MachineName} at {ip}:{s.Port} (saved by {(byName ? "computer name" : "IP address")}).");
@@ -350,12 +351,12 @@ public partial class MainWindow
     {
         var newThumb = AgentAnnounce.Thumbprint(presented);
         var prompt =
-            $"The agent at {m.DialHost}:{m.Port} ('{m.DisplayTitle}') presented a different certificate than the one saved for it.\n\n" +
-            $"Saved:     {pinned}\nPresented: {newThumb}\n\n" +
-            "This is expected only if the agent was reinstalled or its certificates were re-issued. Otherwise another " +
-            "device may be impersonating this endpoint.\n\nTrust the new certificate and connect?";
+            L.T("The agent at {0} ('{1}') presented a different certificate than the one saved for it.", $"{m.DialHost}:{m.Port}", m.DisplayTitle) + "\n\n" +
+            L.T("Saved:") + $"     {pinned}\n" + L.T("Presented:") + $" {newThumb}\n\n" +
+            L.T("This is expected only if the agent was reinstalled or its certificates were re-issued. Otherwise another device may be impersonating this endpoint.") +
+            "\n\n" + L.T("Trust the new certificate and connect?");
         var accepted = !IsScreenshotRun &&
-                       MessageBox.Show(this, prompt, "Home RMS - Agent certificate changed", MessageBoxButton.YesNo,
+                       RtlMessageBox.Show(this, prompt, L.T("Home RMS - Agent certificate changed"), MessageBoxButton.YesNo,
                            MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         ReportCertificateChange(m, pinned, presented, accepted);
         if (!accepted) return false;
@@ -377,7 +378,7 @@ public partial class MainWindow
         AddActivity("SECURITY", "Agent certificate changed: " + detail);
         TwoFactorStore.LogSecurityEvent("Agent certificate changed: " + detail);
         _alerts.Raise(m.DisplayTitle, m.Host, accepted ? AlertSeverity.Warning : AlertSeverity.Critical,
-            "Agent certificate changed", detail, cooldownMinutes: 10);
+            L.T("Agent certificate changed"), detail, cooldownMinutes: 10);
     }
 
     // ---------------- Add / Edit endpoint drawer ----------------
@@ -422,8 +423,8 @@ public partial class MainWindow
     private void UpdateConnectUsingHint()
     {
         ConnectUsingHint.Text = ConnectByNameRadio.IsChecked == true
-            ? "Looked up on every connection (DNS / LLMNR / NetBIOS / mDNS), so IP changes do not matter."
-            : "If the IP changes, Home RMS finds this computer again by its name and updates the IP automatically.";
+            ? L.T("Looked up on every connection (DNS / LLMNR / NetBIOS / mDNS), so IP changes do not matter.")
+            : L.T("If the IP changes, Home RMS finds this computer again by its name and updates the IP automatically.");
     }
 
     private void OnHostBoxTextChanged(object sender, TextChangedEventArgs e)
@@ -442,7 +443,7 @@ public partial class MainWindow
     {
         string? error = null;
         if (!EndpointAddress.IsValidHost(draft.Host, out var hostError)) error = hostError;
-        else if (!int.TryParse(PortBox.Text.Trim(), out var port) || port is < 1 or > 65535) error = "Port must be a number from 1 to 65535.";
+        else if (!int.TryParse(PortBox.Text.Trim(), out var port) || port is < 1 or > 65535) error = L.T("Port must be a number from 1 to 65535.");
         HostErrorText.Text = error ?? "";
         HostErrorText.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
         if (error is not null) HostBox.Focus();

@@ -100,7 +100,7 @@ a:hover { text-decoration: underline; }
   .shell { grid-template-columns: 232px 1fr; }
   .nav {
     background: var(--bg);
-    border-right: 1px solid var(--line);
+    border-inline-end: 1px solid var(--line);
     display: flex; flex-direction: column; gap: 2px;
     padding: 20px 14px;
     position: sticky; top: 0; height: 100vh;
@@ -127,7 +127,7 @@ a:hover { text-decoration: underline; }
 .nav a.item:hover { background: var(--hover); color: var(--text); text-decoration: none; }
 .nav a.item.active { background: var(--accent-soft); color: var(--accent); }
 .nav a.item.active::before {
-  content: ""; position: absolute; left: -14px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent);
+  content: ""; position: absolute; inset-inline-start: -14px; top: 9px; bottom: 9px; width: 3px; border-start-end-radius: 3px; border-end-end-radius: 3px; background: var(--accent);
 }
 .nav .foot { margin-top: auto; border-top: 1px solid var(--line); padding: 14px 8px 0; font-size: 12px; color: var(--faint); }
 .nav .foot .btn { margin-top: 10px; width: 100%; justify-content: center; }
@@ -219,16 +219,16 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .table-wrap { overflow: auto; max-height: 62vh; -webkit-overflow-scrolling: touch; }
 table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.data th {
-  text-align: left; font-weight: 600; color: var(--faint); font-size: 10.5px; padding: 10px 14px;
+  text-align: start; font-weight: 600; color: var(--faint); font-size: 10.5px; padding: 10px 14px;
   text-transform: uppercase; letter-spacing: 0.1em;
   border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 1; white-space: nowrap;
 }
 table.data td { padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 table.data tr:last-child td { border-bottom: none; }
 table.data tr:hover td { background: var(--surface-2); }
-table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12.5px; }
-table.data td.actions { white-space: nowrap; text-align: right; }
-table.data td.actions .btn + .btn { margin-left: 4px; }
+table.data td.num, table.data th.num { text-align: end; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12.5px; }
+table.data td.actions { white-space: nowrap; text-align: end; }
+table.data td.actions .btn + .btn { margin-inline-start: 4px; }
 td .link { cursor: pointer; color: var(--text); font-weight: 500; }
 td .link:hover { color: var(--accent); }
 .empty { padding: 32px 16px; text-align: center; color: var(--faint); }
@@ -303,12 +303,24 @@ pre.out {
   position: fixed; right: 12px; left: 12px; bottom: calc(88px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: 8px; z-index: 60;
 }
-@media (min-width: 821px) { .toasts { left: auto; right: 20px; bottom: 20px; max-width: min(420px, calc(100vw - 40px)); } }
+@media (min-width: 821px) { .toasts { inset-inline-start: auto; inset-inline-end: 20px; bottom: 20px; max-width: min(420px, calc(100vw - 40px)); } }
 .toast {
-  background: var(--surface-2); border: 1px solid var(--line-strong); border-left: 3px solid var(--accent);
+  background: var(--surface-2); border: 1px solid var(--line-strong); border-inline-start: 3px solid var(--accent);
   border-radius: 12px; padding: 12px 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); font-size: 13px; overflow-wrap: anywhere;
 }
-.toast.ok { border-left-color: var(--ok); }
-.toast.err { border-left-color: var(--err); }
+.toast.ok { border-inline-start-color: var(--ok); }
+.toast.err { border-inline-start-color: var(--err); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------------- Right-to-left (עברית) ---------------- */
+/* Technical text (IPs, hosts, paths, commands, shell output, fingerprints) always reads left to right. */
+.mono, code, kbd { unicode-bidi: isolate; direction: ltr; }
+pre.out, textarea.input, input[type="password"], .input.mono { direction: ltr; text-align: left; }
+[dir="rtl"] table.data td.mono { text-align: right; }
+/* Directional arrows point the other way in RTL */
+[dir="rtl"] .btn svg.flip-rtl, [dir="rtl"] svg.flip-rtl { transform: scaleX(-1); }
+.lang-toggle { min-width: 0; }
+.lang-toggle.small { padding: 4px 10px; font-size: 12px; }
+.signin .brand .grow { flex: 1; }
+[dir="rtl"] div.mono { text-align: right; }

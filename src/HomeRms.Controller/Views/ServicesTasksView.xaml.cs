@@ -7,6 +7,7 @@ using HomeRms.Controller.Models;
 using HomeRms.Controller.Services;
 using HomeRms.Shared;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views;
 
@@ -96,8 +97,8 @@ public partial class ServicesTasksView : UserControl
             await LoadAsync();
         else if (_loadedFor is null)
             SetStatus(EndpointCombo.Items.Count == 0
-                ? "No agent endpoints yet. Add one under Endpoints (or run Scan LAN), then come back here."
-                : "Pick an endpoint above and click Load to list its services and scheduled tasks.");
+                ? L.T("No agent endpoints yet. Add one under Endpoints (or run Scan LAN), then come back here.")
+                : L.T("Pick an endpoint above and click Load to list its services and scheduled tasks."));
     }
 
     private void RefreshEndpointList()
@@ -128,12 +129,12 @@ public partial class ServicesTasksView : UserControl
                 new SystemOpRequest { Area = area, Action = action, Target = target, Extra = extra },
                 deadline: DateTime.UtcNow.AddMinutes(2)).ResponseAsync);
             if (!res.IsElevated && action != "list")
-                SetStatus("Note: the agent is not running elevated; some operations may be denied.");
+                SetStatus(L.T("Note: the agent is not running elevated; some operations may be denied."));
             return res;
         }
         catch (Exception ex)
         {
-            SetStatus($"[ERR] {area}/{action}: {AgentErrors.Describe(ex)}", error: true);
+            SetStatus(L.T("[ERR] {0}/{1}: {2}", area, action, AgentErrors.Describe(ex)), error: true);
             return null;
         }
     }
@@ -202,7 +203,7 @@ public partial class ServicesTasksView : UserControl
         _busy = true;
         try
         {
-            if (!preserveStatus) SetStatus("Loading services…");
+            if (!preserveStatus) SetStatus(L.T("Loading services…"));
             var res = await RunOpAsync("services", "list");
             if (res is null) return;
             if (!res.Success)
@@ -230,15 +231,15 @@ public partial class ServicesTasksView : UserControl
         if (_reloading) return;
         ServiceDetails.Text = ServicesGrid.SelectedItem is ServiceRow r
             ? string.Join("\n", r.Raw.Select(kv => $"{kv.Key}:\n  {kv.Value}"))
-            : "Select a service.";
+            : L.T("Select a service.");
     }
 
     private async void OnServiceActionClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string action }) return;
         var rows = ServicesGrid.SelectedItems.Cast<ServiceRow>().ToList();
-        if (rows.Count == 0) { SetStatus("Select one or more services first.", error: true); return; }
-        if (action is "stop" or "restart" && !Confirm($"{Cap(action)} {rows.Count} service(s)?\n\n{List(rows.Select(r => r.Name))}"))
+        if (rows.Count == 0) { SetStatus(L.T("Select one or more services first."), error: true); return; }
+        if (action is "stop" or "restart" && !Confirm((action == "stop" ? L.T("Stop {0} service(s)?", rows.Count) : L.T("Restart {0} service(s)?", rows.Count)) + $"\n\n{List(rows.Select(r => r.Name))}"))
             return;
         await RunBatchAsync("services", action, rows.Select(r => r.Name).ToList(), "");
         await RefreshServicesAsync(preserveStatus: true);
@@ -247,9 +248,10 @@ public partial class ServicesTasksView : UserControl
     private async void OnSetStartupClick(object sender, RoutedEventArgs e)
     {
         var rows = ServicesGrid.SelectedItems.Cast<ServiceRow>().ToList();
-        if (rows.Count == 0) { SetStatus("Select one or more services first.", error: true); return; }
-        var type = (StartupTypeCombo.SelectedItem as ComboBoxItem)?.Content as string ?? "Manual";
-        if (!Confirm($"Set the startup type of {rows.Count} service(s) to {type}?\n\n{List(rows.Select(r => r.Name))}")) return;
+        if (rows.Count == 0) { SetStatus(L.T("Select one or more services first."), error: true); return; }
+        // Tag carries the SystemOp value; Content is the (translated) label.
+        var type = (StartupTypeCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "Manual";
+        if (!Confirm(L.T("Set the startup type of {0} service(s) to {1}?\n\n{2}", rows.Count, L.T(type), List(rows.Select(r => r.Name))))) return;
         await RunBatchAsync("services", "set-startup", rows.Select(r => r.Name).ToList(), type);
         await RefreshServicesAsync(preserveStatus: true);
     }
@@ -273,7 +275,7 @@ public partial class ServicesTasksView : UserControl
         _busy = true;
         try
         {
-            if (!preserveStatus) SetStatus("Loading scheduled tasks…");
+            if (!preserveStatus) SetStatus(L.T("Loading scheduled tasks…"));
             var res = await RunOpAsync("tasks", "list");
             if (res is null) return;
             if (!res.Success)
@@ -288,7 +290,7 @@ public partial class ServicesTasksView : UserControl
             OnTaskSelectionChanged(TasksGrid, null);
             _tasksLoaded = true;
             if (!preserveStatus)
-                SetStatus($"{_tasks.Count} scheduled tasks · {_tasks.Count(t => t.State == "Disabled")} disabled · refreshed {DateTime.Now:HH:mm:ss}");
+                SetStatus(L.T("{0} scheduled tasks · {1} disabled · refreshed {2:HH:mm:ss}", _tasks.Count, _tasks.Count(t => t.State == "Disabled"), DateTime.Now));
         }
         finally
         {
@@ -301,15 +303,15 @@ public partial class ServicesTasksView : UserControl
         if (_reloading) return;
         TaskDetails.Text = TasksGrid.SelectedItem is TaskRow r
             ? $"Full path:\n  {r.FullPath}\n" + string.Join("\n", r.Raw.Select(kv => $"{kv.Key}:\n  {kv.Value}"))
-            : "Select a task.";
+            : L.T("Select a task.");
     }
 
     private async void OnTaskActionClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string action }) return;
         var rows = TasksGrid.SelectedItems.Cast<TaskRow>().ToList();
-        if (rows.Count == 0) { SetStatus("Select one or more tasks first.", error: true); return; }
-        if (action == "disable" && !Confirm($"Disable {rows.Count} scheduled task(s)?\n\n{List(rows.Select(r => r.FullPath))}"))
+        if (rows.Count == 0) { SetStatus(L.T("Select one or more tasks first."), error: true); return; }
+        if (action == "disable" && !Confirm(L.T("Disable {0} scheduled task(s)?", rows.Count) + $"\n\n{List(rows.Select(r => r.FullPath))}"))
             return;
         await RunBatchAsync("tasks", action, rows.Select(r => r.FullPath).ToList(), "");
         await RefreshTasksAsync(preserveStatus: true);
@@ -340,14 +342,14 @@ public partial class ServicesTasksView : UserControl
         }
         if (transportFailed) return;
         if (errors.Count == 0)
-            SetStatus($"[OK] {area}/{action} succeeded for {ok} item(s).");
+            SetStatus(L.T("[OK] {0}/{1} succeeded for {2} item(s).", area, action, ok));
         else
-            SetStatus($"[ERR] {errors.Count} failed — {string.Join("; ", errors.Take(3))}", error: true);
+            SetStatus(L.T("[ERR] {0} failed — {1}", errors.Count, string.Join("; ", errors.Take(3))), error: true);
     }
 
     private bool Confirm(string text) =>
-        MessageBox.Show(Window.GetWindow(this)!, text + $"\n\nEndpoint: {(EndpointCombo.SelectedItem as MachineProfile)?.DisplayTitle}",
-            "Home RMS — Confirm", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        RtlMessageBox.Show(Window.GetWindow(this)!, text + $"\n\nEndpoint: {(EndpointCombo.SelectedItem as MachineProfile)?.DisplayTitle}",
+            L.T("Home RMS — Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
     private static string List(IEnumerable<string> items)
     {

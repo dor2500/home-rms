@@ -279,6 +279,32 @@ finally
     try { Directory.Delete(pinDir, recursive: true); } catch { }
 }
 
+// ---- Consent / pairing dialog language (desktop session locale) ----
+Console.WriteLine("[checks] prompt language: session locale detection and Hebrew dialogs");
+Check(PromptLanguage.FromVariables(null, null, "he_IL.UTF-8") == "he", "LANG=he_IL.UTF-8 -> Hebrew prompts");
+Check(PromptLanguage.FromVariables("en_US.UTF-8", null, "he_IL.UTF-8") == "en", "LC_ALL wins over LANG");
+Check(PromptLanguage.FromVariables(null, "he_IL.UTF-8", "en_US.UTF-8") == "he", "LC_MESSAGES wins over LANG");
+Check(PromptLanguage.FromVariables(null, null, "C") == "en" && PromptLanguage.FromVariables(null, null, null) is null, "C locale -> English; nothing set -> undecided");
+Check(PromptLanguage.FromEnvironText("HOME=/home/u\0LANG=he_IL.UTF-8\0DISPLAY=:0\0") == "he", "/proc/<pid>/environ parsing (NUL separated)");
+Check(PromptLanguage.FromEnvironText("LANG=\"he_IL.UTF-8\"\0") == "he", "/etc/default/locale style quoted value");
+PromptLanguage.Override = "he";
+Check(PromptLanguage.Current == "he" && PromptLanguage.T("Home RMS: screen viewing ended") == "Home RMS: הצפייה במסך הסתיימה", "--lang he overrides the session locale");
+PromptLanguage.Override = "en";
+Check(PromptLanguage.Current == "en", "--lang en overrides the session locale");
+PromptLanguage.Override = null;
+
+var (heTitle, heMsg, heAllow, heDeny) = ConsentCoordinator.BuildDialogText("Dor (Office-PC)", "view your screen", grantSession: true, "he");
+Check(heTitle == "Home RMS — בקשת גישה" && heAllow == "אשר" && heDeny == "דחה" && heMsg.Contains("לצפות במסך שלך") && heMsg.Contains("Dor (Office-PC)"),
+    $"Hebrew access prompt: title, text and Allow/Deny labels ({heMsg})");
+var (enTitle, enMsg, enAllow, enDeny) = ConsentCoordinator.BuildDialogText("Dor", "view your screen", grantSession: true, "en");
+Check(enTitle == "Home RMS Access Request" && enAllow == "Allow" && enDeny == "Deny" && enMsg.Contains("wants to view your screen on this computer"),
+    "English access prompt unchanged");
+const string fp = "3F:A1:9C:42:7B:D0:5E:11:88:C3:0A:6F:B2:94:E7:1D";
+var (_, pairMsg, _, _) = ConsentCoordinator.BuildDialogText("ctl", $"pair & permanently pin this Controller\n({fp})", grantSession: false, "he");
+Check(pairMsg.Contains(fp) && pairMsg.Contains("צימוד"), "Hebrew pairing prompt shows the full controller fingerprint");
+var (_, hostile, _, _) = ConsentCoordinator.BuildDialogText("<b>x</b> & `rm -rf` --title=y", "view your screen", grantSession: true, "he");
+Check(!hostile.Contains('<') && !hostile.Contains('&') && !hostile.Contains('`') && !hostile.Contains("=y"), "operator name is sanitised in the Hebrew prompt too");
+
 Console.WriteLine();
 if (failures.Count == 0)
 {

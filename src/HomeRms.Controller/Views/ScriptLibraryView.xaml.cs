@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using HomeRms.Controller.Models;
 using HomeRms.Controller.Services;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views;
 
@@ -66,7 +67,7 @@ public partial class ScriptLibraryView : UserControl
     private void UpdateRunButton()
     {
         var n = _targets.Count(t => t.IsChecked);
-        RunBtn.Content = n == 0 ? "Run" : $"Run on {n} endpoint(s)";
+        RunBtn.Content = n == 0 ? "Run" : L.T("Run on {0} endpoint(s)", n);
     }
 
     private void OnTargetToggled(object sender, RoutedEventArgs e) => UpdateRunButton();
@@ -116,7 +117,7 @@ public partial class ScriptLibraryView : UserControl
         NameBox.IsReadOnly = DescriptionBox.IsReadOnly = TagsBox.IsReadOnly = BodyBox.IsReadOnly = ro;
         ShellCombo.IsEnabled = !ro;
         SaveBtn.IsEnabled = RevertBtn.IsEnabled = !ro;
-        EditorNote.Text = ro ? "Built-in snippet (read-only). Use Duplicate to make an editable copy." : "";
+        EditorNote.Text = ro ? L.T("Built-in snippet (read-only). Use Duplicate to make an editable copy.") : "";
     }
 
     private void Persist() => ScriptLibraryStore.Save(_snippets);
@@ -125,8 +126,8 @@ public partial class ScriptLibraryView : UserControl
     {
         if (_editing is null || _editing.IsBuiltIn) return;
         var name = NameBox.Text.Trim();
-        if (name.Length == 0) { EditorNote.Text = "Enter a name."; return; }
-        if (BodyBox.Text.Trim().Length == 0) { EditorNote.Text = "The script body is empty."; return; }
+        if (name.Length == 0) { EditorNote.Text = L.T("Enter a name."); return; }
+        if (BodyBox.Text.Trim().Length == 0) { EditorNote.Text = L.T("The script body is empty."); return; }
 
         var updated = _editing.Clone();
         updated.Name = name;
@@ -141,7 +142,7 @@ public partial class ScriptLibraryView : UserControl
         Persist();
         OnSearchChanged(SearchBox, null!);
         SnippetList.SelectedItem = updated;
-        EditorNote.Text = $"Saved {DateTime.Now:HH:mm:ss}.";
+        EditorNote.Text = L.T("Saved {0:HH:mm:ss}.", DateTime.Now);
     }
 
     private void OnRevertClick(object sender, RoutedEventArgs e)
@@ -175,8 +176,8 @@ public partial class ScriptLibraryView : UserControl
     private void OnDeleteClick(object sender, RoutedEventArgs e)
     {
         if (_editing is null) return;
-        if (_editing.IsBuiltIn) { EditorNote.Text = "Built-in snippets cannot be deleted."; return; }
-        if (MessageBox.Show(Window.GetWindow(this)!, $"Delete the snippet '{_editing.Name}'?", "Home RMS — Script Library",
+        if (_editing.IsBuiltIn) { EditorNote.Text = L.T("Built-in snippets cannot be deleted."); return; }
+        if (RtlMessageBox.Show(Window.GetWindow(this)!, L.T("Delete the snippet '{0}'?", _editing.Name), L.T("Home RMS — Script Library"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _snippets.Remove(_editing);
         Persist();
@@ -197,8 +198,8 @@ public partial class ScriptLibraryView : UserControl
         var skipped = shell == ScriptShell.Bash ? targets.Count(t => !t.IsLinuxAgent) : targets.Count(t => t.IsLinuxAgent);
         if (skipped == 0) return "";
         return shell == ScriptShell.Bash
-            ? $"\n\n{skipped} Windows endpoint(s) will be skipped (bash snippets run on Linux agents only)."
-            : $"\n\n{skipped} Linux endpoint(s) will be skipped ({ScriptSnippet.ShellName(shell)} is Windows-only; use a bash snippet).";
+            ? L.T("\n\n{0} Windows endpoint(s) will be skipped (bash snippets run on Linux agents only).", skipped)
+            : L.T("\n\n{0} Linux endpoint(s) will be skipped ({1} is Windows-only; use a bash snippet).", skipped, ScriptSnippet.ShellName(shell));
     }
 
     // ---------------- Run ----------------
@@ -206,19 +207,19 @@ public partial class ScriptLibraryView : UserControl
     {
         if (_ctx is null || _runCts is not null) return;
         var targets = _targets.Where(t => t.IsChecked).Select(t => t.Profile).ToList();
-        if (targets.Count == 0) { RunCaption.Text = "Results — tick at least one target endpoint"; return; }
+        if (targets.Count == 0) { RunCaption.Text = L.T("Results — tick at least one target endpoint"); return; }
 
         var body = BodyBox.Text;
-        if (body.Trim().Length == 0) { RunCaption.Text = "Results — the script body is empty"; return; }
+        if (body.Trim().Length == 0) { RunCaption.Text = L.T("Results — the script body is empty"); return; }
         var shell = SelectedShell();
         var title = NameBox.Text.Trim().Length > 0 ? NameBox.Text.Trim() : "Ad-hoc script";
         var minutes = Util.UiParsing.TryParseDouble(TimeoutBox.Text, out var t) ? Math.Clamp(t, 1, 240) : 15;
 
         var names = string.Join("\n", targets.Take(12).Select(m => "  • " + m.DisplayTitle));
         if (targets.Count > 12) names += $"\n  … and {targets.Count - 12} more";
-        if (MessageBox.Show(Window.GetWindow(this)!,
-                $"Run '{title}' ({ScriptSnippet.ShellName(shell)}) on {targets.Count} endpoint(s)?\n\n{names}{SkipNote(shell, targets)}",
-                "Home RMS — Run Script", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (RtlMessageBox.Show(Window.GetWindow(this)!,
+                L.T("Run '{0}' ({1}) on {2} endpoint(s)?\n\n{3}{4}", title, ScriptSnippet.ShellName(shell), targets.Count, names, SkipNote(shell, targets)),
+                L.T("Home RMS — Run Script"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
         await RunAsync(targets, shell, body, title, TimeSpan.FromMinutes(minutes));
@@ -238,7 +239,7 @@ public partial class ScriptLibraryView : UserControl
         var (runs, completion) = _ctx.Scripts.Start(targets, shell, body, title, timeout, _runCts.Token);
         foreach (var r in runs) _runs.Add(r);
         RunsGrid.SelectedIndex = 0;
-        RunCaption.Text = $"Results — {title}";
+        RunCaption.Text = L.T("Results — {0}", title);
         try
         {
             await completion;
@@ -246,7 +247,7 @@ public partial class ScriptLibraryView : UserControl
         finally
         {
             var ok = runs.Count(r => r.State == ScriptRunState.Succeeded);
-            RunCaption.Text = $"Results — {title}: {ok}/{runs.Count} succeeded";
+            RunCaption.Text = L.T("Results — {0}: {1}/{2} succeeded", title, ok, runs.Count);
             foreach (var r in runs)
                 Services.LogBus.Publish(Services.LogBus.Scripts, r.EndpointName, $"{title}: {r.StateText} — {r.Summary}",
                     r.State == ScriptRunState.Succeeded ? Themes.PaletteTone.Success : Themes.PaletteTone.Danger);
@@ -279,7 +280,7 @@ public partial class ScriptLibraryView : UserControl
     {
         if (_watchedRun is null)
         {
-            OutputBox.Text = "Select a result row to see that endpoint's output.";
+            OutputBox.Text = L.T("Select a result row to see that endpoint's output.");
             return;
         }
         var text = _watchedRun.Output;

@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using HomeRms.Controller.Models;
 using HomeRms.Controller.Services;
 using HomeRms.Controller.Views;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -169,7 +170,7 @@ public partial class MainWindow
             _agent2FaTcs?.TrySetResult(null); // a superseded prompt must not hang its caller
             _agent2FaTcs = new TaskCompletionSource<string?>();
             Agent2FaCodeBox.Text = "";
-            AgentPairPromptText.Text = $"Enter the 6-digit 2FA code shown on {target} to pair and pin this Controller:";
+            AgentPairPromptText.Text = L.T("Enter the 6-digit 2FA code shown on {0} to pair and pin this Controller:", target);
             AgentPair2FaOverlay.Visibility = Visibility.Visible;
             Agent2FaCodeBox.Focus();
             return await _agent2FaTcs.Task;
@@ -216,12 +217,12 @@ public partial class MainWindow
             .ToList();
         if (targets.Count == 0)
         {
-            StatusText.Text = "No online Windows agent endpoints found. Run Scan LAN first.";
+            StatusText.Text = L.T("No online Windows agent endpoints found. Run Scan LAN first.");
             return;
         }
 
         UpdateAllAgentsBtn.IsEnabled = false;
-        StatusText.Text = $"Checking & updating Home RMS Agent on {targets.Count} online endpoint(s)...";
+        StatusText.Text = L.T("Checking & updating Home RMS Agent on {0} online endpoint(s)...", targets.Count);
         var updated = 0;
         var current = 0;
         var failed = 0;
@@ -259,7 +260,7 @@ public partial class MainWindow
                     AddActivity("ALERT", $"[{m.DisplayTitle}] Agent update failed: {AgentErrors.Describe(ex)}");
                 }
             }));
-            StatusText.Text = $"Agent updates complete: {updated} updating, {current} up to date, {failed} failed.";
+            StatusText.Text = L.T("Agent updates complete: {0} updating, {1} up to date, {2} failed.", updated, current, failed);
         }
         finally
         {
@@ -274,7 +275,7 @@ public partial class MainWindow
             .ToList();
         if (targets.Count == 0)
         {
-            StatusText.Text = "No offline endpoints with a known MAC address were found.";
+            StatusText.Text = L.T("No offline endpoints with a known MAC address were found.");
             return;
         }
 
@@ -296,7 +297,7 @@ public partial class MainWindow
                     AddActivity("ALERT", $"Wake-on-LAN failed for {m.DisplayTitle}: {ex.Message}");
                 }
             }
-            StatusText.Text = $"Sent Wake-on-LAN to {sent} of {targets.Count} offline endpoint(s).";
+            StatusText.Text = L.T("Sent Wake-on-LAN to {0} of {1} offline endpoint(s).", sent, targets.Count);
         }
         finally
         {
@@ -322,7 +323,7 @@ public partial class MainWindow
             sb.AppendLine("|---|---|---|---|---|---|---|---|");
             foreach (var m in _machines)
             {
-                var st = m.IsConnected ? "Connected" : m.IsOnline ? "Online" : "Offline";
+                var st = m.IsConnected ? L.T("Connected") : m.IsOnline ? L.T("Online") : L.T("Offline");
                 sb.AppendLine($"| {m.DisplayTitle} | {m.Address} | {m.OsTag} | {st} | {m.CpuPercent:0} | {m.RamPercent:0} | {m.MacAddress} | {m.LastSeenUtc?.ToLocalTime():yyyy-MM-dd HH:mm} |");
             }
         }
@@ -331,13 +332,13 @@ public partial class MainWindow
             sb.AppendLine("Endpoint,Host,OS,Status,CpuPercent,RamPercent,MacAddress,LastSeenLocal");
             foreach (var m in _machines)
             {
-                var st = m.IsConnected ? "Connected" : m.IsOnline ? "Online" : "Offline";
+                var st = m.IsConnected ? L.T("Connected") : m.IsOnline ? L.T("Online") : L.T("Offline");
                 var name = m.DisplayTitle.Replace("\"", "\"\"");
                 sb.AppendLine($"\"{name}\",\"{m.Address}\",\"{m.OsTag}\",{st},{m.CpuPercent:0},{m.RamPercent:0},\"{m.MacAddress}\",\"{m.LastSeenUtc?.ToLocalTime():yyyy-MM-dd HH:mm:ss}\"");
             }
         }
         System.IO.File.WriteAllText(dlg.FileName, sb.ToString());
-        StatusText.Text = $"Exported fleet report ({_machines.Count} endpoints) to {dlg.FileName}.";
+        StatusText.Text = L.T("Exported fleet report ({0} endpoints) to {1}.", _machines.Count, dlg.FileName);
         AddActivity("FLEET", $"Exported fleet report: {dlg.FileName}");
     }
 }

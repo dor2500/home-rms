@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Windows.Forms;
 using HomeRms.Agent.Core;
 using HomeRms.Shared.Updates;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Agent.Ui;
 
@@ -63,11 +64,12 @@ internal sealed class MainForm : Form
         var verStr = $"v{ver.Major}.{ver.Minor}.{ver.Build}";
 
         AutoScaleMode = AutoScaleMode.None;
-        Text = $"Home RMS Agent {verStr} — Endpoint Monitor";
+        Text = L.T("Home RMS Agent {0} — Endpoint Monitor", verStr);
         Icon = Theme.LoadAppIcon();
         ClientSize = new Size(900, 820);
         MinimumSize = new Size(780, 720);
         StartPosition = FormStartPosition.CenterScreen;
+        Theme.ApplyRtl(this);
         BackColor = Theme.Bg;
         ForeColor = Theme.Text;
         Font = Theme.UiFont;
@@ -93,7 +95,7 @@ internal sealed class MainForm : Form
         }
         var appTitle = new Label
         {
-            Text = "Home RMS Agent",
+            Text = L.T("Home RMS Agent"),
             Font = Theme.TitleFont,
             ForeColor = Theme.Text,
             BackColor = Theme.Bg,
@@ -102,7 +104,7 @@ internal sealed class MainForm : Form
         };
         var appSub = new Label
         {
-            Text = "Viewed or controlled only with your explicit permission. Every action is logged below.",
+            Text = L.T("Viewed or controlled only with your explicit permission. Every action is logged below."),
             ForeColor = Theme.Text2,
             BackColor = Theme.Bg,
             Font = Theme.UiFont,
@@ -124,13 +126,14 @@ internal sealed class MainForm : Form
         {
             try { Process.Start(new ProcessStartInfo("https://github.com/dor2500/home-rms") { UseShellExecute = true }); } catch { }
         };
-        _tips.SetToolTip(verBadge, "Open the project on GitHub");
+        _tips.SetToolTip(verBadge, L.T("Open the project on GitHub"));
         header.Controls.Add(appTitle);
         header.Controls.Add(appSub);
         header.Controls.Add(verBadge);
         void PlaceBadge() => verBadge.Location = new Point(header.ClientSize.Width - 32 - verBadge.Width, 30);
         header.Resize += (_, _) => PlaceBadge();
         PlaceBadge();
+        Theme.MirrorChildren(header);
 
         // ---------- body ----------
         var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(32, 24, 32, 18), BackColor = Theme.Bg };
@@ -139,13 +142,13 @@ internal sealed class MainForm : Form
         var bottomBar = new Panel { Dock = DockStyle.Bottom, Height = 58, BackColor = Theme.Bg, Padding = new Padding(0, 16, 0, 0) };
         _autoApproveCheck = new LimeCheckBox
         {
-            Text = "Auto-approve connections (no prompt)",
+            Text = L.T("Auto-approve connections (no prompt)"),
             Checked = initialAutoApprove,
             BackColor = Theme.Bg,
             Location = new Point(0, 24),
         };
         _autoApproveCheck.CheckedChanged += (_, _) => AutoApproveChanged?.Invoke(_autoApproveCheck.Checked);
-        _tips.SetToolTip(_autoApproveCheck, "When on, Controllers connect without asking you first. The red banner is still shown.");
+        _tips.SetToolTip(_autoApproveCheck, L.T("When on, Controllers connect without asking you first. The red banner is still shown."));
 
         var actions = new FlowLayoutPanel
         {
@@ -154,21 +157,23 @@ internal sealed class MainForm : Form
             FlowDirection = FlowDirection.RightToLeft,
             BackColor = Theme.Bg,
         };
-        var exitBtn = Theme.Make("Exit Agent", ButtonKind.DangerOutline, (_, _) => RequestExit(), 120);
+        var exitBtn = Theme.Make(L.T("Exit Agent"), ButtonKind.DangerOutline, (_, _) => RequestExit(), 120);
         exitBtn.Margin = Padding.Empty;
-        var hideBtn = Theme.Make("Hide to Tray", ButtonKind.Secondary, (_, _) => Hide(), 128);
-        var tfaBtn = Theme.Make("2FA Setup", ButtonKind.Secondary, (_, _) => TrayApplicationContext.Show2FaDialog(), 112);
+        var hideBtn = Theme.Make(L.T("Hide to Tray"), ButtonKind.Secondary, (_, _) => Hide(), 128);
+        var tfaBtn = Theme.Make(L.T("2FA Setup"), ButtonKind.Secondary, (_, _) => TrayApplicationContext.Show2FaDialog(), 112);
         actions.Controls.Add(exitBtn);
         actions.Controls.Add(hideBtn);
         actions.Controls.Add(tfaBtn);
         bottomBar.Controls.Add(_autoApproveCheck);
         bottomBar.Controls.Add(actions);
+        Theme.MirrorChildren(bottomBar);
 
         // Activity log (fills remaining space)
         var logHost = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
         var logCard = new RoundPanel { Dock = DockStyle.Fill, BackColor = Theme.Field, Padding = new Padding(18, 14, 8, 14), Radius = Theme.CardRadius };
         _logBox = new TextBox
         {
+            RightToLeft = RightToLeft.No, // log lines are technical (English, timestamps, IPs)
             Multiline = true,
             ReadOnly = true,
             ScrollBars = ScrollBars.Vertical,
@@ -179,7 +184,7 @@ internal sealed class MainForm : Form
             Font = Theme.MonoFont,
         };
         var logCaptionRow = new Panel { Dock = DockStyle.Top, Height = 34, BackColor = Theme.Bg };
-        var logCaption = Theme.SectionLabel("Live activity log");
+        var logCaption = Theme.SectionLabel(L.T("Live activity log"));
         logCaption.Location = new Point(2, 8);
         logCaption.BackColor = Theme.Bg;
         var liveChip = new Chip
@@ -194,7 +199,8 @@ internal sealed class MainForm : Form
         liveChip.Height = 22;
         logCaptionRow.Controls.Add(logCaption);
         logCaptionRow.Controls.Add(liveChip);
-        logCaptionRow.Layout += (_, _) => liveChip.Location = new Point(logCaption.Right + 10, 4);
+        logCaptionRow.Layout += (_, _) => liveChip.Location = new Point(2 + logCaption.Width + 10, 4);
+        Theme.MirrorChildren(logCaptionRow);
         _logBox.HandleCreated += (_, _) => Theme.UseDarkScrollbars(_logBox);
         logCard.Controls.Add(_logBox);
         logHost.Controls.Add(logCard);
@@ -209,7 +215,7 @@ internal sealed class MainForm : Form
         _sessionDetail = new Label { Font = Theme.UiFont, ForeColor = Theme.Text2, AutoSize = true, Location = new Point(13, 52) };
         _sessionText.Controls.Add(_sessionTitle);
         _sessionText.Controls.Add(_sessionDetail);
-        _stopButton = Theme.Make("Stop Session", ButtonKind.Danger, (_, _) => RevokeRequested?.Invoke(), 148);
+        _stopButton = Theme.Make(L.T("Stop Session"), ButtonKind.Danger, (_, _) => RevokeRequested?.Invoke(), 148);
         _stopButton.Dock = DockStyle.Right;
         _stopButton.Enabled = false;
         _stopWrap = new Panel { Dock = DockStyle.Right, Width = 150, Padding = new Padding(0, 30, 0, 30), BackColor = Theme.Card };
@@ -217,21 +223,24 @@ internal sealed class MainForm : Form
         _sessionCard.Controls.Add(_sessionText);
         _sessionCard.Controls.Add(_sessionOrb);
         _sessionCard.Controls.Add(_stopWrap);
+        Theme.MirrorChildren(_sessionCard);
+        Theme.MirrorChildren(_sessionText);
+        Theme.MirrorChildren(_stopWrap);
         sessionHost.Controls.Add(_sessionCard);
 
         // Updates card (collapsed: status row; expanded when a release is available)
         var updHost = new Panel { Dock = DockStyle.Top, Height = UpdatesCollapsedHeight + 18, Padding = new Padding(0, 0, 0, 18), BackColor = Theme.Bg };
         _updCard = new RoundPanel { Dock = DockStyle.Fill, BackColor = Theme.Card, Radius = Theme.CardRadius };
-        var updCaption = Theme.SectionLabel("Agent updates");
+        var updCaption = Theme.SectionLabel(L.T("Agent updates"));
         updCaption.Location = new Point(24, 18);
         updCaption.BackColor = Theme.Card;
         _updStatus = new Label { Font = Theme.ValueFont, ForeColor = Theme.Text, AutoSize = true, Location = new Point(23, 38), BackColor = Theme.Card };
         _updMeta = new Label { Font = Theme.UiFont, ForeColor = Theme.Text2, AutoSize = true, Location = new Point(24, 68), BackColor = Theme.Card };
         _updDetail = new Label { Font = Theme.UiFont, ForeColor = Theme.Muted, AutoSize = false, AutoEllipsis = true, Location = new Point(24, 92), Height = 20, BackColor = Theme.Card };
-        _updCheckBtn = Theme.Make("Check for updates", ButtonKind.Secondary, (_, _) => StartUpdateCheck(), 170);
+        _updCheckBtn = Theme.Make(L.T("Check for updates"), ButtonKind.Secondary, (_, _) => StartUpdateCheck(), 170);
         _updAutoCheck = new LimeCheckBox
         {
-            Text = "Install updates automatically",
+            Text = L.T("Install updates automatically"),
             Checked = updater.AutoInstall,
             BackColor = Theme.Card,
         };
@@ -248,14 +257,15 @@ internal sealed class MainForm : Form
             b.Height = 28;
             b.Font = Theme.SmallFont;
             if (b is PillButton p) p.Radius = 14;
-            _tips.SetToolTip(b, "How often the agent checks for a new release in the background (installs silently when auto-install is on).");
+            _tips.SetToolTip(b, L.T("How often the agent checks for a new release in the background (installs silently when auto-install is on)."));
         }
-        _updIntervalLabel = new Label { Text = "Check every", Font = Theme.UiFont, ForeColor = Theme.Muted, AutoSize = true, BackColor = Theme.Card };
+        _updIntervalLabel = new Label { Text = L.T("Check every"), Font = Theme.UiFont, ForeColor = Theme.Muted, AutoSize = true, BackColor = Theme.Card };
         PaintIntervalButtons(updater.CheckIntervalHours);
 
         _updLatest = new Label { Font = Theme.MonoFont, ForeColor = Theme.Accent, AutoSize = true, Location = new Point(24, 124), BackColor = Theme.Card };
         _updNotes = new TextBox
         {
+            RightToLeft = RightToLeft.No, // release notes are published in English
             Multiline = true,
             ReadOnly = true,
             ScrollBars = ScrollBars.Vertical,
@@ -268,23 +278,24 @@ internal sealed class MainForm : Form
         _updNotes.HandleCreated += (_, _) => Theme.UseDarkScrollbars(_updNotes);
         _updNotesCard = new RoundPanel { BackColor = Theme.Field, Padding = new Padding(14, 10, 4, 10), Radius = 12, Location = new Point(24, 148), Height = 124 };
         _updNotesCard.Controls.Add(_updNotes);
-        _updNowBtn = Theme.Make("Update now", ButtonKind.Primary, (_, _) => StartUpdate(), 190);
+        _updNowBtn = Theme.Make(L.T("Update now"), ButtonKind.Primary, (_, _) => StartUpdate(), 190);
         _updProgress = new ThinProgressBar { Width = 190, Visible = false };
         _updProgressText = new Label { Font = Theme.SmallFont, ForeColor = Theme.Muted, AutoSize = false, Width = 190, Height = 54, BackColor = Theme.Card };
 
         _updCard.Controls.AddRange([updCaption, _updStatus, _updMeta, _updDetail, _updCheckBtn, _updAutoCheck, _updIntervalLabel, .. _updInterval,
             _updLatest, _updNotesCard, _updNowBtn, _updProgress, _updProgressText]);
         _updCard.Resize += (_, _) => LayoutUpdatesCard();
+        Theme.MirrorChildren(_updCard);
         updHost.Controls.Add(_updCard);
 
         // Stat cards: four equal columns that stretch with the window
         var stats = new TableLayoutPanel { Dock = DockStyle.Top, Height = 112, BackColor = Theme.Bg, Padding = new Padding(0, 0, 0, 16), ColumnCount = 4, RowCount = 1 };
         for (var i = 0; i < 4; i++) stats.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
         stats.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        _statusValue = AddStat(stats, "Status", "Listening", 0, mono: false);
-        AddStat(stats, "Endpoint port", port.ToString(CultureInfo.InvariantCulture), 1, mono: true);
-        AddStat(stats, "Authentication", "Mutual TLS", 2, mono: false);
-        AddStat(stats, "Computer", Environment.MachineName, 3, mono: true);
+        _statusValue = AddStat(stats, L.T("Status"), L.T("Listening"), 0, mono: false);
+        AddStat(stats, L.T("Endpoint port"), port.ToString(CultureInfo.InvariantCulture), 1, mono: true);
+        AddStat(stats, L.T("Authentication"), L.T("Mutual TLS"), 2, mono: false);
+        AddStat(stats, L.T("Computer"), Environment.MachineName, 3, mono: true);
 
         body.Controls.Add(logHost);
         body.Controls.Add(bottomBar);
@@ -328,14 +339,14 @@ internal sealed class MainForm : Form
         if (_updBusy || s.LastResult is not { UpdateAvailable: true } r) return;
         if (s.SelfUpdateBlockedReason is { } blocked)
         {
-            MessageBox.Show(this, blocked, "Home RMS Agent — Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, blocked, L.T("Home RMS Agent — Update"), MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Theme.MessageOptions);
             return;
         }
 
         var needsAdmin = _updater.NeedsElevationForSwap(out var adminReason);
-        var prompt = $"Install Home RMS Agent {r.LatestTag} now?\n\nThe agent restarts after the update; an active remote session will be disconnected." +
-                     (needsAdmin ? $"\n\n{adminReason}\nWindows will ask for administrator approval for the install step." : "");
-        if (MessageBox.Show(this, prompt, "Home RMS Agent — Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        var prompt = L.T("Install Home RMS Agent {0} now?\n\nThe agent restarts after the update; an active remote session will be disconnected.", r.LatestTag) +
+                     (needsAdmin ? $"\n\n{adminReason}\n" + L.T("Windows will ask for administrator approval for the install step.") : "");
+        if (MessageBox.Show(this, prompt, L.T("Home RMS Agent — Update"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1, Theme.MessageOptions) != DialogResult.Yes)
             return;
 
         _updBusy = true;
@@ -365,30 +376,30 @@ internal sealed class MainForm : Form
         var latest = r?.LatestTag ?? "";
         (_updStatus.Text, _updStatus.ForeColor) = s.State switch
         {
-            AgentUpdateState.Checking => ("Checking for updates…", Theme.Text),
-            AgentUpdateState.UpToDate => ("You're up to date", Theme.Ok),
-            AgentUpdateState.Available => ($"Update available: {latest}", Theme.Accent),
-            AgentUpdateState.Downloading => ($"Downloading {latest}… {s.ProgressPercent}%", Theme.Accent),
-            AgentUpdateState.Applying => ($"Installing {latest} and restarting…", Theme.Accent),
-            AgentUpdateState.Error => (r is { UpdateAvailable: true } ? "Update failed" : "Update check failed", Theme.Danger),
-            _ => ("Not checked yet", Theme.Text),
+            AgentUpdateState.Checking => (L.T("Checking for updates…"), Theme.Text),
+            AgentUpdateState.UpToDate => (L.T("You're up to date"), Theme.Ok),
+            AgentUpdateState.Available => (L.T("Update available: {0}", latest), Theme.Accent),
+            AgentUpdateState.Downloading => (L.T("Downloading {0}… {1}%", latest, s.ProgressPercent), Theme.Accent),
+            AgentUpdateState.Applying => (L.T("Installing {0} and restarting…", latest), Theme.Accent),
+            AgentUpdateState.Error => (r is { UpdateAvailable: true } ? L.T("Update failed") : L.T("Update check failed"), Theme.Danger),
+            _ => (L.T("Not checked yet"), Theme.Text),
         };
 
         var lastChecked = s.LastChecked is { } lc
-            ? (lc.Date == DateTimeOffset.Now.Date ? "today " + lc.ToString("HH:mm", CultureInfo.InvariantCulture)
+            ? (lc.Date == DateTimeOffset.Now.Date ? L.T("today {0}", lc.ToString("HH:mm", CultureInfo.InvariantCulture))
                                                 : lc.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture))
-            : "never";
-        _updMeta.Text = $"Installed {ReleaseVersion.Display(s.Current)}   ·   Last checked {lastChecked}";
+            : L.T("never");
+        _updMeta.Text = L.T("Installed {0}   ·   Last checked {1}", ReleaseVersion.Display(s.Current), lastChecked);
         _tips.SetToolTip(_updMeta, s.AutoInstall
-            ? $"Checks every {s.CheckIntervalHours} hours and installs new releases silently."
-            : $"Checks every {s.CheckIntervalHours} hours and only notifies.");
+            ? L.T("Checks every {0} hours and installs new releases silently.", s.CheckIntervalHours)
+            : L.T("Checks every {0} hours and only notifies.", s.CheckIntervalHours));
         PaintIntervalButtons(s.CheckIntervalHours);
 
         string detail;
         var detailColor = Theme.Muted;
         if (s.State == AgentUpdateState.Error) { detail = s.Message; detailColor = Theme.Danger; }
         else if (r is { UpdateAvailable: true } && s.SelfUpdateBlockedReason is { } why) detail = why;
-        else if (r is { UpdateAvailable: true } && s.AutoInstall) detail = "It will be installed automatically shortly, or click Update now.";
+        else if (r is { UpdateAvailable: true } && s.AutoInstall) detail = L.T("It will be installed automatically shortly, or click Update now.");
         else detail = "";
         _updDetail.Text = detail;
         _updDetail.ForeColor = detailColor;
@@ -402,14 +413,14 @@ internal sealed class MainForm : Form
             if (r.PublishedAt is { } pub) parts.Add("PUBLISHED " + pub.ToLocalTime().ToString("d MMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant());
             if (r.AssetSize > 0) parts.Add((r.AssetSize / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB");
             _updLatest.Text = string.Join("  ·  ", parts);
-            var notes = string.IsNullOrWhiteSpace(r.ReleaseNotes) ? "(This release has no release notes.)" : r.ReleaseNotes;
+            var notes = string.IsNullOrWhiteSpace(r.ReleaseNotes) ? L.T("(This release has no release notes.)") : r.ReleaseNotes;
             if (_updNotes.Text != notes) _updNotes.Text = notes;
         }
 
         _updProgress.Value = s.State == AgentUpdateState.Applying ? 100 : s.ProgressPercent;
         _updProgress.Visible = working;
         _updProgressText.Text = working ? s.Message
-            : s.SelfUpdateBlockedReason is not null ? "Install is unavailable for this build (see above)."
+            : s.SelfUpdateBlockedReason is not null ? L.T("Install is unavailable for this build (see above).")
             : "Downloads, verifies the SHA-256 checksum and restarts the agent.";
         _updNowBtn.Enabled = !working && !_updBusy && s.CanSelfUpdate && r is { UpdateAvailable: true };
         _updCheckBtn.Enabled = !working && !_updBusy && s.State != AgentUpdateState.Checking;
@@ -438,12 +449,12 @@ internal sealed class MainForm : Form
             x -= 6;
         }
         _updIntervalLabel.Location = new Point(x - 6 - _updIntervalLabel.PreferredWidth, 105);
-        _updDetail.Width = Math.Max(120, Math.Min(_updAutoCheck.Left, _updIntervalLabel.Left) - 16 - _updDetail.Left);
+        _updDetail.Width = Math.Max(120, Math.Min(_updAutoCheck.Left, _updIntervalLabel.Left) - 16 - 24); // 24 = LTR left of the detail label (its Left is mirrored in Hebrew)
         var colX = w - right - colW;
         _updNowBtn.Location = new Point(colX, 148);
         _updProgress.Location = new Point(colX, 200);
         _updProgressText.Location = new Point(colX, 216);
-        _updNotesCard.Width = Math.Max(160, colX - 20 - _updNotesCard.Left);
+        _updNotesCard.Width = Math.Max(160, colX - 20 - 24);
     }
 
     private void PaintIntervalButtons(int selectedHours)
@@ -476,16 +487,16 @@ internal sealed class MainForm : Form
         var active = !string.IsNullOrEmpty(operatorName);
         if (active)
         {
-            _sessionTitle.Text = $"ACTIVE SESSION: '{operatorName}' is viewing this screen";
+            _sessionTitle.Text = L.T("ACTIVE SESSION: '{0}' is viewing this screen", operatorName);
             _sessionTitle.ForeColor = Theme.Danger;
-            _sessionDetail.Text = "A persistent red banner is displayed on your desktop. Click 'Stop Session' to revoke immediately.";
+            _sessionDetail.Text = L.T("A persistent red banner is displayed on your desktop. Click 'Stop Session' to revoke immediately.");
             _sessionDetail.ForeColor = Theme.Text;
         }
         else
         {
-            _sessionTitle.Text = "No active remote session";
+            _sessionTitle.Text = L.T("No active remote session");
             _sessionTitle.ForeColor = Theme.Text;
-            _sessionDetail.Text = "Your screen is private. Remote viewing requires your explicit consent.";
+            _sessionDetail.Text = L.T("Your screen is private. Remote viewing requires your explicit consent.");
             _sessionDetail.ForeColor = Theme.Text2;
         }
         // Active: the whole card turns red-tinted with a red border so it can't be missed
@@ -497,7 +508,7 @@ internal sealed class MainForm : Form
         _sessionOrb.OrbColor = active ? Theme.Danger : Theme.Ok;
         _sessionCard.Invalidate(true);
         _stopButton.Enabled = active;
-        _statusValue.Text = active ? "In session" : "Listening";
+        _statusValue.Text = active ? L.T("In session") : L.T("Listening");
         _statusValue.ForeColor = active ? Theme.Danger : Theme.Ok;
     }
 
@@ -545,9 +556,22 @@ internal sealed class MainForm : Form
     /// <summary>Renders the agent window into a PNG file for documentation.</summary>
     public void SaveScreenshot(string filePath)
     {
+        // DrawToBitmap does not mirror RightToLeftLayout windows; copy the screen in Hebrew.
+        if (RightToLeftLayout && Visible)
+        {
+            var wasTop = TopMost;
+            TopMost = true;
+            Activate();
+            Refresh();
+            var until = DateTime.UtcNow.AddMilliseconds(400);
+            while (DateTime.UtcNow < until) { Application.DoEvents(); Thread.Sleep(20); }
+            Theme.CaptureForm(this, filePath);
+            TopMost = wasTop;
+            return;
+        }
         using var bmp = new Bitmap(Width, Height);
         DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
-        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath))!);
         bmp.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
     }
 
@@ -577,6 +601,7 @@ internal sealed class MainForm : Form
         card.Resize += (_, _) => val.Width = Math.Max(40, card.ClientSize.Width - 32);
         card.Controls.Add(cap);
         card.Controls.Add(val);
+        Theme.MirrorChildren(card);
         host.Controls.Add(card, column, 0);
         return val;
     }

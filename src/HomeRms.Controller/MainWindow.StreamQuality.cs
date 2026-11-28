@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using HomeRms.Controller.Services;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -75,7 +76,7 @@ public partial class MainWindow
             _ui.Save();
         }
 
-        await RestartStreamAsync($"Switching to {StreamPresets.Label(preset)}…");
+        await RestartStreamAsync(L.T("Switching to {0}…", StreamPresets.Label(preset)));
     }
 
     /// <summary>What the next stream asks for: the preset, or the FPS / JPEG / resolution fields for Custom.</summary>

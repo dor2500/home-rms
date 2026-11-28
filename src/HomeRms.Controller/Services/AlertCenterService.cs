@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Windows.Media;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -149,8 +150,8 @@ public sealed class AlertCenterService
     {
         if (_wasOnline.TryGetValue(host, out var prevOnline) && prevOnline && !isOnline && Thresholds.AlertOnOffline)
         {
-            Raise(endpointName, host, AlertSeverity.Critical, "Endpoint Offline",
-                $"{endpointName} ({host}) stopped responding to health probes.", cooldownMinutes: 5, category: AlertCategory.EndpointOffline);
+            Raise(endpointName, host, AlertSeverity.Critical, L.T("Endpoint Offline"),
+                L.T("{0} ({1}) stopped responding to health probes.", endpointName, host), cooldownMinutes: 5, category: AlertCategory.EndpointOffline);
         }
         _wasOnline[host] = isOnline;
 
@@ -158,26 +159,26 @@ public sealed class AlertCenterService
 
         if (Thresholds.AlertOnHighCpu && cpuPercent >= Thresholds.CpuThresholdPercent)
         {
-            Raise(endpointName, host, AlertSeverity.Warning, "High CPU Utilization",
-                $"CPU load at {cpuPercent:0}% (threshold {Thresholds.CpuThresholdPercent:0}%).", cooldownMinutes: 3, category: AlertCategory.HighCpu);
+            Raise(endpointName, host, AlertSeverity.Warning, L.T("High CPU Utilization"),
+                L.T("CPU load at {0:0}% (threshold {1:0}%).", cpuPercent, Thresholds.CpuThresholdPercent), cooldownMinutes: 3, category: AlertCategory.HighCpu);
         }
 
         if (Thresholds.AlertOnHighRam && ramPercent >= Thresholds.RamThresholdPercent)
         {
-            Raise(endpointName, host, AlertSeverity.Warning, "High Memory Utilization",
-                $"RAM usage at {ramPercent:0}% (threshold {Thresholds.RamThresholdPercent:0}%).", cooldownMinutes: 3, category: AlertCategory.HighMemory);
+            Raise(endpointName, host, AlertSeverity.Warning, L.T("High Memory Utilization"),
+                L.T("RAM usage at {0:0}% (threshold {1:0}%).", ramPercent, Thresholds.RamThresholdPercent), cooldownMinutes: 3, category: AlertCategory.HighMemory);
         }
 
         if (Thresholds.AlertOnLowDisk && minDiskFreePercent is < 100 && minDiskFreePercent.Value < Thresholds.DiskFreeMinPercent)
         {
-            Raise(endpointName, host, AlertSeverity.Critical, "Low Disk Space",
-                $"Free disk space dropped to {minDiskFreePercent.Value:0.0}% (min {Thresholds.DiskFreeMinPercent:0}%).", cooldownMinutes: 15, category: AlertCategory.LowDisk);
+            Raise(endpointName, host, AlertSeverity.Critical, L.T("Low Disk Space"),
+                L.T("Free disk space dropped to {0:0.0}% (min {1:0}%).", minDiskFreePercent.Value, Thresholds.DiskFreeMinPercent), cooldownMinutes: 15, category: AlertCategory.LowDisk);
         }
 
         if (Thresholds.AlertOnThermal && maxTempC is > 0 && maxTempC.Value >= Thresholds.TempThresholdC)
         {
-            Raise(endpointName, host, AlertSeverity.Critical, "Thermal Warning",
-                $"Hardware temperature reached {maxTempC.Value:0}°C (limit {Thresholds.TempThresholdC:0}°C).", cooldownMinutes: 5, category: AlertCategory.Thermal);
+            Raise(endpointName, host, AlertSeverity.Critical, L.T("Thermal Warning"),
+                L.T("Hardware temperature reached {0:0}°C (limit {1:0}°C).", maxTempC.Value, Thresholds.TempThresholdC), cooldownMinutes: 5, category: AlertCategory.Thermal);
         }
     }
 

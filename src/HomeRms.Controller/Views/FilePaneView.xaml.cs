@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using HomeRms.Controller.Services;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Views;
 
@@ -113,7 +114,7 @@ public partial class FilePaneView : UserControl
             if (samePath)
                 foreach (var r in _rows.Where(r => keep.Contains(r.Name))) FilesList.SelectedItems.Add(r);
             SyncDriveCombo();
-            ShowError(listing.Truncated ? "Only the first 10,000 entries are shown." : null);
+            ShowError(listing.Truncated ? L.T("Only the first 10,000 entries are shown.") : null);
         }
         catch (Exception ex) when (!cts.IsCancellationRequested)
         {
@@ -233,17 +234,17 @@ public partial class FilePaneView : UserControl
     // ---------------- Operations ----------------
     private static string? ValidateName(string name)
     {
-        if (name.Length == 0) return "Enter a name.";
-        if (name is "." or "..") return "Invalid name.";
+        if (name.Length == 0) return L.T("Enter a name.");
+        if (name is "." or "..") return L.T("Invalid name.");
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains('/') || name.Contains('\\'))
-            return "The name contains invalid characters.";
+            return L.T("The name contains invalid characters.");
         return null;
     }
 
     private async void OnNewFolderClick(object sender, RoutedEventArgs e)
     {
         if (Source is null || CurrentPath.Length == 0) return;
-        var name = InputDialog.Prompt(this, "New folder", $"New folder in {CurrentPath}:", "New folder", ValidateName);
+        var name = InputDialog.Prompt(this, L.T("New folder"), L.T("New folder in {0}:", CurrentPath), L.T("New folder"), ValidateName);
         if (name is null) return;
         try
         {
@@ -258,10 +259,10 @@ public partial class FilePaneView : UserControl
         if (Source is null) return;
         if (SelectedRows is not [var row])
         {
-            ShowError("Select exactly one item to rename.");
+            ShowError(L.T("Select exactly one item to rename."));
             return;
         }
-        var name = InputDialog.Prompt(this, "Rename", $"New name for '{row.Name}':", row.Name, ValidateName);
+        var name = InputDialog.Prompt(this, L.T("Rename"), L.T("New name for '{0}':", row.Name), row.Name, ValidateName);
         if (name is null || name == row.Name) return;
         try
         {
@@ -278,12 +279,14 @@ public partial class FilePaneView : UserControl
         if (rows.Count == 0) return;
         var dirs = rows.Count(r => r.IsDir);
         var list = string.Join("\n", rows.Take(10).Select(r => "  • " + r.Name + (r.IsDir ? "\\" : "")));
-        if (rows.Count > 10) list += $"\n  … and {rows.Count - 10} more";
-        var where = Source.IsRemote ? $"on {Source.DisplayName}" : "on this PC";
-        var msg = $"Permanently delete {rows.Count} item(s) {where}?\n\n{list}" +
-                  (dirs > 0 ? $"\n\n{dirs} folder(s) will be deleted with ALL of their contents." : "") +
-                  "\n\nThis does not use the Recycle Bin and cannot be undone.";
-        if (MessageBox.Show(Window.GetWindow(this)!, msg, "Home RMS — Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (rows.Count > 10) list += "\n  " + L.T("… and {0} more", rows.Count - 10);
+        var head = Source.IsRemote
+            ? L.T("Permanently delete {0} item(s) on {1}?", rows.Count, Source.DisplayName)
+            : L.T("Permanently delete {0} item(s) on this PC?", rows.Count);
+        var msg = head + $"\n\n{list}" +
+                  (dirs > 0 ? "\n\n" + L.T("{0} folder(s) will be deleted with ALL of their contents.", dirs) : "") +
+                  "\n\n" + L.T("This does not use the Recycle Bin and cannot be undone.");
+        if (RtlMessageBox.Show(Window.GetWindow(this)!, msg, L.T("Home RMS — Confirm Delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
 
         var errors = new List<string>();
@@ -293,7 +296,7 @@ public partial class FilePaneView : UserControl
             catch (Exception ex) { errors.Add($"{r.Name}: {AgentErrors.Describe(ex)}"); }
         }
         await RefreshAsync();
-        if (errors.Count > 0) ShowError("Delete failed — " + string.Join("; ", errors.Take(3)) + (errors.Count > 3 ? " …" : ""));
+        if (errors.Count > 0) ShowError(L.T("Delete failed — ") + string.Join("; ", errors.Take(3)) + (errors.Count > 3 ? " …" : ""));
     }
 
     // ---------------- Drag & drop ----------------

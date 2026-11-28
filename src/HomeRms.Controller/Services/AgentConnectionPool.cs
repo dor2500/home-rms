@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Grpc.Core;
 using HomeRms.Controller.Models;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -32,11 +33,11 @@ public static class AgentErrors
                         $"Permission denied by the agent: {detail} Pair this controller from Endpoints > Connect (approve on the device or enter its 2FA code).",
                     StatusCode.Unauthenticated when detail == TwoFactorRequiredDetail =>
                         "The agent requires 2FA pairing. Use Endpoints > Connect once and enter the 6-digit code shown on the device.",
-                    StatusCode.Unauthenticated => $"Not authenticated: {detail}",
-                    StatusCode.Unavailable => "Agent unreachable (offline, firewalled or TLS handshake failed).",
-                    StatusCode.DeadlineExceeded => "The agent did not answer in time.",
+                    StatusCode.Unauthenticated => L.T("Not authenticated: {0}", detail),
+                    StatusCode.Unavailable => L.T("Agent unreachable (offline, firewalled or TLS handshake failed)."),
+                    StatusCode.DeadlineExceeded => L.T("The agent did not answer in time."),
                     StatusCode.Cancelled => "Cancelled.",
-                    StatusCode.Unimplemented => "This agent version does not support the operation (update the agent).",
+                    StatusCode.Unimplemented => L.T("This agent version does not support the operation (update the agent)."),
                     _ => detail
                 };
             default:

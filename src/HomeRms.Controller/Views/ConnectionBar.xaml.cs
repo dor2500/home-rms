@@ -1,3 +1,4 @@
+using HomeRms.Shared.Localization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -48,7 +49,7 @@ public partial class ConnectionBar : UserControl
         _suppressPinEvent = true;
         PinButton.IsChecked = pinned;
         _suppressPinEvent = false;
-        PinButton.ToolTip = pinned ? "Unpin the connection bar (auto-hide)" : "Pin the connection bar";
+        PinButton.ToolTip = pinned ? L.T("Unpin the connection bar (auto-hide)") : L.T("Pin the connection bar");
     }
 
     public void SetTitle(string title) => TitleText.Text = title;
@@ -66,7 +67,7 @@ public partial class ConnectionBar : UserControl
             3 => new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x5E)),
             _ => new SolidColorBrush(Color.FromRgb(0xA3, 0xA3, 0x9A)),
         };
-        QualityDot.ToolTip = quality switch { 1 => "Connection: good", 2 => "Connection: fair", 3 => "Connection: poor", _ => null };
+        QualityDot.ToolTip = quality switch { 1 => L.T("Connection: good"), 2 => L.T("Connection: fair"), 3 => L.T("Connection: poor"), _ => null };
     }
 
     /// <summary>Slides the bar in and (unless pinned) schedules hiding it again.</summary>
@@ -106,7 +107,7 @@ public partial class ConnectionBar : UserControl
 
     private void OnPinChanged(object sender, RoutedEventArgs e)
     {
-        PinButton.ToolTip = IsPinned ? "Unpin the connection bar (auto-hide)" : "Pin the connection bar";
+        PinButton.ToolTip = IsPinned ? L.T("Unpin the connection bar (auto-hide)") : L.T("Pin the connection bar");
         if (_suppressPinEvent) return;
         if (IsPinned) _hideTimer.Stop();
         else ScheduleHide();

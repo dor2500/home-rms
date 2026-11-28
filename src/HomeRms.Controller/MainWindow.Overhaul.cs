@@ -16,6 +16,7 @@ using HomeRms.Controller.Models;
 using HomeRms.Controller.Services;
 using HomeRms.Shared.Protocol;
 using HomeRms.Shared.Security;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -160,7 +161,7 @@ public partial class MainWindow
     {
         var url = $"http://localhost:{_centralHub.Port}/"; // web console (the old /mobile page redirects here)
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-        catch { StatusText.Text = $"Web console URL: {url}"; }
+        catch { StatusText.Text = L.T("Web console URL: {0}", url); }
     }
 
     private void OnOpenAlertCenterClick(object sender, RoutedEventArgs e)
@@ -205,7 +206,7 @@ public partial class MainWindow
         _alerts.SaveThresholds();
         ConfigureAutoScanTimer();
         AddActivity("ALERT", "Alert Center settings saved.");
-        StatusText.Text = "Alert settings updated.";
+        StatusText.Text = L.T("Alert settings updated.");
     }
 
     // ---------------- Multi-Monitor 3 Modes & Agentless RDP ----------------
@@ -227,7 +228,7 @@ public partial class MainWindow
             await Task.Delay(120);
             await StartStreamCoreAsync();
         }
-        StatusText.Text = idx == -1 ? "All-in-One multi-monitor view selected." : $"Switched to Display {idx + 1}.";
+        StatusText.Text = idx == -1 ? L.T("All-in-One multi-monitor view selected.") : L.T("Switched to Display {0}.", idx + 1);
     }
 
     private void OnDetachSecondMonitorClick(object sender, RoutedEventArgs e)
@@ -246,7 +247,7 @@ public partial class MainWindow
 
         if (_conn is null)
         {
-            StatusText.Text = "Connect to an Agent endpoint first to detach Screen 2.";
+            StatusText.Text = L.T("Connect to an Agent endpoint first to detach Screen 2.");
             return;
         }
 
@@ -254,7 +255,7 @@ public partial class MainWindow
         var img = new Image { Stretch = Stretch.Uniform };
         var win = new Window
         {
-            Title = $"Home RMS — Screen 2 ({SelectedMachine?.DisplayTitle})",
+            Title = L.T("Home RMS — Screen 2 ({0})", SelectedMachine?.DisplayTitle),
             Background = Themes.Palette.Get("StreamCanvasBrush"),
             Width = 1280,
             Height = 720,
@@ -393,7 +394,7 @@ public partial class MainWindow
             ? $"powershell -ExecutionPolicy Bypass -File \"{path}\""
             : "irm https://raw.githubusercontent.com/dor2500/home-rms/master/tools/Prepare-AgentlessHost.ps1 | iex";
         Clipboard.SetText(cmd);
-        StatusText.Text = "Copied Agentless Prep Script command to clipboard.";
+        StatusText.Text = L.T("Copied Agentless Prep Script command to clipboard.");
     }
 
     private async void OnInstallAgentRemotelyClick(object sender, RoutedEventArgs e)
@@ -401,10 +402,10 @@ public partial class MainWindow
         var m = BuildProfileFromDrawer();
         if (string.IsNullOrWhiteSpace(m.Host) || string.IsNullOrWhiteSpace(m.Username))
         {
-            StatusText.Text = "Enter Host and WinRM Admin Username/Password first.";
+            StatusText.Text = L.T("Enter Host and WinRM Admin Username/Password first.");
             return;
         }
-        StatusText.Text = $"Installing Home RMS Agent remotely on {m.Host}...";
+        StatusText.Text = L.T("Installing Home RMS Agent remotely on {0}...", m.Host);
         var fp = AboutFingerprintBox?.Text ?? "";
         var (ok, msg) = await _agentless.InstallAgentRemotelyAsync(m, fp, line => AddActivity("DEPLOY", line));
         StatusText.Text = msg;
@@ -450,7 +451,7 @@ public partial class MainWindow
     private async void OnRefreshApplianceHealthClick(object sender, RoutedEventArgs e)
     {
         if (SelectedMachine is null) return;
-        ApplianceMetricsText.Text = $"Probing {SelectedMachine.Host}...";
+        ApplianceMetricsText.Text = L.T("Probing {0}...", SelectedMachine.Host);
         var m = await _ssh.ProbeAsync(SelectedMachine);
         SelectedMachine.IsOnline = m.Online;
         SelectedMachine.LatencyMs = m.LatencyMs;
@@ -475,6 +476,6 @@ public partial class MainWindow
         };
         TwoFactorStore.SaveController(cfg);
         AboutBackupCodesBox.Text = string.Join("   ", cfg.BackupCodes ?? []);
-        StatusText.Text = "Generated 8 new one-time 2FA backup codes.";
+        StatusText.Text = L.T("Generated 8 new one-time 2FA backup codes.");
     }
 }

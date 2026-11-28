@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using System.Windows.Media;
 using HomeRms.Controller.Themes;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Models;
 
@@ -164,14 +165,14 @@ public sealed class MachineProfile : INotifyPropertyChanged
     {
         get
         {
-            if (Services.EndpointAddress.IsLoopbackHost(_host)) return "This computer.";
+            if (Services.EndpointAddress.IsLoopbackHost(_host)) return L.T("This computer.");
             if (ShowIpAutoHint)
-                return $"Connects by IP address. When the IP changes, Home RMS finds {_computerName} again (LAN discovery, signed agent announces, other known addresses) and updates it automatically. Edit the endpoint to connect by computer name instead.";
+                return L.T("Connects by IP address. When the IP changes, Home RMS finds {0} again (LAN discovery, signed agent announces, other known addresses) and updates it automatically. Edit the endpoint to connect by computer name instead.", _computerName);
             if (ConnectsByIp)
-                return "Connects by IP address. Connect once so Home RMS learns the computer name and can follow IP changes.";
+                return L.T("Connects by IP address. Connect once so Home RMS learns the computer name and can follow IP changes.");
             return string.IsNullOrWhiteSpace(_lastKnownIp)
-                ? $"Connects by computer name ({_host}); the IP address is looked up on every connection."
-                : $"Connects by computer name ({_host}); last reached at {_lastKnownIp}.";
+                ? L.T("Connects by computer name ({0}); the IP address is looked up on every connection.", _host)
+                : L.T("Connects by computer name ({0}); last reached at {1}.", _host, _lastKnownIp);
         }
     }
 
@@ -313,9 +314,9 @@ public sealed class MachineProfile : INotifyPropertyChanged
         EndpointKind.WindowsAgentless => "Agentless: WinRM / RDP",
         EndpointKind.HomeAssistant => "Home Assistant",
         EndpointKind.Nas => "NAS / Storage",
-        EndpointKind.Linux => _connectionMode == ConnectionMode.Agent ? "Linux agent: mTLS" : "Linux / SSH",
+        EndpointKind.Linux => _connectionMode == ConnectionMode.Agent ? L.T("Linux agent: mTLS") : L.T("Linux / SSH"),
         EndpointKind.WebService => "Web Service",
-        _ => "Endpoint",
+        _ => L.T("Endpoint"),
     };
 
     [JsonIgnore]
@@ -407,10 +408,15 @@ public sealed class MachineProfile : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Untranslated status (English), for the hub web API.</summary>
+    [JsonIgnore]
+    public string StatusLabelRaw => _statusLabel;
+
+    /// <summary>Card status in the UI language (stored in English).</summary>
     [JsonIgnore]
     public string StatusLabel
     {
-        get => _statusLabel;
+        get => L.T(_statusLabel);
         set { _statusLabel = value; OnPropertyChanged(); }
     }
 
@@ -510,11 +516,11 @@ public sealed class MachineProfile : INotifyPropertyChanged
             if (_lastSeenUtc is { } seen)
             {
                 var local = seen.ToLocalTime();
-                parts.Add(local.Date == DateTime.Today ? $"seen {local:HH:mm}" : $"seen {local:yyyy-MM-dd HH:mm}");
+                parts.Add(local.Date == DateTime.Today ? L.T("seen {0:HH:mm}", local) : L.T("seen {0:yyyy-MM-dd HH:mm}", local));
             }
             else
             {
-                parts.Add("never seen");
+                parts.Add(L.T("never seen"));
             }
             return string.Join("  ·  ", parts);
         }
@@ -527,10 +533,13 @@ public sealed class MachineProfile : INotifyPropertyChanged
     public string RamLabel => IsOnline || IsConnected ? $"{_ramPercent:0}%" : "--";
 
     [JsonIgnore]
-    public string LatencyLabel => IsOnline || IsConnected ? $"{_latencyMs} ms" : "offline";
+    public string LatencyLabel => IsOnline || IsConnected ? $"{_latencyMs} ms" : L.T("offline");
+
+    /// <summary>Re-reads every translated property after the UI language changes.</summary>
+    public void RefreshLocalized() => OnPropertyChanged(string.Empty);
 
     [JsonIgnore]
-    public string ConnectActionText => IsConnected ? "Disconnect" : "Connect";
+    public string ConnectActionText => IsConnected ? L.T("Disconnect") : L.T("Connect");
 
     [JsonIgnore]
     public Brush DotBrush => Palette.Fg(StatusTone); // connected = info, online = success, offline = neutral

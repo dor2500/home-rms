@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Agent.Ui;
 
@@ -12,6 +13,8 @@ namespace HomeRms.Agent.Ui;
 internal sealed class ViewingBanner : Form
 {
     private readonly Label _label;
+    private readonly PillButton _stop;
+    private string? _operator;
     private readonly Action _onStop;
     private readonly System.Windows.Forms.Timer _pulse = new() { Interval = 650 };
     private bool _pulseOn = true;
@@ -62,7 +65,7 @@ internal sealed class ViewingBanner : Form
         };
         _pulse.Tick += (_, _) => { _pulseOn = !_pulseOn; _label.Invalidate(new Rectangle(12, 0, 72, _label.Height)); };
 
-        var stop = Theme.Make("Stop", ButtonKind.Inverse, (_, _) => _onStop(), 92);
+        var stop = _stop = Theme.Make(L.T("Stop"), ButtonKind.Inverse, (_, _) => _onStop(), 92);
         stop.Dock = DockStyle.Right;
         stop.Surround = Theme.Danger;
         var stopWrap = new Panel { Dock = DockStyle.Right, Width = 104, Padding = new Padding(0, 8, 10, 8), BackColor = Theme.Danger };
@@ -74,10 +77,20 @@ internal sealed class ViewingBanner : Form
 
     public void ShowFor(string operatorName)
     {
-        _label.Text = $"\"{operatorName}\" is viewing this screen";
+        _operator = operatorName;
+        Theme.ApplyRtl(this);
+        _stop.Text = L.T("Stop");
+        _label.Text = L.T("\"{0}\" is viewing this screen", operatorName);
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
         Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + 10);
         Show();
+    }
+
+    /// <summary>Re-applies the UI language (after the tray language switch).</summary>
+    public void Relocalize()
+    {
+        if (Visible && _operator is not null) ShowFor(_operator);
+        else { Theme.ApplyRtl(this); _stop.Text = L.T("Stop"); }
     }
 
     protected override void OnVisibleChanged(EventArgs e)

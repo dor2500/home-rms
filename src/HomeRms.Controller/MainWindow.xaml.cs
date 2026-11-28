@@ -19,6 +19,7 @@ using HomeRms.Shared;
 using HomeRms.Shared.Network;
 using HomeRms.Shared.Protocol;
 using HomeRms.Shared.Security;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -88,10 +89,10 @@ public partial class MainWindow : Window
         _centralHub.Start();
         if (HubRelayStatusText is not null)
         {
-            HubRelayStatusText.Text = _centralHub.IsRunning ? $"Hub relay :{_centralHub.Port}" : "Hub standby";
+            HubRelayStatusText.Text = _centralHub.IsRunning ? L.T("Hub relay :{0}", _centralHub.Port) : L.T("Hub standby");
             HubRelayStatusText.ToolTip = _centralHub.AuthRequired
-                ? "Mobile web app relay. Sign-in required: hub access key (Server & PKI) or 2FA code."
-                : "Mobile web app relay. WARNING: sign-in is turned off (Server & PKI).";
+                ? L.T("Mobile web app relay. Sign-in required: hub access key (Server & PKI) or 2FA code.")
+                : L.T("Mobile web app relay. WARNING: sign-in is turned off (Server & PKI).");
         }
         if (HubRelayDot is not null)
             HubRelayDot.Fill = (Brush)FindResource(_centralHub.IsRunning ? "OkBrush" : "WarnBrush");
@@ -188,9 +189,9 @@ public partial class MainWindow : Window
             if (update is not null)
             {
                 _pendingUpdate = update;
-                UpdateBtn.Content = $"Update {update.Tag}";
+                UpdateBtn.Content = L.T("Update {0}", update.Tag);
                 StyleUpdateAvailable();
-                UpdateBtn.ToolTip = $"New version {update.Tag} available on GitHub. Click to update & restart.";
+                UpdateBtn.ToolTip = L.T("New version {0} available on GitHub. Click to update & restart.", update.Tag);
 
                 if (!string.Equals(_lastNotifiedUpdateTag, update.Tag, StringComparison.OrdinalIgnoreCase))
                 {
@@ -199,11 +200,11 @@ public partial class MainWindow : Window
                     if (_alerts.Thresholds.AlertOnControllerUpdate)
                     {
                         _alerts.Raise(
-                            "Central Console",
-                            "GitHub Releases",
+                            L.T("Central Console"),
+                            L.T("GitHub Releases"),
                             AlertSeverity.Info,
-                            $"Console update available: {update.Tag}",
-                            $"Home RMS Console {update.Tag} is ready (running v{ControllerUpdater.CurrentVersion.Major}.{ControllerUpdater.CurrentVersion.Minor}.{ControllerUpdater.CurrentVersion.Build}). Click Updates in the top bar to install.",
+                            L.T("Console update available: {0}", update.Tag),
+                            L.T("Home RMS Console {0} is ready (running v{1}.{2}.{3}). Click Updates in the top bar to install.", update.Tag, ControllerUpdater.CurrentVersion.Major, ControllerUpdater.CurrentVersion.Minor, ControllerUpdater.CurrentVersion.Build),
                             cooldownMinutes: 60,
                             category: AlertCategory.ControllerUpdate);
                     }
@@ -224,22 +225,22 @@ public partial class MainWindow : Window
             UpdateBtn.IsEnabled = false;
             if (_pendingUpdate is null)
             {
-                UpdateBtn.Content = "Checking…";
+                UpdateBtn.Content = L.T("Checking…");
                 _pendingUpdate = await ControllerUpdater.CheckForUpdateAsync();
                 if (_pendingUpdate is null)
                 {
                     UpdateBtn.Content = $"v{ControllerUpdater.CurrentVersion.Major}.{ControllerUpdater.CurrentVersion.Minor}.{ControllerUpdater.CurrentVersion.Build}";
-                    MessageBox.Show($"You are running the latest version (v{ControllerUpdater.CurrentVersion}).",
-                        "Home RMS — Up to Date", MessageBoxButton.OK, MessageBoxImage.Information);
+                    RtlMessageBox.Show(L.T("You are running the latest version (v{0}).", ControllerUpdater.CurrentVersion),
+                        L.T("Home RMS — Up to Date"), MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
-                UpdateBtn.Content = $"Update {_pendingUpdate.Tag}";
+                UpdateBtn.Content = L.T("Update {0}", _pendingUpdate.Tag);
                 StyleUpdateAvailable();
                 return;
             }
 
-            if (MessageBox.Show($"Download and install Home RMS Controller {_pendingUpdate.Tag} from GitHub now?\n\nThe app will restart automatically.",
-                    "Home RMS — Update Available", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (RtlMessageBox.Show(L.T("Download and install Home RMS Controller {0} from GitHub now?\n\nThe app will restart automatically.", _pendingUpdate.Tag),
+                    L.T("Home RMS — Update Available"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
             await ControllerUpdater.DownloadAndApplyAsync(_pendingUpdate, msg => UpdateBtn.Content = msg);
@@ -247,7 +248,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Update failed:\n\n{ex.Message}", "Home RMS — Update Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RtlMessageBox.Show(L.T("Update failed:\n\n{0}", ex.Message), L.T("Home RMS — Update Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
@@ -329,7 +330,7 @@ public partial class MainWindow : Window
             AboutQrImage.Source = bmp;
         }
         AboutHubKeyBox.Text = _centralHub.AccessKey ?? "(unavailable)";
-        AboutHubKeyLabel.Text = $"Hub relay access key (mobile web app on http://{Environment.MachineName}:{_centralHub.Port}/)";
+        AboutHubKeyLabel.Text = L.T("Hub relay access key (mobile web app on http://{0}:{1}/)", Environment.MachineName, _centralHub.Port);
         HubRequireAuthCheck.IsChecked = _centralHub.Settings.RequireAuth;
         AboutOverlay.Visibility = Visibility.Visible;
         _ = RefreshSecuritySectionAsync();
@@ -341,18 +342,18 @@ public partial class MainWindow : Window
         try
         {
             Clipboard.SetText(key);
-            StatusText.Text = "Copied the hub relay access key to the clipboard.";
+            StatusText.Text = L.T("Copied the hub relay access key to the clipboard.");
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Could not copy to the clipboard: {ex.Message}";
+            StatusText.Text = L.T("Could not copy to the clipboard: {0}", ex.Message);
         }
     }
 
     private void OnRegenerateHubKeyClick(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, "Generate a new hub access key? Every phone or browser signed in to the hub relay is signed out.",
-                "Home RMS - Hub relay", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (RtlMessageBox.Show(this, L.T("Generate a new hub access key? Every phone or browser signed in to the hub relay is signed out."),
+                L.T("Home RMS - Hub relay"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
         AboutHubKeyBox.Text = _centralHub.RegenerateAccessKey();
     }
@@ -361,10 +362,9 @@ public partial class MainWindow : Window
     {
         if (AboutOverlay.Visibility != Visibility.Visible) return;
         var required = HubRequireAuthCheck.IsChecked == true;
-        if (!required && MessageBox.Show(this,
-                "Turn off sign-in for the hub relay?\n\nAnyone who can reach this PC on the network could then list endpoints, " +
-                "run commands and view screens through the relay without a password.",
-                "Home RMS - Hub relay", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!required && RtlMessageBox.Show(this,
+                L.T("Turn off sign-in for the hub relay?\n\nAnyone who can reach this PC on the network could then list endpoints, run commands and view screens through the relay without a password."),
+                L.T("Home RMS - Hub relay"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             HubRequireAuthCheck.IsChecked = true;
             return;
@@ -383,14 +383,14 @@ public partial class MainWindow : Window
     {
         var cfg = TwoFactorStore.LoadController();
         Clipboard.SetText(TotpHelper.BuildOtpAuthUri("HomeRMS-Controller", Environment.MachineName, cfg.TotpSecret));
-        StatusText.Text = "Copied Controller 2FA Authenticator URI to clipboard.";
+        StatusText.Text = L.T("Copied Controller 2FA Authenticator URI to clipboard.");
     }
 
     private void OnCopyPinCommandClick(object sender, RoutedEventArgs e)
     {
         var fp = ControllerIdentity.NormalizeFingerprint(AboutFingerprintBox.Text);
         Clipboard.SetText($"HomeRmsAgent.exe --install --silent --pin {fp}");
-        StatusText.Text = "Copied Agent --pin command to clipboard.";
+        StatusText.Text = L.T("Copied Agent --pin command to clipboard.");
     }
 
     private void OnCloseAboutClick(object sender, RoutedEventArgs e)
@@ -469,10 +469,10 @@ public partial class MainWindow : Window
         if (!string.IsNullOrEmpty(SettingsSearchBox.Text))
             SettingsSearchBox.Text = "";
 
-        Win11PageTitle.Text = page.Title;
-        Win11PageSubtitle.Text = page.Subtitle;
-        SystemTargetLabel.Text = "Target — " + page.TargetHint;
-        SystemExtraLabel.Text = "Extra — " + (page.Items.FirstOrDefault(i => i.ExtraHint is not null)?.ExtraHint ?? "(optional)");
+        Win11PageTitle.Text = L.T(page.Title);
+        Win11PageSubtitle.Text = L.T(page.Subtitle);
+        SystemTargetLabel.Text = L.T("Target — {0}", L.T(page.TargetHint));
+        SystemExtraLabel.Text = L.T("Extra — {0}", L.T(page.Items.FirstOrDefault(i => i.ExtraHint is not null)?.ExtraHint ?? "(optional)"));
         RenderWin11Cards(page.Items);
     }
 
@@ -482,8 +482,8 @@ public partial class MainWindow : Window
         var q = SettingsSearchBox.Text.Trim();
         if (string.IsNullOrEmpty(q))
         {
-            Win11PageTitle.Text = _win11Page.Title;
-            Win11PageSubtitle.Text = _win11Page.Subtitle;
+            Win11PageTitle.Text = L.T(_win11Page.Title);
+            Win11PageSubtitle.Text = L.T(_win11Page.Subtitle);
             RenderWin11Cards(_win11Page.Items);
             return;
         }
@@ -493,8 +493,8 @@ public partial class MainWindow : Window
             .Where(i => i.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                         i.Subtitle.Contains(q, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        Win11PageTitle.Text = $"Search: \u201c{q}\u201d";
-        Win11PageSubtitle.Text = matches.Count == 1 ? "1 matching operation" : $"{matches.Count} matching operations";
+        Win11PageTitle.Text = L.T("Search: \u201c{0}\u201d", q);
+        Win11PageSubtitle.Text = matches.Count == 1 ? L.T("1 matching operation") : L.T("{0} matching operations", matches.Count);
         RenderWin11Cards(matches);
     }
 
@@ -519,7 +519,7 @@ public partial class MainWindow : Window
                 Padding = new Thickness(12, 4, 12, 4),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            if (item.Dangerous) btn.ToolTip = "Modifies remote endpoint configuration — confirmation required";
+            if (item.Dangerous) btn.ToolTip = L.T("Modifies remote endpoint configuration — confirmation required");
             DockPanel.SetDock(btn, Dock.Right);
             btn.Click += async (_, _) => await RunWin11ItemAsync(item);
 
@@ -573,20 +573,20 @@ public partial class MainWindow : Window
 
         if (item.NeedsTarget && target.Length == 0)
         {
-            SystemMessageText.Text = $"[WARN] '{item.Title}' requires a Target ({_win11Page?.TargetHint}).";
+            SystemMessageText.Text = L.T("[WARN] '{0}' requires a Target ({1}).", L.T(item.Title), L.T(_win11Page?.TargetHint ?? ""));
             SystemMessageText.Foreground = ConsoleWarnBrush;
             return;
         }
 
-        if (item.Dangerous && MessageBox.Show(
-                $"{item.Title}\nTarget: {(target.Length == 0 ? "(none)" : target)}\n\nApply this on {_agentInfo?.MachineName ?? "the remote PC"}?",
-                "Home RMS — Confirm Operation", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (item.Dangerous && RtlMessageBox.Show(
+                L.T("{0}\nTarget: {1}\n\nApply this on {2}?", item.Title, (target.Length == 0 ? L.T("(none)") : target), _agentInfo?.MachineName ?? L.T("the remote PC")),
+                L.T("Home RMS — Confirm Operation"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
 
         _win11LastArea = item.Area;
         try
         {
-            SystemMessageText.Text = $"Executing {item.Area}/{item.Action}…";
+            SystemMessageText.Text = L.T("Executing {0}/{1}…", item.Area, item.Action);
             SystemMessageText.Foreground = ConsoleMutedBrush;
             var res = await _conn!.Client.SystemOpAsync(
                 new SystemOpRequest { Area = item.Area, Action = item.Action, Target = target, Extra = extra },
@@ -656,7 +656,7 @@ public partial class MainWindow : Window
             if (minutes > 0 && !IsConsoleLocked &&
                 DateTime.UtcNow - _lastActivityUtc >= TimeSpan.FromMinutes(minutes))
             {
-                ShowLockOverlay($"Locked after {Util.AutoLockSetting.Label(minutes)} of inactivity.");
+                ShowLockOverlay(L.T("Locked after {0} of inactivity.", Util.AutoLockSetting.Label(minutes)));
             }
         };
         _inactivityTimer.Start();
@@ -679,7 +679,7 @@ public partial class MainWindow : Window
     {
         if (RememberDaysBox?.Parent is not Panel row || row.Parent is not Panel column) return;
 
-        var combo = new ComboBox { Width = 120, ToolTip = "Lock the console after this long without mouse or keyboard activity" };
+        var combo = new ComboBox { Width = 120, ToolTip = L.T("Lock the console after this long without mouse or keyboard activity") };
         foreach (var m in Util.AutoLockSetting.Choices)
             combo.Items.Add(new ComboBoxItem { Content = Util.AutoLockSetting.Label(m), Tag = m });
         combo.SelectedIndex = Math.Max(0, Util.AutoLockSetting.Choices.ToList().IndexOf(_autoLockMinutes));
@@ -690,11 +690,11 @@ public partial class MainWindow : Window
             _lastActivityUtc = DateTime.UtcNow;
             Util.AutoLockSetting.Save(minutes);
             AddActivity("SECURITY", minutes == 0
-                ? "Console auto-lock turned off."
-                : $"Console auto-lock set to {Util.AutoLockSetting.Label(minutes)} of inactivity.");
+                ? L.T("Console auto-lock turned off.")
+                : L.T("Console auto-lock set to {0} of inactivity.", Util.AutoLockSetting.Label(minutes)));
         };
 
-        var label = new TextBlock { Text = "Auto-lock after inactivity", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        var label = new TextBlock { Text = L.T("Auto-lock after inactivity"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         if (TryFindResource("MetaText") is Style meta) label.Style = meta;
         var newRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
         newRow.Children.Add(label);
@@ -802,7 +802,7 @@ public partial class MainWindow : Window
     // ---------------- Machine List, Drawer & Probing ----------------
     private void OnOpenAddEndpointDrawerClick(object sender, RoutedEventArgs e)
     {
-        DrawerTitleText.Text = "Add Managed Endpoint";
+        DrawerTitleText.Text = L.T("Add Managed Endpoint");
         NameBox.Text = "";
         HostBox.Text = "";
         PortBox.Text = "7443";
@@ -819,7 +819,7 @@ public partial class MainWindow : Window
     {
         if (sender is not Button { Tag: MachineProfile m }) return;
         MachinesList.SelectedItem = m;
-        DrawerTitleText.Text = $"Edit {m.DisplayTitle}";
+        DrawerTitleText.Text = L.T("Edit {0}", m.DisplayTitle);
         NameBox.Text = m.Name;
         HostBox.Text = m.Host;
         PortBox.Text = m.Port.ToString();
@@ -907,7 +907,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            draft.StatusLabel = "Saved";
+            draft.StatusLabel = L.T("Saved");
             _machines.Add(draft);
             MachinesList.SelectedItem = draft;
             UpdateDynamicTabVisibility(draft);
@@ -968,7 +968,7 @@ public partial class MainWindow : Window
         {
             m.IsOnline = true;
             m.IsConnected = true;
-            m.StatusLabel = "Connected";
+            m.StatusLabel = L.T("Connected");
             return;
         }
 
@@ -979,7 +979,7 @@ public partial class MainWindow : Window
             var res = await _agentless.ProbeAsync(m);
             m.IsOnline = res.Ok;
             m.IsConnected = false;
-            m.StatusLabel = res.Ok ? "WinRM Ready" : "Offline";
+            m.StatusLabel = res.Ok ? L.T("WinRM Ready") : L.T("Offline");
             m.LatencyMs = res.LatencyMs;
             m.CpuPercent = res.Cpu;
             m.RamPercent = res.Ram;
@@ -1013,7 +1013,7 @@ public partial class MainWindow : Window
             sw.Stop();
             m.IsOnline = true;
             m.IsConnected = false;
-            m.StatusLabel = "Online";
+            m.StatusLabel = L.T("Online");
             m.LatencyMs = (int)Math.Max(1, sw.ElapsedMilliseconds);
             m.OsName = info.OsVersion;
             m.UserAndOs = $"{info.LoggedInUser} • {info.PrimaryScreenWidth}×{info.PrimaryScreenHeight}";
@@ -1026,7 +1026,7 @@ public partial class MainWindow : Window
             Debug.WriteLine($"Probe of {m.DisplayTitle} ({m.DialHost}:{m.Port}) failed: {Short(ex)}");
             m.IsOnline = false;
             m.IsConnected = false;
-            m.StatusLabel = "Offline";
+            m.StatusLabel = L.T("Offline");
             m.LatencyMs = 0;
             ReportReachability(m, online: false);
         }
@@ -1074,11 +1074,11 @@ public partial class MainWindow : Window
         {
             await WakeOnLan.SendAsync(m.MacAddress);
             AddActivity("WAKE", $"Sent Wake-on-LAN magic packet to {m.DisplayTitle} ({m.MacAddress}).");
-            StatusText.Text = $"Sent Wake-on-LAN packet to {m.DisplayTitle}.";
+            StatusText.Text = L.T("Sent Wake-on-LAN packet to {0}.", m.DisplayTitle);
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Wake-on-LAN failed:\n\n{ex.Message}", "Home RMS — Wake-on-LAN", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RtlMessageBox.Show(L.T("Wake-on-LAN failed:\n\n{0}", ex.Message), L.T("Home RMS — Wake-on-LAN"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1095,8 +1095,8 @@ public partial class MainWindow : Window
     private async void OnCardRestartClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: MachineProfile m }) return;
-        if (MessageBox.Show($"Restart remote endpoint '{m.DisplayTitle}' ({m.Address})?",
-                "Home RMS — Confirm Restart", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (RtlMessageBox.Show(L.T("Restart remote endpoint '{0}' ({1})?", m.DisplayTitle, m.Address),
+                L.T("Home RMS — Confirm Restart"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
 
         if (_connectedProfile != m || _conn is null)
@@ -1163,8 +1163,8 @@ public partial class MainWindow : Window
         MachineProfile? markedProfile = null; // profile this attempt marked as connected (rolled back on failure)
         try
         {
-            StatusText.Text = $"Establishing Mutual-TLS handshake with {host}:{port}…";
-            SetBadge("Connecting…", Tone.Caution);
+            StatusText.Text = L.T("Establishing Mutual-TLS handshake with {0}:{1}…", host, port);
+            SetBadge(L.T("Connecting…"), Tone.Caution);
 
             var sw = Stopwatch.StartNew();
             conn = new RmsConnection(host, port);
@@ -1178,7 +1178,7 @@ public partial class MainWindow : Window
                 catch (Exception ex) when (target is not null && EndpointLocator.IsTransportError(ex))
                 {
                     conn.Dispose();
-                    StatusText.Text = $"{target.DisplayTitle} is not answering at {host}:{port} — looking for it on the network…";
+                    StatusText.Text = L.T("{0} is not answering at {1}:{2} — looking for it on the network…", target.DisplayTitle, host, port);
                     if (!await RelocateProfileAsync(target, CancellationToken.None)) throw;
 
                     host = target.DialHost;
@@ -1197,7 +1197,7 @@ public partial class MainWindow : Window
                 _agent2FaTcs?.TrySetResult(null); // a superseded prompt must not hang its caller
                 _agent2FaTcs = new TaskCompletionSource<string?>();
                 Agent2FaCodeBox.Text = "";
-                AgentPairPromptText.Text = $"Enter the 6-digit 2FA code shown on {host}:{port} to pair and pin this Controller:";
+                AgentPairPromptText.Text = L.T("Enter the 6-digit 2FA code shown on {0}:{1} to pair and pin this Controller:", host, port);
                 AgentPair2FaOverlay.Visibility = Visibility.Visible;
                 Agent2FaCodeBox.Focus();
 
@@ -1235,7 +1235,7 @@ public partial class MainWindow : Window
                 markedProfile = profile;
                 profile.IsOnline = true;
                 profile.IsConnected = true;
-                profile.StatusLabel = "Connected";
+                profile.StatusLabel = L.T("Connected");
                 profile.LatencyMs = rtt;
                 profile.OsName = _agentInfo.OsVersion;
                 profile.UserAndOs = $"{_agentInfo.LoggedInUser} • {_agentInfo.PrimaryScreenWidth}×{_agentInfo.PrimaryScreenHeight}";
@@ -1244,13 +1244,13 @@ public partial class MainWindow : Window
             TargetTitleText.Text = _agentInfo.MachineName;
             StatusText.Text =
                 $"{host}:{port}  ·  {_agentInfo.LoggedInUser}  ·  {_agentInfo.PrimaryScreenWidth}×{_agentInfo.PrimaryScreenHeight}  ·  {_agentInfo.OsVersion}";
-            SetBadge($"Connected · {rtt} ms", Tone.Success);
+            SetBadge(L.T("Connected · {0} ms", rtt), Tone.Success);
             AddActivity("CONNECT", $"mTLS session established with {_agentInfo.MachineName} ({host}:{port}) in {rtt} ms.");
 
             var monCount = Math.Max(1, _agentInfo.MonitorCount);
             MonitorCombo.Items.Clear();
             for (var i = 1; i <= monCount; i++)
-                MonitorCombo.Items.Add(new ComboBoxItem { Content = $"Display {i}" });
+                MonitorCombo.Items.Add(new ComboBoxItem { Content = L.T("Display {0}", i) });
             MonitorCombo.SelectedIndex = 0;
             ApplyStreamPresetForConnection();
 
@@ -1268,17 +1268,17 @@ public partial class MainWindow : Window
             if (markedProfile is not null)
             {
                 markedProfile.IsConnected = false;
-                markedProfile.StatusLabel = markedProfile.IsOnline ? "Online" : "Offline";
+                markedProfile.StatusLabel = markedProfile.IsOnline ? L.T("Online") : L.T("Offline");
                 if (ReferenceEquals(_connectedProfile, markedProfile)) _connectedProfile = null;
             }
             try { conn?.Dispose(); } catch { /* already disposed (relocation path) */ }
-            SetBadge("Connection failed", Tone.Critical);
-            StatusText.Text = "Could not connect: " + Short(ex);
+            SetBadge(L.T("Connection failed"), Tone.Critical);
+            StatusText.Text = L.T("Could not connect: {0}", Short(ex));
             AddActivity("ALERT", $"mTLS connection to {host}:{port} failed: {Short(ex)}");
             UpdateOverviewMetrics();
             if (!IsScreenshotRun) // a modal box would block the automated screenshot run
-                MessageBox.Show($"Could not connect to {host}:{port}\n\n{ex.Message}",
-                    "Home RMS — Connection Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+                RtlMessageBox.Show(L.T("Could not connect to {0}:{1}\n\n{2}", host, port, ex.Message),
+                    L.T("Home RMS — Connection Failed"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
     }
@@ -1298,13 +1298,13 @@ public partial class MainWindow : Window
         if (_connectedProfile is not null)
         {
             _connectedProfile.IsConnected = false;
-            _connectedProfile.StatusLabel = _connectedProfile.IsOnline ? "Online" : "Ready";
+            _connectedProfile.StatusLabel = _connectedProfile.IsOnline ? L.T("Online") : L.T("Ready");
             _connectedProfile = null;
         }
 
-        TargetTitleText.Text = "Fleet Operations Center";
-        SetBadge("Disconnected", Tone.Neutral);
-        StatusText.Text = "Session closed. Select an endpoint in Fleet to connect.";
+        TargetTitleText.Text = L.T("Fleet Operations Center");
+        SetBadge(L.T("Disconnected"), Tone.Neutral);
+        StatusText.Text = L.T("Session closed. Select an endpoint in Fleet to connect.");
         AddActivity("DISCONNECT", $"Closed mTLS session with {prevName}.");
         UpdateOverviewMetrics();
     }
@@ -1343,18 +1343,18 @@ public partial class MainWindow : Window
         var offline = Math.Max(0, total - online);
 
         if (KpiOnlineCount is not null) KpiOnlineCount.Text = $"{online} / {total}";
-        if (KpiOfflineSub is not null) KpiOfflineSub.Text = $"{offline} offline";
-        if (FleetSummaryText is not null) FleetSummaryText.Text = $"{total} endpoint(s) · {online} online · {offline} offline · Hover any card for quick actions";
+        if (KpiOfflineSub is not null) KpiOfflineSub.Text = L.T("{0} offline", offline);
+        if (FleetSummaryText is not null) FleetSummaryText.Text = L.T("{0} endpoint(s) · {1} online · {2} offline · Hover any card for quick actions", total, online, offline);
 
         if (_conn is not null && _agentInfo is not null)
         {
             if (KpiActiveSession is not null) KpiActiveSession.Text = _agentInfo.MachineName;
-            if (KpiActiveLatency is not null) KpiActiveLatency.Text = $"mTLS active · {_connectedProfile?.LatencyMs ?? 1} ms RTT";
+            if (KpiActiveLatency is not null) KpiActiveLatency.Text = L.T("mTLS active · {0} ms RTT", _connectedProfile?.LatencyMs ?? 1);
         }
         else
         {
-            if (KpiActiveSession is not null) KpiActiveSession.Text = "Standby";
-            if (KpiActiveLatency is not null) KpiActiveLatency.Text = $"{online} host(s) ready for mTLS";
+            if (KpiActiveSession is not null) KpiActiveSession.Text = L.T("Standby");
+            if (KpiActiveLatency is not null) KpiActiveLatency.Text = L.T("{0} host(s) ready for mTLS", online);
         }
 
         var onlineHosts = _machines.Where(m => m.IsOnline || m.IsConnected).ToList();
@@ -1479,31 +1479,31 @@ public partial class MainWindow : Window
             var hw = inv.Hardware;
 
             CpuValueText.Text = string.IsNullOrWhiteSpace(hw.Cpu) ? "Unknown Processor" : hw.Cpu;
-            CpuSubText.Text = $"{hw.LogicalCores} logical cores active";
+            CpuSubText.Text = L.T("{0} logical cores active", hw.LogicalCores);
 
-            RamValueText.Text = $"{Gb(hw.TotalRamBytes)} GB RAM";
-            RamSubText.Text = $"{inv.Processes.Count} running processes";
+            RamValueText.Text = L.T("{0} GB RAM", Gb(hw.TotalRamBytes));
+            RamSubText.Text = L.T("{0} running processes", inv.Processes.Count);
 
             GpuValueText.Text = string.IsNullOrWhiteSpace(hw.Gpu) ? "Standard Display Adapter" : hw.Gpu;
             GpuSubText.Text = _agentInfo is not null
-                ? $"Primary display: {_agentInfo.PrimaryScreenWidth}×{_agentInfo.PrimaryScreenHeight}"
-                : "Primary display ready";
+                ? L.T("Primary display: {0}×{1}", _agentInfo.PrimaryScreenWidth, _agentInfo.PrimaryScreenHeight)
+                : L.T("Primary display ready");
 
             if (hw.Disks.Count > 0)
             {
                 var first = hw.Disks[0];
-                DiskValueText.Text = $"{first.Name}  {Gb(first.FreeBytes)} GB free / {Gb(first.TotalBytes)} GB";
+                DiskValueText.Text = L.T("{0}  {1} GB free / {2} GB", first.Name, Gb(first.FreeBytes), Gb(first.TotalBytes));
                 DiskSubText.Text = hw.Disks.Count > 1
                     ? string.Join("  •  ", hw.Disks.Skip(1).Select(d => $"{d.Name} {Gb(d.FreeBytes)}/{Gb(d.TotalBytes)} GB"))
                     : "1 local storage volume";
             }
             else
             {
-                DiskValueText.Text = "No fixed disks";
+                DiskValueText.Text = L.T("No fixed disks");
                 DiskSubText.Text = "";
             }
 
-            InventoryTimestampText.Text = $"Updated {DateTime.Now:HH:mm:ss}";
+            InventoryTimestampText.Text = L.T("Updated {0:HH:mm:ss}", DateTime.Now);
 
             _allApps = inv.Apps
                 .OrderBy(a => a.Name)
@@ -1519,7 +1519,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Inventory refresh failed: " + Short(ex);
+            StatusText.Text = L.T("Inventory refresh failed: {0}", Short(ex));
         }
         finally
         {
@@ -1548,16 +1548,16 @@ public partial class MainWindow : Window
     {
         if (ProcGrid.SelectedItem is not ProcRow selected)
         {
-            MessageBox.Show("Select a process in the Running Processes table first.",
-                "Home RMS", MessageBoxButton.OK, MessageBoxImage.Information);
+            RtlMessageBox.Show(L.T("Select a process in the Running Processes table first."),
+                L.T("Home RMS"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         if (_conn is null && !await ConnectToCurrentFieldsAsync())
             return;
 
-        if (MessageBox.Show($"Terminate process '{selected.Name}' (PID {selected.Pid}) on {_agentInfo?.MachineName ?? "remote PC"}?",
-                "Home RMS — Confirm Process Termination", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (RtlMessageBox.Show(L.T("Terminate process '{0}' (PID {1}) on {2}?", selected.Name, selected.Pid, _agentInfo?.MachineName ?? L.T("remote PC")),
+                L.T("Home RMS — Confirm Process Termination"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
         try
@@ -1568,11 +1568,11 @@ public partial class MainWindow : Window
             if (res.Success)
                 await RefreshInventoryCoreAsync();
             else
-                MessageBox.Show(res.Message, "Home RMS — Could Not Terminate Process", MessageBoxButton.OK, MessageBoxImage.Warning);
+                RtlMessageBox.Show(res.Message, L.T("Home RMS — Could Not Terminate Process"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Process termination failed: " + Short(ex);
+            StatusText.Text = L.T("Process termination failed: {0}", Short(ex));
         }
     }
 
@@ -1733,9 +1733,9 @@ public partial class MainWindow : Window
         _streamCts = cts;
         var token = cts.Token;
         var generation = ++_streamGeneration; // updates of earlier streams are dropped unpainted
-        StreamBtn.Content = "Stop viewing";
+        StreamBtn.Content = L.T("Stop viewing");
         StreamBtn.Style = (Style)FindResource("DangerButton");
-        StreamStatus.Text = "Awaiting on-machine consent…";
+        StreamStatus.Text = L.T("Awaiting on-machine consent…");
 
         var preset = _streamPreset;
         var monitorIndex = _selectedMonitorIndex == -1 ? -1 : Math.Max(0, MonitorCombo?.SelectedIndex ?? 0);
@@ -1779,12 +1779,12 @@ public partial class MainWindow : Window
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled) { }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.PermissionDenied)
         {
-            Dispatcher.Invoke(() => { StreamStatus.Text = "Access declined on the remote computer."; });
+            Dispatcher.Invoke(() => { StreamStatus.Text = L.T("Access declined on the remote computer."); });
         }
         catch (Exception ex)
         {
             if (!token.IsCancellationRequested)
-                Dispatcher.Invoke(() => { StreamStatus.Text = "Stream ended: " + Short(ex); });
+                Dispatcher.Invoke(() => { StreamStatus.Text = L.T("Stream ended: {0}", Short(ex)); });
         }
         finally
         {
@@ -1805,7 +1805,7 @@ public partial class MainWindow : Window
         _selectedMonitorIndex = MonitorCombo.SelectedIndex;
         if (_suppressMonitorRestart) return;
         if (_streamCts is not null && _conn is not null)
-            await RestartStreamAsync("Switching display…");
+            await RestartStreamAsync(L.T("Switching display…"));
     }
 
     private async void OnPrivacyModeChanged(object sender, RoutedEventArgs e)
@@ -1821,7 +1821,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Privacy mode failed: " + Short(ex);
+            StatusText.Text = L.T("Privacy mode failed: {0}", Short(ex));
         }
     }
 
@@ -1841,12 +1841,12 @@ public partial class MainWindow : Window
         ResetRemoteCursor();
         if (StreamBtn is not null)
         {
-            StreamBtn.Content = "Start viewing";
+            StreamBtn.Content = L.T("Start viewing");
             StreamBtn.Style = (Style)FindResource("PrimaryButton");
         }
-        if (StreamStatus is not null && !StreamStatus.Text.StartsWith("Access declined") &&
-            !StreamStatus.Text.StartsWith("Stream ended"))
-            StreamStatus.Text = "Idle — not streaming";
+        if (StreamStatus is not null && StreamStatus.Text != L.T("Access declined on the remote computer.") &&
+            !StreamStatus.Text.StartsWith(L.T("Stream ended: {0}", "").TrimEnd()))
+            StreamStatus.Text = L.T("Idle — not streaming");
     }
 
 
@@ -2089,11 +2089,11 @@ public partial class MainWindow : Window
 
             StatusText.Text = data.Files.Count > 0
                 ? $"Sent {data.Files.Count} file(s) to {_agentInfo?.MachineName} clipboard."
-                : $"Sent clipboard to {_agentInfo?.MachineName} ({data.Text.Length} chars).";
+                : L.T("Sent clipboard to {0} ({1} chars).", _agentInfo?.MachineName, data.Text.Length);
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Clipboard send failed: " + Short(ex);
+            StatusText.Text = L.T("Clipboard send failed: {0}", Short(ex));
         }
     }
 
@@ -2119,16 +2119,16 @@ public partial class MainWindow : Window
                 }
                 if (paths.Count > 0) Clipboard.SetFileDropList(paths);
                 _lastSyncedClipSeq = GetClipboardSequenceNumber();
-                StatusText.Text = $"Copied {paths.Count} file(s) from {_agentInfo?.MachineName} clipboard.";
+                StatusText.Text = L.T("Copied {0} file(s) from {1} clipboard.", paths.Count, _agentInfo?.MachineName);
                 return;
             }
             if (!string.IsNullOrEmpty(res.Text))
                 SetLocalClipboardFromRemote(res.Text);
-            StatusText.Text = $"Copied clipboard from {_agentInfo?.MachineName} ({res.Text.Length} chars).";
+            StatusText.Text = L.T("Copied clipboard from {0} ({1} chars).", _agentInfo?.MachineName, res.Text.Length);
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Clipboard fetch failed: " + Short(ex);
+            StatusText.Text = L.T("Clipboard fetch failed: {0}", Short(ex));
         }
     }
 
@@ -2157,7 +2157,7 @@ public partial class MainWindow : Window
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Select Installers or Scripts (.exe, .msi, .msp, .ps1, .cmd, .bat)",
+            Title = L.T("Select Installers or Scripts (.exe, .msi, .msp, .ps1, .cmd, .bat)"),
             Filter = "Packages & Scripts (*.exe;*.msi;*.msp;*.ps1;*.cmd;*.bat)|*.exe;*.msi;*.msp;*.ps1;*.cmd;*.bat|Scripts (*.ps1;*.cmd;*.bat)|*.ps1;*.cmd;*.bat|Installers (*.exe;*.msi;*.msp)|*.exe;*.msi;*.msp|All Files (*.*)|*.*",
             Multiselect = true,
         };
@@ -2175,7 +2175,7 @@ public partial class MainWindow : Window
         {
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Upload & Run Silent Script (.cmd, .bat, .ps1)",
+                Title = L.T("Upload & Run Silent Script (.cmd, .bat, .ps1)"),
                 Filter = "Scripts (*.ps1;*.cmd;*.bat)|*.ps1;*.cmd;*.bat|CMD / Batch (*.cmd;*.bat)|*.cmd;*.bat|PowerShell (*.ps1)|*.ps1|All Files (*.*)|*.*"
             };
             if (dlg.ShowDialog(this) != true) return;
@@ -2214,7 +2214,7 @@ public partial class MainWindow : Window
         {
             DeployShell.Show(Views.Deploy.DeployView.Files);
             DeployFilePathBox.Text = files[^1];
-            StatusText.Text = $"Added {added} file(s) to the deploy list. Click Run Files to upload and run them on the connected agent.";
+            StatusText.Text = L.T("Added {0} file(s) to the deploy list. Click Run Files to upload and run them on the connected agent.", added);
         }
     }
 
@@ -2238,8 +2238,8 @@ public partial class MainWindow : Window
 
         if (!_deployFiles.Any(f => f.DeployStatus == DeployItemStatus.Pending))
         {
-            MessageBox.Show("Drop or browse to one or more local installers or scripts (.exe, .msi, .msp, .ps1, .cmd, or .bat) to upload.",
-                "Home RMS — Software Deploy", MessageBoxButton.OK, MessageBoxImage.Information);
+            RtlMessageBox.Show(L.T("Drop or browse to one or more local installers or scripts (.exe, .msi, .msp, .ps1, .cmd, or .bat) to upload."),
+                L.T("Home RMS — Software Deploy"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -2251,7 +2251,7 @@ public partial class MainWindow : Window
     {
         if (_conn is null && !await ConnectToCurrentFieldsAsync())
         {
-            item.Detail = "Not connected to an agent.";
+            item.Detail = L.T("Not connected to an agent.");
             return false;
         }
 
@@ -2269,7 +2269,7 @@ public partial class MainWindow : Window
             item.Percent = 0;
             item.DeployStatus = DeployItemStatus.Downloading;
             item.Detail = "Uploading...";
-            DeployStatusBadge.Text = "Uploading…";
+            DeployStatusBadge.Text = L.T("Uploading…");
             AppendDeployLog($"[{DateTime.Now:HH:mm:ss}] {prefix} Uploading {totalBytes / 1024.0 / 1024.0:F2} MB…");
 
             using var call = _conn!.Client.DeployPackage(deadline: DateTime.UtcNow.AddMinutes(10));
@@ -2299,7 +2299,7 @@ public partial class MainWindow : Window
                     sent += read;
                     var pct = totalBytes > 0 ? (int)(sent * 100 / totalBytes) : 100;
                     item.Percent = pct;
-                    DeployStatusBadge.Text = $"Uploading {pct}%";
+                    DeployStatusBadge.Text = L.T("Uploading {0}%", pct);
                     if (pct / 25 != lastLoggedPct / 25 && pct < 100)
                     {
                         lastLoggedPct = pct;
@@ -2316,7 +2316,7 @@ public partial class MainWindow : Window
             await call.RequestStream.CompleteAsync();
             item.Percent = -1;
             item.DeployStatus = DeployItemStatus.Installing;
-            item.Detail = isScript ? "Running script..." : "Running installer...";
+            item.Detail = isScript ? L.T("Running script...") : L.T("Running installer...");
             DeployStatusBadge.Text = isScript ? "Running Script Silently…" : "Installing Silently…";
             AppendDeployLog($"[{DateTime.Now:HH:mm:ss}] {prefix} Upload complete (100%). {(isScript ? "Running silent script" : "Running silent installer")}…");
 
@@ -2325,7 +2325,7 @@ public partial class MainWindow : Window
                 ? (isScript ? $"Script Done (Exit {result.ExitCode})" : $"Installed (Exit {result.ExitCode})")
                 : $"Failed (Exit {result.ExitCode})";
             item.DeployStatus = result.Success ? DeployItemStatus.Success : DeployItemStatus.Failed;
-            item.Detail = $"Exit code {result.ExitCode} (0x{unchecked((uint)result.ExitCode):X8})";
+            item.Detail = L.T("Exit code {0} (0x{1:X8})", result.ExitCode, unchecked((uint)result.ExitCode));
             AppendDeployLog($"[{DateTime.Now:HH:mm:ss}] {prefix} Command: {result.CommandLine}");
             AppendDeployLog($"[{DateTime.Now:HH:mm:ss}] {prefix} Result : {(result.Success ? "SUCCESS" : "FAILED")} (exit code {result.ExitCode})");
             if (!string.IsNullOrWhiteSpace(result.Output))
@@ -2341,10 +2341,10 @@ public partial class MainWindow : Window
         }
         catch (RpcException ex) when (ex.StatusCode is StatusCode.PermissionDenied or StatusCode.Unauthenticated)
         {
-            const string msg = "Endpoint refused the upload: pair this endpoint first (connect from Fleet and enter the agent's 2FA code).";
+            var msg = L.T("Endpoint refused the upload: pair this endpoint first (connect from Fleet and enter the agent's 2FA code).");
             item.DeployStatus = DeployItemStatus.Failed;
             item.Detail = msg;
-            DeployStatusBadge.Text = "Deploy Failed";
+            DeployStatusBadge.Text = L.T("Deploy Failed");
             AppendDeployLog($"[{DateTime.Now:HH:mm:ss}] {prefix} ERROR: {msg}");
             return false;
         }
@@ -2352,7 +2352,7 @@ public partial class MainWindow : Window
         {
             item.DeployStatus = DeployItemStatus.Failed;
             item.Detail = ex is RpcException rpc ? $"{rpc.StatusCode}: {rpc.Status.Detail}" : ex.Message;
-            DeployStatusBadge.Text = "Deploy Failed";
+            DeployStatusBadge.Text = L.T("Deploy Failed");
             AppendDeployLog($"[{DateTime.Now:HH:mm:ss}] {prefix} ERROR: {item.Detail}");
             return false;
         }
@@ -2538,7 +2538,7 @@ public partial class MainWindow : Window
         AboutFingerprintBox.Text = "•••• redacted ••••";
         AboutHubKeyBox.Text = "•••• redacted ••••";
         AboutQrImage.Source = null;
-        SecurityDiagText.Text = "(redacted for screenshot)";
+        SecurityDiagText.Text = L.T("(redacted for screenshot)");
         SaveWindowPng(Path.Combine(outDir, "controller-about.png"));
         AboutOverlay.Visibility = Visibility.Collapsed;
 

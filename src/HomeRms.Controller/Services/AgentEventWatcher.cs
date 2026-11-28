@@ -2,6 +2,7 @@ using System.Windows.Threading;
 using Grpc.Core;
 using HomeRms.Controller.Models;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -116,8 +117,8 @@ public sealed class AgentEventWatcher : IDisposable
                     endpoint,
                     m.Host,
                     AlertSeverity.Warning,
-                    $"Blocked site: {hit.Domain}",
-                    $"{proto} connection attempt to {hit.Domain} on {endpoint}",
+                    L.T("Blocked site: {0}", hit.Domain),
+                    L.T("{0} connection attempt to {1} on {2}", proto, hit.Domain, endpoint),
                     cooldownMinutes: 0,
                     category: AlertCategory.BlockedSite);
                 _log("ALERT", $"[{endpoint}] Blocked {proto} attempt to {hit.Domain}");
@@ -130,7 +131,7 @@ public sealed class AgentEventWatcher : IDisposable
                     m.DisplayTitle,
                     m.Host,
                     AlertSeverity.Warning,
-                    $"Agent warning ({src})",
+                    L.T("Agent warning ({0})", src),
                     w.Message,
                     cooldownMinutes: 1,
                     category: AlertCategory.AgentWarning);

@@ -9,6 +9,7 @@ using HomeRms.Shared;
 using HomeRms.Shared.Network;
 using HomeRms.Shared.Protocol;
 using HomeRms.Shared.Security;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 

@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -141,7 +142,7 @@ public static class ControllerUpdater
 
         if (update.IsZip)
         {
-            onProgress?.Invoke("Extracting update…");
+            onProgress?.Invoke(L.T("Extracting update…"));
             var extractDir = Path.Combine(updateDir, $"extract_{version}");
             ZipFile.ExtractToDirectory(downloadPath, extractDir, overwriteFiles: true);
             var extracted = Path.Combine(extractDir, ExeAssetName);
@@ -166,7 +167,7 @@ public static class ControllerUpdater
         var stagedHash = await Sha256OfAsync(stagedExe, ct);
         var script = BuildApplyScript(Environment.ProcessId, stagedExe, exePath, stagedHash, update.Version);
 
-        onProgress?.Invoke("Restarting with new version…");
+        onProgress?.Invoke(L.T("Restarting with new version…"));
         // -EncodedCommand: no script file on disk that could be modified before the elevated run.
         Process.Start(new ProcessStartInfo
         {

@@ -1,0 +1,11 @@
+{
+  "Home RMS Access Request": "Home RMS — בקשת גישה",
+  "Home RMS Pairing Request": "Home RMS — בקשת צימוד",
+  "Home RMS Access Request: '{0}' wants to {1} on this computer. Allow for 1 hour?": "בקשת גישה מ-Home RMS: '{0}' מבקש/ת {1} במחשב הזה. לאשר לשעה אחת?",
+  "Home RMS Pairing Request: '{0}' wants to pair with this computer and be trusted permanently.\nController fingerprint:\n{1}\nOnly allow a controller you recognise.": "בקשת צימוד מ-Home RMS: '{0}' מבקש/ת לבצע צימוד קבוע עם המחשב הזה ולקבל אמון קבוע.\nטביעת האצבע של הקונסולה:\n{1}\nאשר רק קונסולה שאתה מכיר.",
+  "Home RMS Pairing Request: '{0}' wants to {1}. Only allow a controller you recognise.": "בקשת צימוד מ-Home RMS: '{0}' מבקש/ת {1}. אשר רק קונסולה שאתה מכיר.",
+  "Home RMS: screen is being viewed": "Home RMS: צופים במסך",
+  "Home RMS: screen viewing ended": "Home RMS: הצפייה במסך הסתיימה",
+  "'{0}' is now viewing this screen remotely.\nStop it: sudo HomeRmsAgent --revoke-sessions": "'{0}' צופה עכשיו במסך הזה מרחוק.\nלעצירה: sudo HomeRmsAgent --revoke-sessions",
+  "'{0}' is no longer viewing this screen.": "'{0}' כבר לא צופה במסך הזה."
+}

@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using HomeRms.Controller.Models;
 using HomeRms.Shared.Protocol;
 using HomeRms.Shared.Security;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -484,8 +485,8 @@ public sealed partial class CentralHubService : IDisposable
             TwoFactorStore.LogSecurityEvent($"Mobile hub sign-in failed from {remoteIp}; failures from this address: {failures}; global 2FA failures: {_signInLimiter.TotpFailures}");
             if (failures >= 3 || (totpChecked && _signInLimiter.TotpDelay > TimeSpan.Zero))
             {
-                _alerts?.Raise("Central Hub", remoteIp, AlertSeverity.Warning, "Repeated Hub Sign-In Failures",
-                    $"{failures} failed sign-in attempts from {remoteIp} ({_signInLimiter.TotpFailures} failed 2FA codes in total).", cooldownMinutes: 2);
+                _alerts?.Raise(L.T("Central Hub"), remoteIp, AlertSeverity.Warning, L.T("Repeated Hub Sign-In Failures"),
+                    L.T("{0} failed sign-in attempts from {1} ({2} failed 2FA codes in total).", failures, remoteIp, _signInLimiter.TotpFailures), cooldownMinutes: 2);
                 _logEvent("ALERT", $"Repeated Hub sign-in failures ({failures}) from {remoteIp}.");
             }
             ctx.Response.StatusCode = 401;

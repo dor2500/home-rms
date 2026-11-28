@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Interop;
 using HomeRms.Shared.Security;
 using Windows.Security.Credentials.UI;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -67,7 +68,7 @@ public static class WindowsHelloService
         catch (Exception ex)
         {
             var errorType = ex.GetType().Name;
-            var description = $"Windows Hello could not be queried ({errorType} 0x{ex.HResult:X8}: {ex.Message}).";
+            var description = L.T("Windows Hello could not be queried ({0} 0x{1:X8}: {2}).", errorType, ex.HResult, ex.Message);
             TwoFactorStore.LogSecurityEvent($"Windows Hello availability check failed: {errorType} (0x{ex.HResult:X8}): {ex.Message}");
             return new WindowsHelloAvailability(null, description, ex.HResult, errorType);
         }
@@ -107,8 +108,8 @@ public static class WindowsHelloService
 
             var errorMessage = isAccessDenied
                 ? elevated
-                    ? $"Windows Hello prompt was denied ({errorType} 0x{ex.HResult:X8}). Running in an elevated Administrator UAC context can block the Windows Hello broker; use an authenticator code, backup code, or master password."
-                    : $"Windows Hello prompt was denied ({errorType} 0x{ex.HResult:X8}: {ex.Message})."
+                    ? L.T("Windows Hello prompt was denied ({0} 0x{1:X8}). Running in an elevated Administrator UAC context can block the Windows Hello broker; use an authenticator code, backup code, or master password.", errorType, ex.HResult)
+                    : L.T("Windows Hello prompt was denied ({0} 0x{1:X8}: {2}).", errorType, ex.HResult, ex.Message)
                 : $"Windows Hello failed ({errorType} 0x{ex.HResult:X8}: {ex.Message})" +
                   (elevated ? " (running in an elevated Administrator UAC context)." : ".");
 
@@ -119,23 +120,23 @@ public static class WindowsHelloService
 
     public static string DescribeAvailability(UserConsentVerifierAvailability availability) => availability switch
     {
-        UserConsentVerifierAvailability.Available => "Available",
-        UserConsentVerifierAvailability.DeviceNotPresent => "No biometric device or Windows Hello support present",
-        UserConsentVerifierAvailability.NotConfiguredForUser => "Not set up for this user (configure in Settings > Accounts > Sign-in options)",
-        UserConsentVerifierAvailability.DisabledByPolicy => "Disabled by group policy",
-        UserConsentVerifierAvailability.DeviceBusy => "Device busy (another verification is in progress)",
+        UserConsentVerifierAvailability.Available => L.T("Available"),
+        UserConsentVerifierAvailability.DeviceNotPresent => L.T("No biometric device or Windows Hello support present"),
+        UserConsentVerifierAvailability.NotConfiguredForUser => L.T("Not set up for this user (configure in Settings > Accounts > Sign-in options)"),
+        UserConsentVerifierAvailability.DisabledByPolicy => L.T("Disabled by group policy"),
+        UserConsentVerifierAvailability.DeviceBusy => L.T("Device busy (another verification is in progress)"),
         _ => $"Unavailable ({availability})",
     };
 
     public static string DescribeResult(UserConsentVerificationResult result) => result switch
     {
-        UserConsentVerificationResult.Verified => "Verified with Windows Hello.",
-        UserConsentVerificationResult.DeviceNotPresent => "Windows Hello device not present.",
-        UserConsentVerificationResult.NotConfiguredForUser => "Windows Hello is not set up for this user.",
-        UserConsentVerificationResult.DisabledByPolicy => "Windows Hello is disabled by group policy.",
-        UserConsentVerificationResult.DeviceBusy => "Windows Hello device is busy. Try again.",
-        UserConsentVerificationResult.RetriesExhausted => "Too many failed Windows Hello attempts.",
-        UserConsentVerificationResult.Canceled => "Windows Hello prompt was canceled.",
-        _ => $"Windows Hello verification failed ({result}).",
+        UserConsentVerificationResult.Verified => L.T("Verified with Windows Hello."),
+        UserConsentVerificationResult.DeviceNotPresent => L.T("Windows Hello device not present."),
+        UserConsentVerificationResult.NotConfiguredForUser => L.T("Windows Hello is not set up for this user."),
+        UserConsentVerificationResult.DisabledByPolicy => L.T("Windows Hello is disabled by group policy."),
+        UserConsentVerificationResult.DeviceBusy => L.T("Windows Hello device is busy. Try again."),
+        UserConsentVerificationResult.RetriesExhausted => L.T("Too many failed Windows Hello attempts."),
+        UserConsentVerificationResult.Canceled => L.T("Windows Hello prompt was canceled."),
+        _ => L.T("Windows Hello verification failed ({0}).", result),
     };
 }

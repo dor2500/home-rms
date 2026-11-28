@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using HomeRms.Shared.Localization;
 namespace HomeRms.Agent.Linux.Core;
 
 /// <summary>
@@ -133,23 +135,44 @@ public sealed class ConsentCoordinator(ActivityLog log, bool autoConsent)
 
     private static bool AskViaGuiDialog(string operatorName, string action, bool grantSession)
     {
-        var safeOp = DesktopSession.SafeText(operatorName);
-        var safeAction = DesktopSession.SafeText(action);
-        var msg = grantSession
-            ? $"Home RMS Access Request: '{safeOp}' wants to {safeAction} on this computer. Allow for 1 hour?"
-            : $"Home RMS Pairing Request: '{safeOp}' wants to {safeAction}. Only allow a controller you recognise.";
-        const string title = "Home RMS Access Request";
+        var (title, msg, allow, deny) = BuildDialogText(operatorName, action, grantSession, PromptLanguage.Current);
         var seconds = (int)PromptTimeout.TotalSeconds;
 
         // zenity: 0 = Allow, 1 = Deny, 5 = timed out. A tool that ran (whatever the answer) is final:
         // only a missing tool falls through to the next one, so the user never sees two prompts.
         var zenity = DesktopSession.Run("zenity",
-            ["--question", $"--title={title}", $"--text={msg}", "--ok-label=Allow", "--cancel-label=Deny", $"--timeout={seconds}"],
+            ["--question", $"--title={title}", $"--text={msg}", $"--ok-label={allow}", $"--cancel-label={deny}", $"--timeout={seconds}"],
             PromptTimeout + TimeSpan.FromSeconds(5));
         if (zenity is not null) return zenity == 0;
 
         // kdialog has no timeout of its own: Run() kills it after PromptTimeout (= deny).
-        var kdialog = DesktopSession.Run("kdialog", ["--title", title, "--yesno", msg], PromptTimeout);
+        var kdialog = DesktopSession.Run("kdialog", ["--title", title, "--yes-label", allow, "--no-label", deny, "--yesno", msg], PromptTimeout);
         return kdialog == 0;
+    }
+
+    /// <summary>
+    /// Dialog title, text and button labels in <paramref name="language"/> ("en" / "he"). Operator name and
+    /// action are passed through <see cref="DesktopSession.SafeText"/> (no markup, shell or option characters).
+    /// </summary>
+    public static (string Title, string Message, string Allow, string Deny) BuildDialogText(
+        string operatorName, string action, bool grantSession, string language)
+    {
+        var safeOp = DesktopSession.SafeText(operatorName);
+        string msg;
+        if (grantSession)
+        {
+            msg = L.In(language, "Home RMS Access Request: '{0}' wants to {1} on this computer. Allow for 1 hour?",
+                safeOp, DesktopSession.SafeText(L.In(language, action)));
+        }
+        else
+        {
+            // Pairing: "pair & permanently pin this Controller\n(<fingerprint>)"
+            var fp = Regex.Match(action, @"\(([0-9A-Fa-f:]{16,})\)") is { Success: true } m ? m.Groups[1].Value : null;
+            msg = fp is null
+                ? L.In(language, "Home RMS Pairing Request: '{0}' wants to {1}. Only allow a controller you recognise.", safeOp, DesktopSession.SafeText(action))
+                : L.In(language, "Home RMS Pairing Request: '{0}' wants to pair with this computer and be trusted permanently.\nController fingerprint:\n{1}\nOnly allow a controller you recognise.", safeOp, fp);
+        }
+        return (L.In(language, grantSession ? "Home RMS Access Request" : "Home RMS Pairing Request"), msg,
+            L.In(language, "Allow"), L.In(language, "Deny"));
     }
 }

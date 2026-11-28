@@ -1,0 +1,20 @@
+{
+  "Home RMS Controller — Setup": "Home RMS Controller — התקנה",
+  "Fleet Command Center • GitHub Auto-Update Ready": "מרכז ניהול המחשבים • עדכון אוטומטי מ-GitHub",
+  "v{0}.{1}.{2} • Fleet Command Center • GitHub Auto-Update Ready": "v{0}.{1}.{2} • מרכז ניהול המחשבים • עדכון אוטומטי מ-GitHub",
+  "Install location": "מיקום ההתקנה",
+  "Choose Install Folder": "בחר תיקיית התקנה",
+  "Create Desktop shortcut": "צור קיצור דרך בשולחן העבודה",
+  "Create Start Menu shortcut & register in Apps & Features": "צור קיצור דרך בתפריט התחל ורשום ברשימת האפליקציות",
+  "Launch Home RMS Controller after installation": "הפעל את Home RMS Controller אחרי ההתקנה",
+  "Ready to install Home RMS Controller on this computer.": "מוכן להתקין את Home RMS Controller במחשב הזה.",
+  "Uninstall existing": "הסר התקנה קיימת",
+  "Install now": "התקן עכשיו",
+  "Extracting HomeRmsController.exe…": "מחלץ את HomeRmsController.exe…",
+  "Installation complete!": "ההתקנה הושלמה!",
+  "Install failed: {0}": "ההתקנה נכשלה: {0}",
+  "Uninstalled Home RMS Controller.": "Home RMS Controller הוסר.",
+  "Uninstall Home RMS Controller from this computer?": "להסיר את Home RMS Controller מהמחשב הזה?",
+  "Home RMS — Uninstall": "Home RMS — הסרה",
+  "Home RMS Controller has been uninstalled.": "Home RMS Controller הוסר מהמחשב."
+}

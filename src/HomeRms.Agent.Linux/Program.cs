@@ -15,6 +15,8 @@ DevCertificates.EnsureDeploymentCertificates(RmsPaths.CertDir, RmsPaths.CertPass
 
 var port = ParsePort(args, RmsPaths.DefaultPort);
 var autoConsent = args.Any(a => string.Equals(a, "--auto-consent", StringComparison.OrdinalIgnoreCase));
+// Prompt / notice language: --lang en|he|auto (default: the desktop session's locale, see PromptLanguage).
+PromptLanguage.Override = ParseValue(args, "--lang");
 var logFile = ParseValue(args, "--log-file") ?? Environment.GetEnvironmentVariable("HOMERMS_LOG_FILE");
 
 using var log = new ActivityLog(logFile);

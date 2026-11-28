@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Interop;
 using Grpc.Core;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller;
 
@@ -67,12 +68,12 @@ public partial class MainWindow
         {
             await _conn.Client.SetClipboardAsync(new ClipboardData { Text = text },
                 deadline: DateTime.UtcNow.AddSeconds(5));
-            StatusText.Text = $"Clipboard sent to {_agentInfo?.MachineName} ({text.Length} chars) — paste it there with Ctrl+V or right-click → Paste.";
+            StatusText.Text = L.T("Clipboard sent to {0} ({1} chars) — paste it there with Ctrl+V or right-click → Paste.", _agentInfo?.MachineName, text.Length);
         }
         catch (Exception ex)
         {
             _lastClipPushed = null;
-            StatusText.Text = "Clipboard send failed: " + Short(ex);
+            StatusText.Text = L.T("Clipboard send failed: {0}", Short(ex));
         }
     }
 
@@ -88,7 +89,7 @@ public partial class MainWindow
                 await Dispatcher.InvokeAsync(() =>
                 {
                     SetLocalClipboardFromRemote(text);
-                    StatusText.Text = $"Copied from {_agentInfo?.MachineName} ({text.Length} chars) — paste it here with Ctrl+V or right-click → Paste.";
+                    StatusText.Text = L.T("Copied from {0} ({1} chars) — paste it here with Ctrl+V or right-click → Paste.", _agentInfo?.MachineName, text.Length);
                 });
             }
         }
@@ -97,7 +98,7 @@ public partial class MainWindow
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Unimplemented)
         {
             await Dispatcher.InvokeAsync(() =>
-                StatusText.Text = "This agent is older: copying from it works with Ctrl+C only. Update the agent for right-click copy.");
+                StatusText.Text = L.T("This agent is older: copying from it works with Ctrl+C only. Update the agent for right-click copy."));
         }
         catch (Exception)
         {

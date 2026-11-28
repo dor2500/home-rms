@@ -3,6 +3,7 @@ using System.Text.Json;
 using HomeRms.Controller.Models;
 using HomeRms.Controller.Themes;
 using HomeRms.Shared;
+using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
 
@@ -31,7 +32,7 @@ public static class MachineStore
             var backup = AtomicFile.PreserveCorrupt(FilePath);
             LogBus.Publish(LogBus.Activity, "Settings",
                 $"machines.json could not be read ({ex.Message}); starting with the default endpoint." +
-                (backup is null ? "" : $" The unreadable file was kept as {Path.GetFileName(backup)}."), PaletteTone.Warning);
+                (backup is null ? "" : L.T(" The unreadable file was kept as {0}.", Path.GetFileName(backup))), PaletteTone.Warning);
         }
 
         var defaults = new List<MachineProfile>
@@ -41,7 +42,7 @@ public static class MachineStore
                 Name = $"{Environment.MachineName} (Local)",
                 Host = "localhost",
                 Port = 7443,
-                StatusLabel = "Ready"
+                StatusLabel = L.T("Ready")
             }
         };
         Save(defaults);

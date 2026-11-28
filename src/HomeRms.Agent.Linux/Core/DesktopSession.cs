@@ -100,8 +100,8 @@ public static class DesktopSession
         }
         cancel?.Cancel();
         if (first)
-            Notify("Home RMS: screen is being viewed",
-                $"'{op}' is now viewing this screen remotely." + "\n" + "Stop it: sudo HomeRmsAgent --revoke-sessions", log, "viewing");
+            Notify(PromptLanguage.T("Home RMS: screen is being viewed"),
+                PromptLanguage.T("'{0}' is now viewing this screen remotely.\nStop it: sudo HomeRmsAgent --revoke-sessions", op), log, "viewing");
     }
 
     public static void ViewingEnded(string op, Action<string>? log)
@@ -118,9 +118,12 @@ public static class DesktopSession
         {
             if (t.IsCanceled) return;
             lock (NoticeLock) { if (_pendingEnd != cts) return; _pendingEnd = null; }
-            Notify("Home RMS: screen viewing ended", $"'{op}' is no longer viewing this screen.", log, "viewing", persistent: false);
+            Notify(PromptLanguage.T("Home RMS: screen viewing ended"), PromptLanguage.T("'{0}' is no longer viewing this screen.", op), log, "viewing", persistent: false);
         }, TaskScheduler.Default);
     }
+
+    /// <summary>Numeric uid of the desktop user when the agent runs as root (null otherwise / unknown).</summary>
+    public static string? DesktopUserId() => Environment.IsPrivilegedProcess ? ResolveDesktopUser()?.Uid : null;
 
     /// <summary>HOMERMS_DESKTOP_USER, else the owner of $XAUTHORITY (the user whose X display this is).</summary>
     private static (string Name, string Uid)? ResolveDesktopUser()
