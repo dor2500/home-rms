@@ -18,6 +18,9 @@
   <ItemGroup>
     <Resource Include="..\HomeRms.Controller\Assets\controller.png" Link="controller.png" />
     <Resource Include="..\HomeRms.Controller\Assets\controller.ico" Link="controller.ico" />
+    <!-- Shared string catalog, linked (not referenced) so the installer stays free of the gRPC stack. -->
+    <Compile Include="..\HomeRms.Shared\Localization\L.cs" Link="Localization\L.cs" />
+    <EmbeddedResource Include="..\HomeRms.Shared\Localization\common.he.json;..\HomeRms.Shared\Localization\setup.he.json" WithCulture="false" LogicalName="HomeRms.Shared.Localization.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\dist\HomeRmsController.exe" LogicalName="HomeRmsController.exe" Condition="Exists('..\..\dist\HomeRmsController.exe')" />
   </ItemGroup>
 
