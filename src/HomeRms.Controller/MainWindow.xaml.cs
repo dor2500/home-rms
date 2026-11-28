@@ -245,6 +245,7 @@ public partial class MainWindow : Window
 
             await ControllerUpdater.DownloadAndApplyAsync(_pendingUpdate, msg => UpdateBtn.Content = msg);
             Application.Current.Shutdown(0);
+            Environment.Exit(0);
         }
         catch (Exception ex)
         {

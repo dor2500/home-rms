@@ -178,32 +178,53 @@ public static class ControllerUpdater
         });
     }
 
-    /// <summary>The elevated apply step: wait for this process to exit, verify the staged hash again, copy, restart.</summary>
+    /// <summary>The elevated apply step: wait for this process to exit, verify the staged hash again, copy with retry, restart.</summary>
     public static string BuildApplyScript(int pid, string stagedExe, string exePath, string sha256Hex, Version version)
     {
         static string Q(string s) => "'" + s.Replace("'", "''") + "'";
         var hash = new string(sha256Hex.Where(Uri.IsHexDigit).ToArray());
         var ver = $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
+        var logFile = Path.Combine(Path.GetDirectoryName(stagedExe) ?? Path.GetTempPath(), "..", "last-update.log");
         return $@"
 $ErrorActionPreference = 'Stop'
-for ($i = 0; $i -lt 40; $i++) {{
-    if (-not (Get-Process -Id {pid} -ErrorAction SilentlyContinue)) {{ break }}
-    Start-Sleep -Milliseconds 250
-}}
-$staged = {Q(stagedExe)}
-$actual = (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash
-if ($actual -ne '{hash}') {{
+$log = {Q(Path.GetFullPath(logFile))}
+try {{
+    for ($i = 0; $i -lt 80; $i++) {{
+        if (-not (Get-Process -Id {pid} -ErrorAction SilentlyContinue)) {{ break }}
+        if ($i -eq 24) {{ Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue }}
+        Start-Sleep -Milliseconds 250
+    }}
+    $staged = {Q(stagedExe)}
+    $dest = {Q(exePath)}
+    $actual = (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash
+    if ($actual -ne '{hash}') {{
+        ""Hash mismatch: expected {hash}, got $actual"" | Out-File -FilePath $log -Encoding UTF8
+        Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
+        Start-Process -FilePath $dest
+        exit 1
+    }}
+    $copied = $false
+    for ($r = 0; $r -lt 15; $r++) {{
+        try {{
+            Copy-Item -LiteralPath $staged -Destination $dest -Force
+            $copied = $true
+            break
+        }} catch {{
+            Start-Sleep -Milliseconds 300
+        }}
+    }}
+    if (-not $copied) {{ throw 'Could not overwrite executable after 15 retries.' }}
     Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
-    Start-Process -FilePath {Q(exePath)}
+    $uninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\HomeRmsController'
+    if (Test-Path $uninstKey) {{
+        Set-ItemProperty -Path $uninstKey -Name 'DisplayVersion' -Value '{ver}' -ErrorAction SilentlyContinue
+    }}
+    Start-Process -FilePath $dest -WorkingDirectory (Split-Path -Parent $dest)
+}} catch {{
+    $_ | Out-String | Out-File -FilePath $log -Encoding UTF8
+    Start-Process -FilePath {Q(exePath)} -ErrorAction SilentlyContinue
     exit 1
 }}
-Copy-Item -LiteralPath $staged -Destination {Q(exePath)} -Force
-Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
-$uninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\HomeRmsController'
-if (Test-Path $uninstKey) {{
-    Set-ItemProperty -Path $uninstKey -Name 'DisplayVersion' -Value '{ver}' -ErrorAction SilentlyContinue
-}}
-Start-Process -FilePath {Q(exePath)}
 ";
     }
 
