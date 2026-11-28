@@ -279,6 +279,7 @@ public partial class MainWindow : Window
             Win11SidebarPanel.Children.Add(btn);
         }
         SelectWin11Page(SystemCatalog.Win11Pages[0]);
+        AvaloniaLocalizer.Walk(Win11SidebarPanel);
     }
 
     private void SelectWin11Page(SystemCatalog.Win11SettingsPage page)
@@ -290,8 +291,8 @@ public partial class MainWindow : Window
             b.Classes.Set("active", active);
         }
 
-        Win11PageTitle.Text = $"{page.Icon}  {page.Title}";
-        Win11PageSubtitle.Text = page.Subtitle;
+        Win11PageTitle.Text = $"{page.Icon}  {L.T(page.Title)}";
+        Win11PageSubtitle.Text = L.T(page.Subtitle);
         SystemTargetLabel.Text = "Target — " + page.TargetHint;
         SystemExtraLabel.Text = "Extra — " + (page.Items.FirstOrDefault(i => i.ExtraHint is not null)?.ExtraHint ?? "(optional)");
         RenderWin11Cards(page.Items);
@@ -303,8 +304,8 @@ public partial class MainWindow : Window
         var q = (SettingsSearchBox.Text ?? "").Trim();
         if (string.IsNullOrEmpty(q))
         {
-            Win11PageTitle.Text = $"{_win11Page.Icon}  {_win11Page.Title}";
-            Win11PageSubtitle.Text = _win11Page.Subtitle;
+            Win11PageTitle.Text = $"{_win11Page.Icon}  {L.T(_win11Page.Title)}";
+            Win11PageSubtitle.Text = L.T(_win11Page.Subtitle);
             RenderWin11Cards(_win11Page.Items);
             return;
         }
@@ -354,6 +355,7 @@ public partial class MainWindow : Window
             card.Child = dock;
             Win11CardsPanel.Children.Add(card);
         }
+        AvaloniaLocalizer.Walk(Win11CardsPanel);
     }
 
     private async Task RunWin11ItemAsync(SystemCatalog.Win11SettingItem item)
