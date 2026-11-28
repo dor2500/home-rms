@@ -26,6 +26,13 @@ service RemoteManagement {
   // while an active consent grant for control exists. ---
   rpc SendInput (stream InputEvent) returns (InputAck);
 
+  // --- Dynamic resolution ("match my display", like RDP smart sizing): changes the remote display
+  // mode to the closest supported one (Linux: creates the exact mode with cvt + xrandr when missing).
+  // Needs the same active control grant as SendInput and is audited. The original mode is restored
+  // with restore = true, when the last viewing session ends, when sessions are revoked and when the
+  // agent exits. Older agents return UNIMPLEMENTED: controllers fall back to scaling. ---
+  rpc SetDisplayResolution (DisplayResolutionRequest) returns (DisplayResolutionReply);
+
   // --- Silent software deployment: client-streams an installer (.exe / .msi / .ps1)
   // in chunks, executes it silently on the agent, and returns the result. ---
   rpc DeployPackage (stream PackageChunk) returns (DeployResult);
@@ -369,6 +376,21 @@ message InputEvent {
 
 message InputAck {
   int64 events_applied = 1;
+}
+
+// ---------------- Dynamic resolution ----------------
+message DisplayResolutionRequest {
+  int32 width = 1;           // 640..7680 (ignored when restore)
+  int32 height = 2;          // 480..4320 (ignored when restore)
+  int32 monitor_index = 3;   // 0 = primary monitor (Linux: the primary / first connected output)
+  bool restore = 4;          // true = put back the mode the agent changed from
+}
+
+message DisplayResolutionReply {
+  bool ok = 1;
+  int32 width = 2;           // the mode now active on the target display
+  int32 height = 3;
+  string message = 4;        // readable outcome (closest mode chosen, nothing to restore, error...)
 }
 
 // ---------------- Silent Software Deployment ----------------
