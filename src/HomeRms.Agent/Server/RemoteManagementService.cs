@@ -17,7 +17,7 @@ namespace HomeRms.Agent.Server;
 [SupportedOSPlatform("windows")]
 public sealed class RemoteManagementService(
     ConsentCoordinator consent, ActivityLog log, ControllerPairing pairing, FileManagerOps files, AgentUpdater updater,
-    HomeRms.Shared.Hosts.HostsManager hosts)
+    HomeRms.Shared.Hosts.HostsManager hosts, DisplayResolutionController display)
     : RemoteManagement.RemoteManagementBase
 {
     // gRPC creates a new service instance per call, so the monitor chosen by StreamScreen must
@@ -213,6 +213,32 @@ public sealed class RemoteManagementService(
         }
         log.Write($"[input] applied {applied} input events from '{op}'{(dropped > 0 ? $" ({dropped} dropped outside a viewing session)" : "")}");
         return new InputAck { EventsApplied = applied };
+    }
+
+    /// <summary>
+    /// "Match my display": same gate as SendInput (grant + open viewing session) for a change; a restore only
+    /// needs the grant (putting the original mode back is always allowed). Audited in the activity log.
+    /// </summary>
+    public override Task<DisplayResolutionReply> SetDisplayResolution(DisplayResolutionRequest request, ServerCallContext context)
+    {
+        var op = OperatorOf(context);
+        var key = KeyOf(context);
+        if (!consent.HasActiveGrant(key) || (!request.Restore && !consent.IsViewing(key)))
+        {
+            log.Write($"[display] refused a resolution change from '{op}': no active viewing / control session");
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "No active viewing session. Start screen sharing first."));
+        }
+        if (request.MonitorIndex < 0)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Pick a single display (the all-displays view cannot be resized)."));
+        if (!request.Restore && HomeRms.Shared.Display.DisplayModes.Validate(request.Width, request.Height) is { } invalid)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, invalid));
+
+        log.Write(request.Restore
+            ? $"[display] '{op}' asked to restore the resolution of display {request.MonitorIndex + 1}"
+            : $"[display] '{op}' asked for {request.Width}x{request.Height} on display {request.MonitorIndex + 1}");
+        return Task.FromResult(request.Restore
+            ? display.Restore(request.MonitorIndex, op)
+            : display.Change(request.MonitorIndex, request.Width, request.Height, op));
     }
 
     public override async Task Shell(

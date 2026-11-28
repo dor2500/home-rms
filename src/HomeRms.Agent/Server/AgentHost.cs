@@ -1,6 +1,7 @@
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using HomeRms.Agent.Core;
+using HomeRms.Agent.Features;
 using HomeRms.Shared;
 using HomeRms.Shared.Security;
 using HomeRms.Shared.Server;
@@ -18,7 +19,7 @@ namespace HomeRms.Agent.Server;
 public static class AgentHost
 {
     public static WebApplication Build(ConsentCoordinator consent, ActivityLog log, int port, AgentSecurityOptions? security = null,
-        AgentAnnouncerOptions? announce = null, AgentUpdater? updater = null)
+        AgentAnnouncerOptions? announce = null, AgentUpdater? updater = null, IDisplaySetter? displaySetter = null)
     {
         var agentCert = DevCertificates.Load(RmsPaths.CertDir, DevCertificates.AgentFileName, RmsPaths.CertPassword);
         var caCert = DevCertificates.LoadCaPublicOnly(RmsPaths.CertDir, RmsPaths.CertPassword);
@@ -40,6 +41,9 @@ public static class AgentHost
         builder.Services.AddSingleton<ControllerPairing>();
         builder.Services.AddSingleton(new FileManagerOps(log.Write));
         builder.Services.AddSingleton(consent);
+        // "Match my display": tests pass a fake setter so the real display of the test PC is never changed.
+        var display = new DisplayResolutionController(displaySetter ?? new Win32DisplaySetter(), log);
+        builder.Services.AddSingleton(display);
         builder.Services.AddSingleton(log);
         // Hosts editor / website blocker; its loopback sinkhole listener stays OFF unless enabled from the console.
         var hosts = new HomeRms.Shared.Hosts.HostsManager(null, log.Write);
@@ -82,6 +86,19 @@ public static class AgentHost
         app.Lifetime.ApplicationStopping.Register(announcer.Dispose);
         app.Lifetime.ApplicationStarted.Register(hosts.Start);
         app.Lifetime.ApplicationStopping.Register(hosts.Dispose);
+        // A changed resolution goes back when the last viewer leaves, on "Stop session" and on exit.
+        Action viewersLeft = () => display.ScheduleRestoreAll("viewing ended");
+        Action viewingBegan = display.CancelScheduledRestore;
+        consent.AllViewersLeft += viewersLeft;
+        consent.ViewingBegan += viewingBegan;
+        var displayRevocation = consent.RegisterRevocable(() => display.RestoreAll("session stopped on this PC"));
+        app.Lifetime.ApplicationStopping.Register(() =>
+        {
+            consent.AllViewersLeft -= viewersLeft;
+            consent.ViewingBegan -= viewingBegan;
+            displayRevocation.Dispose();
+            display.RestoreAll("agent exiting");
+        });
         app.MapGrpcService<RemoteManagementService>();
         log.Write($"[host] listening on port {port} (mutual TLS required)");
         return app;

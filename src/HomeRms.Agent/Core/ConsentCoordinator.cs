@@ -155,6 +155,12 @@ public sealed class ConsentCoordinator
         return new Callback(() => { lock (_gate) _revocables.Remove(onRevoke); });
     }
 
+    /// <summary>Raised after a screen stream opened (e.g. keeps a changed resolution in place).</summary>
+    public event Action? ViewingBegan;
+
+    /// <summary>Raised when the last open screen stream closed (e.g. restores a changed resolution).</summary>
+    public event Action? AllViewersLeft;
+
     public IDisposable BeginViewing(string controllerKey, string operatorName)
     {
         operatorName = SanitizeName(operatorName);
@@ -166,6 +172,7 @@ public sealed class ConsentCoordinator
         }
         if (total == 1) _ui?.SetViewingActive(true, operatorName);
         _log.Write($"[screen] '{operatorName}' started viewing the screen");
+        ViewingBegan?.Invoke();
         return new Callback(() => EndViewing(controllerKey, operatorName));
     }
 
@@ -181,6 +188,7 @@ public sealed class ConsentCoordinator
         }
         if (total == 0) _ui?.SetViewingActive(false, null);
         _log.Write($"[screen] '{operatorName}' stopped viewing the screen");
+        if (total == 0) AllViewersLeft?.Invoke();
     }
 
     /// <summary>
