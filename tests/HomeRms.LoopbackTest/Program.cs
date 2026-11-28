@@ -72,7 +72,9 @@ var announceOptions = new AgentAnnouncerOptions
     StorePath = Path.Combine(workDir, "known-controllers.json"),
 };
 
-var host = AgentHost.Build(consent, log, port, security, announceOptions);
+// Fake display: SetDisplayResolution must never change this PC's real screen mode
+var fakeDisplay = new FakeDisplaySetter();
+var host = AgentHost.Build(consent, log, port, security, announceOptions, displaySetter: fakeDisplay);
 await host.StartAsync();
 Console.WriteLine($"[test] host started on {port} (pin store: {security.TrustedStorePath})\n");
 
@@ -235,6 +237,9 @@ try
     Console.WriteLine($"[test] GetClipboard without a grant -> {clipNoGrant}");
     if (clipNoGrant != StatusCode.PermissionDenied) failures.Add($"GetClipboard without a grant was not denied (got {clipNoGrant})");
 
+    // 3d) "match my display" without a grant must be denied
+    await DisplayResolutionChecks.RunWithoutGrantAsync(client, fakeDisplay, failures);
+
     // 4) screen without consent must be denied (proves the gate works)
     try
     {
@@ -299,6 +304,12 @@ try
     Console.WriteLine($"[test] SendInput / WatchClipboard with a grant but no viewing session -> {inputNoView} / {watchNoView}");
     if (inputNoView != StatusCode.PermissionDenied) failures.Add($"SendInput outside a viewing session was not denied (got {inputNoView})");
     if (watchNoView != StatusCode.PermissionDenied) failures.Add($"WatchClipboard outside a viewing session was not denied (got {watchNoView})");
+
+    // 5a+) SetDisplayResolution: same gate as SendInput, closest mode, restore (fake display, real one untouched)
+    await DisplayResolutionChecks.RunGrantWithoutViewingAsync(client, fakeDisplay, failures);
+    await DisplayResolutionChecks.RunWhileViewingAsync(client, fakeDisplay,
+        Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<HomeRms.Agent.Features.DisplayResolutionController>(host.Services),
+        failures);
 
     // 5b) LAN quality fields (60 fps, 4:4:4, lossless PNG refine) + LAN HQ vs Balanced measurement
     await ScreenStreamChecks.RunStreamChecksAsync(client, failures);
