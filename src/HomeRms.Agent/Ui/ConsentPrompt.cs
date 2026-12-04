@@ -23,7 +23,11 @@ internal static class ConsentPrompt
     private static readonly TimeSpan AllowDelay = TimeSpan.FromMilliseconds(1500);
 
     public static bool Show(string operatorName, string action, CancellationToken ct = default, TimeSpan? timeout = null) =>
-        ShowCore(operatorName, L.T("wants to {0} on this computer", L.T(action)), fingerprint: null, remote: null,
+        Show(new Core.ConsentRequest(operatorName, action), ct, timeout);
+
+    /// <summary>The incoming-connection dialog: who, from where, and what an Allow lets them do.</summary>
+    public static bool Show(Core.ConsentRequest request, CancellationToken ct = default, TimeSpan? timeout = null) =>
+        ShowCore(request.OperatorName, L.T("wants to {0} on this computer", L.T(request.Action)), fingerprint: null, remote: request.RemoteAddress,
             L.T("Allow only if you expected this connection. A visible red banner will remain on your screen for the entire session, you can stop it at any time from the tray, and access expires automatically after one hour."),
             ct, timeout ?? DefaultTimeout);
 
@@ -49,7 +53,7 @@ internal static class ConsentPrompt
             MaximizeBox = false,
             ShowInTaskbar = true,
             TopMost = true,
-            ClientSize = new Size(width, pairing ? 560 : 456),
+            ClientSize = new Size(width, pairing ? 560 : remote is null ? 584 : 600),
         };
         Theme.ApplyRtl(form);
         // Teal window frame so the request stands out from every other window on screen
@@ -90,7 +94,7 @@ internal static class ConsentPrompt
             BorderColor = Theme.LineStrong,
             Radius = Theme.CardRadius,
             Location = new Point(pad, 120),
-            Size = new Size(inner, 104),
+            Size = new Size(inner, pairing || remote is null ? 104 : 120),
         };
         var avatar = new AvatarRing { Text = Theme.Initials(operatorName), Location = new Point(20, 20), Size = new Size(64, 64) };
         var whoName = Theme.MakeLabel(operatorName, Theme.SubheadFont, Theme.Text, autoSize: false);
@@ -102,10 +106,44 @@ internal static class ConsentPrompt
         whoAction.Location = new Point(101, 58);
         whoAction.Size = new Size(inner - 124, 24);
         whoCard.Controls.AddRange(new Control[] { avatar, whoName, whoAction });
+        if (!pairing && remote is not null)
+        {
+            var from = Theme.MakeLabel(L.T("From {0}", remote), Theme.MonoFont, Theme.Muted, autoSize: false);
+            from.AutoEllipsis = true;
+            from.Location = new Point(101, 84);
+            from.Size = new Size(inner - 124, 20);
+            whoCard.Controls.Add(from);
+            avatar.Top = 28;
+        }
         Theme.MirrorChildren(whoCard);
 
         var controls = new List<Control> { badge, title, whoCard };
-        var y = 240;
+        var y = whoCard.Bottom + 16;
+        if (!pairing)
+        {
+            // What an Allow grants, spelled out (the grant covers all of it for up to one hour)
+            var capsCaption = Theme.SectionLabel(L.T("They will be able to"));
+            capsCaption.Location = new Point(pad, y);
+            controls.Add(capsCaption);
+            var control = Core.AgentPreferences.RemoteControlAllowed;
+            (string Text, bool On)[] caps =
+            [
+                (L.T("See your screen"), true),
+                (control ? L.T("Use your mouse and keyboard") : L.T("Not use your mouse and keyboard (remote control is off)"), control),
+                (L.T("Copy and paste text (clipboard)"), true),
+            ];
+            var cy = y + 24;
+            foreach (var (text, on) in caps)
+            {
+                var mark = new GlyphBadge { Tint = on ? Theme.Accent : Theme.Warning, Glyph = on ? "✓" : "–", Size = new Size(22, 22), Location = new Point(pad, cy), Font = Theme.SmallFont };
+                var label = Theme.MakeLabel(text, Theme.UiFont, on ? Theme.Text : Theme.Text2);
+                label.Location = new Point(pad + 32, cy + 2);
+                controls.Add(mark);
+                controls.Add(label);
+                cy += 30;
+            }
+            y = cy + 10;
+        }
         if (pairing)
         {
             var fpLabel = Theme.MakeLabel(L.T("From {0}  ·  certificate SHA-256 fingerprint", remote), Theme.SmallFont, Theme.Muted, autoSize: false);

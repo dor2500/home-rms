@@ -228,6 +228,7 @@ internal static class Theme
         ForeColor = Muted,
         AutoSize = true,
         BackColor = Color.Transparent,
+        UseMnemonic = false,
     };
 
     /// <summary>Plain label on glass / canvas (transparent background so the aurora shows through).</summary>
@@ -724,7 +725,7 @@ internal sealed class PillButton : Button
         }
 
         TextRenderer.DrawText(g, Text, Font, ClientRectangle, text,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
             (RightToLeft == RightToLeft.Yes && Theme.IsRtlText(Text) ? TextFormatFlags.RightToLeft : 0));
     }
 }
@@ -742,12 +743,13 @@ internal sealed class GlassCheckBox : CheckBox
         Font = Theme.UiFont;
         Cursor = Cursors.Hand;
         AutoSize = true;
+        UseMnemonic = false;
         Padding = new Padding(0, 4, 0, 4);
     }
 
     public override Size GetPreferredSize(Size proposedSize)
     {
-        var t = TextRenderer.MeasureText(Text, Font);
+        var t = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         return new Size(t.Width + 32, Math.Max(24, t.Height + 6));
     }
 
@@ -817,7 +819,7 @@ internal sealed class GlassCheckBox : CheckBox
         var textRect = rtl ? new Rectangle(0, 0, Width - 30, Height) : new Rectangle(30, 0, Width - 30, Height);
         TextRenderer.DrawText(g, Text, Font, textRect, Enabled ? ForeColor : Theme.Muted,
             (rtl ? TextFormatFlags.Right : TextFormatFlags.Left) | (rtl && Theme.IsRtlText(Text) ? TextFormatFlags.RightToLeft : 0) |
-            TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
     }
 }
 
@@ -1093,7 +1095,7 @@ internal sealed class Chip : Control
         var textRect = rtl ? new Rectangle(8, 0, Width - textLeft - 8, Height) : new Rectangle(textLeft, 0, Width - textLeft - 8, Height);
         TextRenderer.DrawText(g, Text, Font, textRect, ForeColor,
             (rtl ? TextFormatFlags.Right : TextFormatFlags.Left) | (rtl && Theme.IsRtlText(Text) ? TextFormatFlags.RightToLeft : 0) |
-            TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
     }
 }
 

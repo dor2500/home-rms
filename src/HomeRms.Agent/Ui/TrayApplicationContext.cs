@@ -21,6 +21,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
     private readonly NotifyIcon _tray;
     private MainForm _form;
     private readonly ViewingBanner _banner;
+    private readonly SessionPanel _sessionPanel;
     private readonly SynchronizationContext _ui;
     private readonly Icon _idleIcon;
     private readonly Icon _activeIcon;
@@ -32,6 +33,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
     private ToolStripMenuItem _updateNowItem = null!;
     private ToolStripMenuItem _autoApproveItem = null!;
     private string? _sessionOperator;
+    private readonly bool _preview;
 
     /// <summary>Name of the per-user language preference file (%AppData%\HomeRMS\agent.language).</summary>
     internal const string LanguageApp = "agent";
@@ -43,8 +45,10 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         AgentUpdater updater,
         bool autoConsent = false,
         string? screenshotPath = null,
-        bool showWindowOnStartup = false)
+        bool showWindowOnStartup = false,
+        bool preview = false)
     {
+        _preview = preview;
         _consent = consent;
         _autoConsent = autoConsent || IsAutoApproveEnabled();
         _screenshotPath = screenshotPath;
@@ -59,6 +63,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         _form = CreateMainForm();
 
         _banner = new ViewingBanner(onStop: () => _consent.RevokeAll());
+        _sessionPanel = new SessionPanel(onDisconnect: () => _consent.RevokeAll());
 
         _tray = new NotifyIcon
         {
@@ -84,7 +89,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
 
     private MainForm CreateMainForm()
     {
-        var form = new MainForm(_log, _port, _updater, _autoConsent);
+        var form = new MainForm(_log, _port, _updater, _autoConsent, _preview);
         form.RevokeRequested += () => _consent.RevokeAll();
         form.ExitRequested += () => ExitThread();
         form.AutoApproveChanged += enabled =>
@@ -119,8 +124,14 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
             Checked = IsStartupEnabled(),
             CheckOnClick = true
         };
-        startupItem.CheckedChanged += (_, _) => SetStartupEnabled(startupItem.Checked);
+        startupItem.CheckedChanged += (_, _) =>
+        {
+            if (startupItem.Checked != IsStartupEnabled()) SetStartupEnabled(startupItem.Checked);
+            _form.SetStartupChecked(startupItem.Checked);
+        };
         menu.Items.Add(startupItem);
+        // the window can change this switch too: re-read it whenever the menu opens
+        menu.Opening += (_, _) => { if (startupItem.Checked != IsStartupEnabled()) startupItem.Checked = IsStartupEnabled(); };
         menu.Items.Add(L.T("2FA Security Setup"), null, (_, _) => Show2FaDialog());
         menu.Items.Add(L.T("Security: Reset Pinned Controllers"), null, (_, _) => ResetPinning());
 
@@ -171,6 +182,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         oldForm.Dispose();
         if (wasVisible) ShowMain();
         _banner.Relocalize();
+        if (_sessionPanel.Visible && _sessionOperator is not null) _sessionPanel.ShowFor(_sessionOperator);
     }
 
     /// <summary>NotifyIcon.Text is limited to 63 characters.</summary>
@@ -202,21 +214,24 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
     public bool AskControlConsent(string operatorName, string action) =>
         AskControlConsent(operatorName, action, CancellationToken.None);
 
-    public bool AskControlConsent(string operatorName, string action, CancellationToken ct)
+    public bool AskControlConsent(string operatorName, string action, CancellationToken ct) =>
+        AskControlConsent(new ConsentRequest(operatorName, action), ct);
+
+    public bool AskControlConsent(ConsentRequest request, CancellationToken ct)
     {
         // "Auto-approve" covers viewing/control of an already paired Controller only — never pairing.
         if (_autoConsent) return true;
-        return ShowSerializedPrompt(() => ConsentPrompt.Show(operatorName, action, ct), ct);
+        return ShowSerializedPrompt(request.OperatorName, () => ConsentPrompt.Show(request, ct), ct);
     }
 
     public bool AskPairingConsent(string operatorName, string fingerprint, string remoteAddress, CancellationToken ct) =>
-        ShowSerializedPrompt(() => ConsentPrompt.ShowPairing(operatorName, fingerprint, remoteAddress, ct), ct);
+        ShowSerializedPrompt(operatorName, () => ConsentPrompt.ShowPairing(operatorName, fingerprint, remoteAddress, ct), ct);
 
     // One prompt at a time: concurrent requests queue (bounded) instead of stacking topmost dialogs.
     private readonly SemaphoreSlim _promptGate = new(1, 1);
     private static readonly TimeSpan PromptQueueTimeout = TimeSpan.FromSeconds(90);
 
-    private bool ShowSerializedPrompt(Func<bool> show, CancellationToken ct)
+    private bool ShowSerializedPrompt(string operatorName, Func<bool> show, CancellationToken ct)
     {
         try
         {
@@ -228,7 +243,17 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         {
             if (ct.IsCancellationRequested) return false;
             var result = false;
-            _ui.Send(_ => result = show(), null);
+            _ui.Send(_ =>
+            {
+                // The window shows "Waiting for your approval" only while the dialog is actually open
+                _form.SetWaiting(operatorName);
+                try { result = show(); }
+                finally
+                {
+                    _form.SetWaiting(null);
+                    _form.RefreshPairing();
+                }
+            }, null);
             return result && !ct.IsCancellationRequested;
         }
         finally
@@ -245,8 +270,16 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
             _sessionOperator = active ? operatorName : null;
             _tray.Text = Trim63(active ? L.T("Home RMS — {0} is viewing", operatorName) : L.T("Home RMS — idle"));
             _form.SetSession(active ? operatorName : null);
-            if (active) _banner.ShowFor(operatorName ?? L.T("operator"));
-            else _banner.Hide();
+            if (active)
+            {
+                _banner.ShowFor(operatorName ?? L.T("operator"));
+                _sessionPanel.ShowFor(operatorName ?? L.T("operator"));
+            }
+            else
+            {
+                _banner.Hide();
+                _sessionPanel.Hide();
+            }
 
             if (active && !string.IsNullOrWhiteSpace(_screenshotPath))
             {
@@ -515,7 +548,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         menu.Close();
     }
 
-    private static bool IsStartupEnabled()
+    internal static bool IsStartupEnabled()
     {
         try
         {
@@ -525,7 +558,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
         catch { return false; }
     }
 
-    private static void SetStartupEnabled(bool enable)
+    internal static void SetStartupEnabled(bool enable)
     {
         try
         {
@@ -554,6 +587,7 @@ internal sealed class TrayApplicationContext : ApplicationContext, IConsentUi
             _tray.Visible = false;
             _tray.Dispose();
             _banner.Dispose();
+            _sessionPanel.Dispose();
             _form.Dispose();
         }
         base.Dispose(disposing);
