@@ -13,140 +13,205 @@
     <Window.Resources>
         <!-- Page header: title + subtitle on the left, actions docked right -->
         <Style x:Key="PageHeader" TargetType="DockPanel">
-            <Setter Property="Margin" Value="0,0,0,16"/>
+            <Setter Property="Margin" Value="0,4,0,20"/>
             <Setter Property="LastChildFill" Value="True"/>
         </Style>
         <!-- Activity / audit row (shared by Overview + Endpoints) -->
         <DataTemplate x:Key="ActivityRowTemplate">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Left" Text="{Binding Timestamp}" Style="{StaticResource MonoMeta}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <Border DockPanel.Dock="Left" Background="{Binding BadgeBackground}" CornerRadius="{StaticResource RadiusPill}" Padding="7,1" Margin="0,0,10,0" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Category}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding BadgeForeground}"/>
+                <Border DockPanel.Dock="Left" Background="{Binding BadgeBackground}" CornerRadius="{StaticResource RadiusPill}" Padding="9,1" Margin="0,0,10,0"
+                        MinWidth="52" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Category}" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="Bold" Foreground="{Binding BadgeForeground}" HorizontalAlignment="Center"/>
                 </Border>
                 <TextBlock Text="{Binding Message}" FontSize="{StaticResource FontSizeSmall}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Message}"/>
             </DockPanel>
         </DataTemplate>
     </Window.Resources>
 
-    <Grid Background="{DynamicResource CanvasBrush}">
+    <Grid x:Name="RootGrid" Background="{DynamicResource AuroraBackdropBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- ==================== HEADER ==================== -->
-        <Border x:Name="TopBarBorder" Grid.Row="0" Background="{DynamicResource SurfaceLayerBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
-                Padding="18,0,22,0" Height="60">
-            <DockPanel LastChildFill="True" VerticalAlignment="Center">
-                <!-- Right: compact status chips, quiet icon actions, one primary CTA -->
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                    <Button x:Name="MobileHubBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="10,0"
+        <!-- ==================== HEADER: floating glass bar ==================== -->
+        <Border x:Name="TopBarBorder" Grid.Row="0" Margin="16,14,16,0" Height="64" Padding="12,0,12,0"
+                Background="{DynamicResource GlassHeaderBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                CornerRadius="20" Effect="{DynamicResource ShadowRail}">
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*" MinWidth="120"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Brand mark: gradient tile -->
+                <Border Grid.Column="0" Width="40" Height="40" CornerRadius="13" Background="{DynamicResource AccentGradientBrush}"
+                        Margin="0,0,14,0" ToolTip="Home RMS — Central Operations Console" Effect="{DynamicResource AccentGlow}">
+                    <Path Data="{StaticResource GeoHub}" Stroke="{DynamicResource TextOnAccentBrush}" StrokeThickness="2.2" StrokeLineJoin="Round"
+                          Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+
+                <!-- Current target + status line (long text ellipsizes; the full text is in the tooltip) -->
+                <DockPanel Grid.Column="1" LastChildFill="True" VerticalAlignment="Center">
+                    <Border x:Name="ConnBadgeBorder" DockPanel.Dock="Right" Style="{StaticResource Pill}" Background="{DynamicResource AccentSoftBrush}"
+                            BorderBrush="{DynamicResource AccentLineBrush}" BorderThickness="1" Margin="12,0,12,0" MaxWidth="180"
+                            ToolTip="{Binding Text, ElementName=ConnBadgeText}">
+                        <TextBlock x:Name="ConnBadgeText" Text="Standby" Style="{StaticResource PillText}" Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center" MinWidth="0">
+                        <TextBlock x:Name="TargetTitleText" Text="Central Operations Hub" FontFamily="{StaticResource DisplayFont}" FontSize="16"
+                                   FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        <TextBlock x:Name="StatusText" Text="Central Relay ready. Scan LAN or select an endpoint in Fleet to open a tunnel."
+                                   FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Command palette (Ctrl+K): jump to a page or an endpoint -->
+                <Grid Grid.Column="2" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <TextBox x:Name="HeaderSearchBox" Style="{StaticResource SearchBox}" Tag="Search pages &amp; endpoints   Ctrl+K" Width="268" Height="36"
+                             ToolTip="Command palette: type to jump to a page or an endpoint (Ctrl+K)"
+                             TextChanged="OnHeaderSearchTextChanged" PreviewKeyDown="OnHeaderSearchPreviewKeyDown"
+                             GotKeyboardFocus="OnHeaderSearchFocused" LostKeyboardFocus="OnHeaderSearchLostFocus"/>
+                    <Popup x:Name="CommandPalettePopup" PlacementTarget="{Binding ElementName=HeaderSearchBox}" Placement="Bottom" VerticalOffset="8"
+                           AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade" Focusable="False">
+                        <Border Margin="0,0,16,16" Width="380" MaxHeight="420" Background="{DynamicResource OverlayBrush}" BorderBrush="{DynamicResource GlassBorderBrush}"
+                                BorderThickness="1" CornerRadius="{StaticResource RadiusPanel}" Padding="6" Effect="{DynamicResource ShadowPopup}">
+                            <DockPanel>
+                                <TextBlock x:Name="CommandPaletteHint" DockPanel.Dock="Bottom" Text="↑ ↓ to move · Enter to open · Esc to close" Style="{StaticResource MetaText}" Margin="10,6,10,4"/>
+                                <ListBox x:Name="CommandPaletteList" MaxHeight="360" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         PreviewMouseLeftButtonUp="OnCommandPaletteClick">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="2,3">
+                                                <Border DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="9" Background="{DynamicResource AccentGradientSoftBrush}" Margin="0,0,12,0">
+                                                    <Path Data="{Binding Icon}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Kind}" Style="{StaticResource MetaText}" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource MonoMeta}" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Border>
+                    </Popup>
+                </Grid>
+
+                <!-- Right: status chips, quiet icon actions, one primary CTA -->
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="MobileHubBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="12,0" MaxWidth="170"
                             ToolTip="Open the Central Relay mobile web app in your browser" Click="OnOpenMobileHubClick">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse x:Name="HubRelayDot" Style="{StaticResource StatusDot}" Fill="{DynamicResource OkBrush}" Margin="0,0,6,0"/>
-                            <TextBlock x:Name="HubRelayStatusText" Text="Hub relay :7480" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center"/>
+                            <Grid Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
+                                <Ellipse Style="{StaticResource LiveHalo}" Width="14" Height="14" Fill="{Binding Fill, ElementName=HubRelayDot}"/>
+                                <Ellipse x:Name="HubRelayDot" Style="{StaticResource StatusDot}" Fill="{DynamicResource OkBrush}" HorizontalAlignment="Center"/>
+                            </Grid>
+                            <TextBlock x:Name="HubRelayStatusText" Text="Hub relay :7480" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Button>
 
-                    <Button x:Name="AlertBellBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="9,0"
+                    <Button x:Name="AlertBellBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="10,0"
                             ToolTip="Open the health &amp; alert center" Click="OnOpenAlertCenterClick">
                         <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoBell}" Width="14" Height="14" Margin="0,0,5,0"/>
-                            <Border x:Name="AlertBadgeBorder" Style="{StaticResource NavBadge}" Height="17" MinWidth="17">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoBell}" Width="15" Height="15" Margin="0,0,6,0"/>
+                            <Border x:Name="AlertBadgeBorder" Style="{StaticResource NavBadge}" Height="18" MinWidth="18">
                                 <TextBlock x:Name="AlertBadgeText" Text="0" Style="{StaticResource NavBadgeText}"/>
                             </Border>
                         </StackPanel>
                     </Button>
 
-                    <Border Style="{StaticResource VDivider}" Margin="4,0,8,0"/>
-
-                    <Button x:Name="HeaderAiBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="11,0"
-                            BorderBrush="{DynamicResource AccentLineBrush}" Background="{DynamicResource AccentSoftBrush}"
+                    <Button x:Name="HeaderAiBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0" Padding="12,0"
+                            BorderBrush="{DynamicResource AccentLineBrush}" Background="{DynamicResource AccentGradientSoftBrush}"
                             ToolTip="Open local AI Diagnostics Agent (no API)" Click="OnHeaderAiClick">
                         <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoAi}" Stroke="{DynamicResource AccentBrush}" Width="13" Height="13" Margin="0,0,6,0"/>
-                            <TextBlock Text="Ask AI" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoAi}" Stroke="{DynamicResource AccentBrush}" Width="14" Height="14" Margin="0,0,7,0"/>
+                            <TextBlock Text="Ask AI" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="ProbeBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,5,0" Width="32" Padding="0"
+
+                    <Border Style="{StaticResource VDivider}" Margin="4,0,10,0"/>
+
+                    <Button x:Name="ProbeBtn" Style="{StaticResource IconButton}" Margin="0,0,6,0"
                             ToolTip="Scan LAN: probe every saved endpoint and discover agents on the LAN" Click="OnProbeMachinesClick">
-                        <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoRadar}" Width="14" Height="14"/>
+                        <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoRadar}" Width="15" Height="15"/>
                     </Button>
-                    <Button x:Name="ConsoleToggleBtn" Style="{StaticResource HeaderPillButton}" Margin="0,0,5,0" Width="32" Padding="0"
+                    <Button x:Name="ConsoleToggleBtn" Style="{StaticResource IconButton}" Margin="0,0,6,0"
                             ToolTip="Show or hide the live console (Ctrl+`)" Click="OnToggleConsoleClick">
                         <Grid>
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoConsole}" Width="14" Height="14"/>
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoConsole}" Width="15" Height="15"/>
                             <Ellipse x:Name="ConsoleUnreadDot" Width="7" Height="7" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Right"
                                      VerticalAlignment="Top" Margin="0,-3,-4,0" Visibility="Collapsed"/>
                         </Grid>
                     </Button>
-                    <Button x:Name="UpdateBtn" Content="Updates" Style="{StaticResource HeaderPillButton}" Padding="10,0"
-                            Margin="0,0,6,0" ToolTip="Check GitHub Releases (dor2500/home-rms) for updates"
-                            Click="OnCheckOrApplyUpdateClick"/>
-                    <ComboBox x:Name="LangCombo" Width="76" Height="30" Margin="0,0,6,0" VerticalContentAlignment="Center"
+                    <Button x:Name="ThemeToggleBtn" Style="{StaticResource IconButton}" Margin="0,0,6,0"
+                            ToolTip="Switch between Aurora dark and Aurora Light (right-click: follow Windows)" Click="OnThemeToggleClick">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem x:Name="ThemeMenuSystem" Header="Follow Windows theme" Tag="System" Click="OnThemeMenuClick"/>
+                                <MenuItem x:Name="ThemeMenuDark" Header="Aurora (dark)" Tag="Dark" Click="OnThemeMenuClick"/>
+                                <MenuItem x:Name="ThemeMenuLight" Header="Aurora Light" Tag="Light" Click="OnThemeMenuClick"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                        <Path x:Name="ThemeToggleIcon" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoMoon}" Width="15" Height="15"/>
+                    </Button>
+                    <ComboBox x:Name="LangCombo" Width="98" Height="34" Margin="0,0,6,0" VerticalContentAlignment="Center"
                               ToolTip="Switch UI language (English / עברית)"
                               SelectionChanged="OnLangComboChanged">
                         <ComboBoxItem Content="English" Tag="en"/>
                         <ComboBoxItem Content="עברית" Tag="he"/>
                     </ComboBox>
-                    <ComboBox x:Name="ThemeCombo" Width="100" Height="30" Margin="0,0,8,0" VerticalContentAlignment="Center"
-                              ToolTip="Select theme (System, Obsidian, Bone, Midnight, Nordic, Emerald)"
-                              SelectionChanged="OnThemeComboChanged">
+                    <!-- Theme preset list (driven by the toggle / its menu; kept for the saved preference) -->
+                    <ComboBox x:Name="ThemeCombo" Visibility="Collapsed" SelectionChanged="OnThemeComboChanged">
                         <ComboBoxItem Content="System" Tag="System"/>
-                        <ComboBoxItem Content="Obsidian" Tag="Dark"/>
-                        <ComboBoxItem Content="Bone" Tag="Light"/>
-                        <ComboBoxItem Content="Midnight" Tag="Midnight"/>
-                        <ComboBoxItem Content="Nordic" Tag="Nordic"/>
-                        <ComboBoxItem Content="Emerald" Tag="Emerald"/>
+                        <ComboBoxItem Content="Aurora" Tag="Dark"/>
+                        <ComboBoxItem Content="Aurora Light" Tag="Light"/>
                     </ComboBox>
-                    <Button x:Name="AddEndpointTopBtn" Style="{StaticResource PrimaryButton}" Height="32" Padding="14,0" Click="OnOpenAddEndpointDrawerClick"
+                    <Button x:Name="UpdateBtn" Content="Updates" Style="{StaticResource HeaderPillButton}" Padding="12,0"
+                            Margin="0,0,8,0" ToolTip="Check GitHub Releases (dor2500/home-rms) for updates"
+                            FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}"
+                            Click="OnCheckOrApplyUpdateClick"/>
+                    <Button x:Name="AddEndpointTopBtn" Style="{StaticResource PrimaryButton}" Height="36" Padding="16,0" Click="OnOpenAddEndpointDrawerClick"
                             ToolTip="Add a managed endpoint">
                         <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlus}" StrokeThickness="2.2" Width="11" Height="11" Margin="0,0,6,0"/>
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlus}" StrokeThickness="2.4" Width="11" Height="11" Margin="0,0,7,0"/>
                             <TextBlock Text="Add" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
-
-                <!-- Left: brand mark (sits over the rail), current target + status line -->
-                <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="11" Background="{DynamicResource AccentStrongBrush}"
-                        Margin="0,0,18,0" ToolTip="Home RMS — Central Operations Console" Effect="{DynamicResource AccentGlow}">
-                    <Path Data="{StaticResource GeoHub}" Stroke="{DynamicResource TextOnAccentBrush}" StrokeThickness="2" StrokeLineJoin="Round"
-                          Width="17" Height="17" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
-                <Border x:Name="ConnBadgeBorder" DockPanel.Dock="Right" Style="{StaticResource Pill}" Background="{DynamicResource AccentSoftBrush}"
-                        BorderBrush="{DynamicResource AccentLineBrush}" BorderThickness="1" Margin="10,0,0,0">
-                    <TextBlock x:Name="ConnBadgeText" Text="Standby" Style="{StaticResource PillText}" Foreground="{DynamicResource AccentBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="TargetTitleText" Text="Central Operations Hub" FontFamily="{StaticResource DisplayFont}" FontSize="{StaticResource FontSizeTitle}"
-                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="StatusText" Text="Central Relay ready. Scan LAN or select an endpoint in Fleet to open a tunnel."
-                               FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
-                </StackPanel>
-            </DockPanel>
+            </Grid>
         </Border>
 
-        <!-- ==================== BODY: FLOATING ICON RAIL + WORKSPACE + LIVE CONSOLE ==================== -->
+        <!-- ==================== BODY: FLOATING GLASS RAIL + WORKSPACE + LIVE CONSOLE ==================== -->
         <Grid x:Name="ShellBodyGrid" Grid.Row="1">
             <Grid.ColumnDefinitions>
+                <!-- Reserves the slim rail's width; when the rail expands on hover it floats over the workspace -->
                 <ColumnDefinition x:Name="RailColumn" Width="Auto"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
+            <Border x:Name="RailSpacer" Grid.Column="0" Width="96"/>
 
-            <!-- Collapsible navigation sidebar (212px expanded, 58px collapsed) -->
-            <Border x:Name="RailBorder" Grid.Column="0" Width="212" Margin="14,14,0,14" VerticalAlignment="Stretch"
-                    Background="{DynamicResource RailBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                    CornerRadius="16" Effect="{DynamicResource ShadowRail}">
+            <!-- Navigation rail: slim icons (labels on hover / pinned open) -->
+            <Border x:Name="RailBorder" Grid.Column="0" Grid.ColumnSpan="2" Width="68" Margin="16,16,0,16" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                    Panel.ZIndex="20" Background="{DynamicResource GlassRailBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusRail}" Effect="{DynamicResource ShadowRail}"
+                    MouseEnter="OnRailMouseEnter" MouseLeave="OnRailMouseLeave">
                 <DockPanel Margin="0,10">
-                    <!-- Collapse / Expand toggle -->
-                    <Button DockPanel.Dock="Top" Style="{StaticResource RailButton}" Margin="8,0,8,6"
+                    <!-- Pin open / slim toggle -->
+                    <Button DockPanel.Dock="Top" Style="{StaticResource RailButton}" Margin="10,0,10,4"
                             ToolTip="Collapse or expand navigation sidebar" Click="OnToggleSidebarClick">
                         <DockPanel>
-                            <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSidebar}" Width="16" Height="16"/>
+                            <Path x:Name="RailPinIcon" DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSidebar}" Width="16" Height="16"/>
                             <TextBlock x:Name="SidebarBrandLabel" Text="Navigation" FontSize="11.5" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextMutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                       Foreground="{DynamicResource TextMutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
                     </Button>
 
@@ -154,22 +219,22 @@
                     <StackPanel DockPanel.Dock="Bottom">
                         <Grid>
                             <TextBlock x:Name="NavGroupAdmin" Text="Admin" Style="{StaticResource NavGroupHeader}"/>
-                            <Border x:Name="NavSepAdmin" Width="24" Height="1" Margin="0,8" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center" Visibility="Collapsed"/>
+                            <Border x:Name="NavSepAdmin" Width="24" Height="1" Margin="0,10" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center" Visibility="Collapsed"/>
                         </Grid>
                         <Button Style="{StaticResource RailButton}" ToolTip="Lock the console now (auto-locks after 15 minutes of inactivity)" Click="OnLockDashboardClick">
                             <DockPanel>
                                 <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoLock}" Width="16" Height="16"/>
-                                <TextBlock x:Name="NavLabelLock" Text="Lock console" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="NavLabelLock" Text="Lock console" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                             </DockPanel>
                         </Button>
                         <Button Style="{StaticResource RailButton}" ToolTip="Server identity, PKI &amp; console 2FA" Click="OnOpenAboutClick">
                             <DockPanel>
                                 <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoInfo}" Width="16" Height="16"/>
-                                <TextBlock x:Name="NavLabelAbout" Text="Server &amp; PKI" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="NavLabelAbout" Text="Server &amp; PKI" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                             </DockPanel>
                         </Button>
-                        <Border x:Name="SidebarFooterBorder" Margin="10,8,10,2" Padding="10,6" CornerRadius="8"
-                                Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                        <Border x:Name="SidebarFooterBorder" Margin="12,8,12,2" Padding="12,8" CornerRadius="{StaticResource RadiusControl}"
+                                Background="{DynamicResource GlassBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
                                 ToolTip="Central hub relay status">
                             <TextBlock x:Name="SidebarFooterText" Text="Hub relay online" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
                         </Border>
@@ -186,104 +251,104 @@
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoOverview}" Width="16" Height="16"/>
                                     <Border x:Name="NavBadgeOverview" DockPanel.Dock="Right" Style="{StaticResource NavBadge}" Visibility="Collapsed" ToolTip="Unacknowledged alerts"
-                                            Height="16" MinWidth="16" Padding="5,0" Background="{DynamicResource DangerBrush}" BorderThickness="0">
+                                            Height="18" MinWidth="18" Padding="5,0" Background="{DynamicResource DangerBrush}" BorderThickness="0">
                                         <TextBlock x:Name="NavBadgeOverviewText" Text="0" Style="{StaticResource NavBadgeText}" FontSize="9.5" Foreground="{DynamicResource TextOnAccentBrush}"/>
                                     </Border>
-                                    <TextBlock x:Name="NavLabelOverview" Text="Overview" Margin="10,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelOverview" Text="Overview" Margin="12,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavFleet" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Endpoints">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoFleet}" Width="16" Height="16"/>
                                     <Border x:Name="NavBadgeFleet" DockPanel.Dock="Right" Style="{StaticResource NavBadge}" Visibility="Collapsed" ToolTip="Endpoints online / saved"
-                                            Height="16" MinWidth="0" Padding="5,0">
+                                            Height="18" MinWidth="0" Padding="6,0">
                                         <TextBlock x:Name="NavBadgeFleetText" Text="0" Style="{StaticResource NavBadgeText}" FontSize="9.5"/>
                                     </Border>
-                                    <TextBlock x:Name="NavLabelFleet" Text="Endpoints" Margin="10,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelFleet" Text="Endpoints" Margin="12,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavInventory" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Inventory &amp; processes">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoMonitor}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelMonitor" Text="Inventory &amp; procs" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelMonitor" Text="Inventory &amp; procs" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
 
                             <!-- Manage -->
                             <Grid>
                                 <TextBlock x:Name="NavGroupManage" Text="Manage" Style="{StaticResource NavGroupHeader}"/>
-                                <Border x:Name="NavSepManage" Width="24" Height="1" Margin="0,8" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center" Visibility="Collapsed"/>
+                                <Border x:Name="NavSepManage" Width="24" Height="1" Margin="0,10" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center" Visibility="Collapsed"/>
                             </Grid>
                             <RadioButton x:Name="NavDesktop" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Remote desktop">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoDesktop}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelDesktop" Text="Remote desktop" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelDesktop" Text="Remote desktop" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavShell" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Remote PowerShell / SSH terminal">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShell}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelShell" Text="PowerShell" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelShell" Text="PowerShell" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavFiles" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Remote file manager">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoFolder}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelFiles" Text="Files" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelFiles" Text="Files" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavServices" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Services &amp; scheduled tasks">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoServices}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelServices" Text="Services &amp; tasks" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelServices" Text="Services &amp; tasks" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavHosts" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Hosts file editor &amp; website blocker">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShield}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelHosts" Text="Hosts &amp; blocker" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelHosts" Text="Hosts &amp; blocker" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavSystem" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="System &amp; settings">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSettings}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelSettings" Text="System &amp; settings" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelSettings" Text="System &amp; settings" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavWebUi" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" Visibility="Collapsed" ToolTip="Appliance web UI (reverse proxy)">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoGlobe}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelWebUi" Text="Web UI (proxy)" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelWebUi" Text="Web UI (proxy)" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
 
                             <!-- Automate -->
                             <Grid>
                                 <TextBlock x:Name="NavGroupAutomate" Text="Automate" Style="{StaticResource NavGroupHeader}"/>
-                                <Border x:Name="NavSepAutomate" Width="24" Height="1" Margin="0,8" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center" Visibility="Collapsed"/>
+                                <Border x:Name="NavSepAutomate" Width="24" Height="1" Margin="0,10" Background="{DynamicResource BorderSubtleBrush}" HorizontalAlignment="Center" Visibility="Collapsed"/>
                             </Grid>
                             <RadioButton x:Name="NavDeploy" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Software &amp; script deploy">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoDeploy}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelDeploy" Text="Deploy" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelDeploy" Text="Deploy" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavUpdates" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Windows Update">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoUpdates}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelUpdates" Text="Windows Update" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelUpdates" Text="Windows Update" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavScripts" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="Script library &amp; multi-endpoint runs">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoScript}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelScripts" Text="Script library" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelScripts" Text="Script library" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavAiAgent" Style="{StaticResource RailTab}" Checked="OnNavTabChanged" ToolTip="AI Diagnostics Agent (local, no API)">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoAi}" Width="16" Height="16"/>
-                                    <TextBlock x:Name="NavLabelAiAgent" Text="AI Assistant" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="NavLabelAiAgent" Text="AI Assistant" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </RadioButton>
                         </StackPanel>
@@ -299,7 +364,7 @@
                     <RowDefinition x:Name="ConsoleRow" Height="0"/>
                 </Grid.RowDefinitions>
 
-            <Grid x:Name="WorkspaceGrid" Grid.Row="0" Background="{DynamicResource CanvasBrush}" Margin="{StaticResource PageMargin}">
+            <Grid x:Name="WorkspaceGrid" Grid.Row="0" Margin="{StaticResource PageMargin}">
 
                 <!-- ==================== 0. OVERVIEW ==================== -->
                 <DockPanel x:Name="OverviewPanel" Visibility="Visible">
@@ -460,10 +525,17 @@
                 </DockPanel>
 
                 <!-- ==================== 1. ENDPOINTS ==================== -->
-                <DockPanel x:Name="FleetPanel" Visibility="Collapsed">
-                    <DockPanel DockPanel.Dock="Top" Style="{StaticResource PageHeader}">
+                <Grid x:Name="FleetPanel" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="180"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Style="{StaticResource PageHeader}">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBox x:Name="FleetFilterBox" Style="{StaticResource SearchBox}" Tag="Filter by name, IP or OS" Width="240" Margin="0,0,8,0"
+                            <TextBox x:Name="FleetFilterBox" Style="{StaticResource SearchBox}" Tag="Filter by name, IP or OS" Width="230" Margin="0,0,8,0"
                                      ToolTip="Filter endpoints by name, IP, or OS" TextChanged="OnFleetFilterChanged"/>
                             <Button x:Name="UpdateAllAgentsBtn" Content="Update all agents" Style="{StaticResource GhostButton}" Margin="0,0,8,0"
                                     ToolTip="Update Home RMS Agent on every online Windows agent endpoint" Click="OnUpdateAllAgentsClick"/>
@@ -471,81 +543,125 @@
                                     ToolTip="Send Wake-on-LAN magic packets to every offline endpoint with a known MAC address" Click="OnWakeAllOfflineClick"/>
                             <Button Style="{StaticResource PrimaryButton}" Click="OnOpenAddEndpointDrawerClick">
                                 <StackPanel Orientation="Horizontal">
-                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlus}" Width="12" Height="12" Margin="0,0,6,0"/>
+                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlus}" StrokeThickness="2.4" Width="11" Height="11" Margin="0,0,7,0"/>
                                     <TextBlock Text="Add endpoint" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
-                        <StackPanel VerticalAlignment="Center">
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Endpoints" Style="{StaticResource PageTitle}"/>
-                            <TextBlock x:Name="FleetSummaryText" Text="Select any endpoint card for Connect, Terminal, Wake-on-LAN, or Restart actions." Style="{StaticResource PageSubtitle}"/>
+                            <TextBlock x:Name="FleetSummaryText" Text="Select any endpoint card for Connect, Terminal, Wake-on-LAN, or Restart actions." Style="{StaticResource PageSubtitle}"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         </StackPanel>
                     </DockPanel>
 
-                    <!-- Broadcast command -->
-                    <Border DockPanel.Dock="Top" Style="{StaticResource CardStyle}" Padding="{StaticResource CardPaddingCompact}" Margin="0,0,0,8">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Run on all online" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Click="OnMassRunClick"
-                                    ToolTip="Run this PowerShell command on every online Windows endpoint"/>
-                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,12,0">
-                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShell}" Stroke="{DynamicResource AccentBrush}" Width="13" Height="13" Margin="0,0,8,0"/>
-                                <TextBlock Text="Broadcast PowerShell" FontWeight="SemiBold" FontSize="{StaticResource FontSizeSmall}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <TextBox x:Name="MassCommandBox" FontFamily="{StaticResource MonoFont}" Text="hostname; (Get-CimInstance Win32_OperatingSystem).LastBootUpTime"/>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- Power & Wake-on-LAN for the selected endpoint(s) (Views\EndpointActionBar.xaml) -->
-                    <Border DockPanel.Dock="Top" Style="{StaticResource CardStyle}" Padding="{StaticResource CardPaddingCompact}" Margin="0,0,0,16"
-                            ToolTip="Acts on every selected endpoint card (Ctrl/Shift+click to select several)">
-                        <ContentControl x:Name="FleetPowerHost"/>
-                    </Border>
-
-                    <!-- Audit log -->
-                    <Border DockPanel.Dock="Bottom" Style="{StaticResource CardStyle}" Padding="14,10,10,8" Height="156" Margin="0,8,0,0">
-                        <DockPanel>
-                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                                <Button DockPanel.Dock="Right" Content="Clear" Style="{StaticResource SmallPillButton}" Click="OnClearActivityLogClick"/>
-                                <TextBlock Text="Central hub audit log" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                    <!-- Fleet operations: power chips for the selected cards + PowerShell broadcast (collapsible, never overlaps the grid) -->
+                    <Border Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="16,10,12,10" Margin="0,0,0,16">
+                        <StackPanel>
+                            <DockPanel>
+                                <ToggleButton x:Name="FleetBroadcastToggle" DockPanel.Dock="Right" Height="30" Padding="12,0" Margin="8,0,0,0" VerticalAlignment="Center"
+                                              ToolTip="Show the PowerShell broadcast bar" Checked="OnFleetBroadcastToggled" Unchecked="OnFleetBroadcastToggled">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShell}" Width="12" Height="12" Margin="0,0,7,0"/>
+                                        <TextBlock Text="Broadcast PowerShell" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </ToggleButton>
+                                <ToggleButton x:Name="FleetOpsToggle" DockPanel.Dock="Left" Style="{StaticResource DisclosureToggle}" Padding="2,0,10,0"
+                                              IsChecked="True" ToolTip="Show or hide fleet operations" Checked="OnFleetOpsToggled" Unchecked="OnFleetOpsToggled">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="26" Height="26" CornerRadius="8" Background="{DynamicResource AccentGradientSoftBrush}" Margin="0,0,10,0">
+                                            <Path Data="{StaticResource GeoBolt}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7" StrokeLineJoin="Round"
+                                                  Width="12" Height="12" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <TextBlock Text="Fleet operations" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                        <Path x:Name="FleetOpsChevron" Data="{StaticResource GeoChevronDown}" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.8"
+                                              Width="9" Height="9" Stretch="Uniform" Margin="8,1,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                            <Path.RenderTransform>
+                                                <RotateTransform x:Name="FleetOpsChevronRotate" Angle="0"/>
+                                            </Path.RenderTransform>
+                                        </Path>
+                                    </StackPanel>
+                                </ToggleButton>
+                                <TextBlock x:Name="FleetOpsHint" Text="Acts on every selected endpoint card (Ctrl/Shift+click to select several)" Style="{StaticResource MetaText}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,0,0,0"/>
                             </DockPanel>
-                            <ListBox x:Name="FleetActivityList" ItemContainerStyle="{StaticResource FeedItem}"
-                                     ItemTemplate="{StaticResource ActivityRowTemplate}"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-                        </DockPanel>
+
+                            <!-- Power & Wake-on-LAN for the selected endpoint(s) (Views\EndpointActionBar.xaml) -->
+                            <ContentControl x:Name="FleetPowerHost" Margin="0,10,0,0"
+                                            ToolTip="Acts on every selected endpoint card (Ctrl/Shift+click to select several)"/>
+
+                            <!-- Broadcast command (hidden until toggled) -->
+                            <Border x:Name="FleetBroadcastPanel" Style="{StaticResource WellStyle}" Padding="8" Margin="0,10,0,2" Visibility="Collapsed">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Run on all online" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Click="OnMassRunClick"
+                                            ToolTip="Run this PowerShell command on every online Windows endpoint"/>
+                                    <Border DockPanel.Dock="Left" CornerRadius="{StaticResource RadiusControl}" Background="{DynamicResource AccentGradientSoftBrush}" Padding="10,0" Margin="0,0,8,0">
+                                        <TextBlock Text="PS &gt;" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBox x:Name="MassCommandBox" FontFamily="{StaticResource MonoFont}" Text="hostname; (Get-CimInstance Win32_OperatingSystem).LastBootUpTime"/>
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
                     </Border>
 
-                    <!-- Endpoint cards -->
-                    <ListBox x:Name="MachinesList" SelectionMode="Extended"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    <!-- Endpoint tiles: their own scrolling region (pixel scrolling; room for the hover lift) -->
+                    <ListBox x:Name="MachinesList" Grid.Row="2" SelectionMode="Extended" Margin="-6,-6,-10,0" Padding="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False"
                              SelectionChanged="OnMachineSelectionChanged"
                              MouseDoubleClick="OnMachineDoubleClick">
                         <ListBox.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <WrapPanel IsItemsHost="True"/>
+                                <WrapPanel IsItemsHost="True" Margin="0,4,0,8"/>
                             </ItemsPanelTemplate>
                         </ListBox.ItemsPanel>
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="Padding" Value="0"/>
-                                <Setter Property="Margin" Value="0,0,16,16"/>
+                                <Setter Property="Margin" Value="6,6,10,10"/>
                                 <Setter Property="Cursor" Value="Hand"/>
                                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="CardBd" Width="344" Background="{DynamicResource ElevatedBrush}"
-                                                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                                                    CornerRadius="{StaticResource RadiusCard}" Padding="20,18">
-                                                <ContentPresenter/>
-                                            </Border>
+                                            <Grid>
+                                                <Border x:Name="CardBd" Width="320" Background="{DynamicResource GlassBrush}"
+                                                        BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                                                        CornerRadius="{StaticResource RadiusCard}" Padding="18,16,18,14"
+                                                        Effect="{DynamicResource ShadowCard}" RenderTransformOrigin="0.5,0.5">
+                                                    <Border.RenderTransform>
+                                                        <TranslateTransform x:Name="Lift" Y="0"/>
+                                                    </Border.RenderTransform>
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <!-- Selected: gradient hairline ring -->
+                                                <Border x:Name="SelRing" Width="320" CornerRadius="{StaticResource RadiusCard}" BorderThickness="1.5"
+                                                        BorderBrush="{DynamicResource AccentGradientLineBrush}" IsHitTestVisible="False" Visibility="Collapsed"
+                                                        RenderTransform="{Binding RenderTransform, ElementName=CardBd}"/>
+                                            </Grid>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="CardBd" Property="Background" Value="{DynamicResource ElevatedHoverBrush}"/>
-                                                    <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+                                                    <Trigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="-2" Duration="{StaticResource MotionFast}"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.EnterActions>
+                                                    <Trigger.ExitActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="0" Duration="{StaticResource MotionBase}"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.ExitActions>
+                                                    <Setter TargetName="CardBd" Property="Background" Value="{DynamicResource GlassHoverBrush}"/>
+                                                    <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource GlassBorderHoverBrush}"/>
+                                                    <Setter TargetName="CardBd" Property="Effect" Value="{DynamicResource ShadowCardHover}"/>
                                                 </Trigger>
                                                 <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource AccentLineBrush}"/>
-                                                    <Setter TargetName="CardBd" Property="Background" Value="{DynamicResource ElevatedHoverBrush}"/>
+                                                    <Setter TargetName="SelRing" Property="Visibility" Value="Visible"/>
+                                                    <Setter TargetName="CardBd" Property="Background" Value="{DynamicResource GlassHoverBrush}"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -556,37 +672,61 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel>
-                                    <!-- Status dot + name + status pill -->
-                                    <DockPanel Margin="0,0,0,6">
-                                        <Border DockPanel.Dock="Right" Background="{Binding BadgeBackground}" CornerRadius="{StaticResource RadiusPill}" Padding="10,2" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding DotBrush}"/>
-                                        </Border>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <!-- Status dot: glows lime while the endpoint is online -->
-                                            <Ellipse Width="9" Height="9" VerticalAlignment="Center" Margin="0,0,10,0">
-                                                <Ellipse.Style>
-                                                    <Style TargetType="Ellipse">
-                                                        <Setter Property="Fill" Value="{Binding DotBrush}"/>
+                                    <!-- OS tile + name + address + status chip -->
+                                    <DockPanel Margin="0,0,0,12">
+                                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="14" Background="{DynamicResource AccentGradientSoftBrush}"
+                                                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top"
+                                                ToolTip="{Binding OsTag}">
+                                            <Path Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  Width="19" Height="19" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Path.Style>
+                                                    <Style TargetType="Path">
+                                                        <Setter Property="Data" Value="{StaticResource GeoWindows}"/>
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsOnline}" Value="True">
-                                                                <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
-                                                                <Setter Property="Effect" Value="{DynamicResource AccentGlowSoft}"/>
-                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding OsGlyph}" Value="LNX"><Setter Property="Data" Value="{StaticResource GeoServer}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding OsGlyph}" Value="NAS"><Setter Property="Data" Value="{StaticResource GeoServer}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding OsGlyph}" Value="HA"><Setter Property="Data" Value="{StaticResource GeoHome}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding OsGlyph}" Value="WEB"><Setter Property="Data" Value="{StaticResource GeoGlobe}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding OsGlyph}" Value="RDP"><Setter Property="Data" Value="{StaticResource GeoDesktop}"/></DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
-                                                </Ellipse.Style>
-                                            </Ellipse>
-                                            <TextBlock Text="{Binding DisplayTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="196"/>
+                                                </Path.Style>
+                                            </Path>
+                                        </Border>
+                                        <!-- Status chip with a live dot (soft pulsing halo while online) -->
+                                        <Border DockPanel.Dock="Right" Background="{Binding BadgeBackground}" CornerRadius="{StaticResource RadiusPill}" Padding="8,3,10,3"
+                                                VerticalAlignment="Top" Margin="8,2,0,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Grid Width="12" Height="12" Margin="0,0,5,0" VerticalAlignment="Center">
+                                                    <Ellipse Fill="{Binding DotBrush}" Width="12" Height="12">
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource LiveHalo}">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsOnline}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding DotBrush}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding DisplayTitle}" ToolTip="{Binding DisplayTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <!-- Address: full width so "laptop-test · 192.168.1.140:7443" is not cut off -->
+                                            <TextBlock Text="{Binding AddressLine}" ToolTip="{Binding AddressToolTip}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeSmall}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
                                         </StackPanel>
                                     </DockPanel>
 
-                                    <!-- Address: full card width so "laptop-test · 192.168.1.140:7443" is not cut off -->
-                                    <TextBlock Text="{Binding AddressLine}" ToolTip="{Binding AddressToolTip}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeSmall}"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="19,0,0,4"/>
-
                                     <!-- Last seen / uptime, "IP auto-updates" (connects by IP, computer name known), OS -->
-                                    <DockPanel Margin="19,0,0,16">
-                                        <Border DockPanel.Dock="Right" Background="Transparent" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                                    <DockPanel Margin="0,0,0,14">
+                                        <Border DockPanel.Dock="Right" Background="{DynamicResource GlassBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
                                                 CornerRadius="{StaticResource RadiusPill}" Padding="8,1" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="{Binding OsGlyph}" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="Bold" Margin="0,0,5,0" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
@@ -609,44 +749,80 @@
                                         <TextBlock Text="{Binding HealthLine}" Style="{StaticResource MetaText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                     </DockPanel>
 
-                                    <!-- CPU / RAM -->
-                                    <Grid Margin="0,0,0,16">
+                                    <!-- CPU / RAM: thin gradient bars, mono values -->
+                                    <Grid Margin="0,0,0,14">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="20"/>
+                                            <ColumnDefinition Width="18"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <DockPanel Margin="0,0,0,6">
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CpuLabel}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}" FontWeight="SemiBold"/>
-                                                <TextBlock Text="CPU" Style="{StaticResource MetaText}"/>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CpuLabel}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="CPU" Style="{StaticResource MetaText}" FontWeight="SemiBold"/>
                                             </DockPanel>
                                             <ProgressBar Style="{StaticResource ThinProgressBar}" Value="{Binding CpuPercent, Mode=OneWay}"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <DockPanel Margin="0,0,0,6">
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding RamLabel}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}" FontWeight="SemiBold"/>
-                                                <TextBlock Text="RAM" Style="{StaticResource MetaText}"/>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding RamLabel}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="RAM" Style="{StaticResource MetaText}" FontWeight="SemiBold"/>
                                             </DockPanel>
-                                            <ProgressBar Style="{StaticResource ThinProgressBar}" Foreground="{DynamicResource IndigoBrush}" Value="{Binding RamPercent, Mode=OneWay}"/>
+                                            <ProgressBar Style="{StaticResource ThinProgressBar}" Foreground="{DynamicResource RamGradientBrush}" Value="{Binding RamPercent, Mode=OneWay}"/>
                                         </StackPanel>
                                     </Grid>
 
-                                    <!-- Actions -->
-                                    <Border x:Name="QuickActionsBar" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Button Content="{Binding ConnectActionText}" Style="{StaticResource PrimaryButton}" MinHeight="30" Padding="14,2" Margin="0,0,8,0" Tag="{Binding}" Click="OnCardConnectClick"/>
-                                            <Button Content="Shell" Style="{StaticResource SubtleButton}" MinHeight="30" Padding="9,2" Margin="0,0,2,0" Tag="{Binding}" Click="OnCardTerminalClick"/>
-                                            <Button Content="Wake" Style="{StaticResource SubtleButton}" MinHeight="30" Padding="9,2" Margin="0,0,2,0" Tag="{Binding}" Click="OnCardWakeClick"/>
-                                            <Button Content="Restart" Style="{StaticResource SubtleButton}" MinHeight="30" Padding="9,2" Margin="0,0,2,0" Tag="{Binding}" Click="OnCardRestartClick"/>
-                                            <Button Content="Edit" Style="{StaticResource SubtleButton}" MinHeight="30" Padding="9,2" Tag="{Binding}" Click="OnCardEditClick"/>
+                                    <!-- Actions: Connect is the gradient primary; the rest brighten when the tile is hovered -->
+                                    <DockPanel x:Name="QuickActionsBar">
+                                        <Button DockPanel.Dock="Left" Content="{Binding ConnectActionText}" Style="{StaticResource PrimaryButton}" MinHeight="32" Height="32" Padding="16,0" Margin="0,0,8,0" Tag="{Binding}" Click="OnCardConnectClick"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <StackPanel.Style>
+                                                <Style TargetType="StackPanel">
+                                                    <Setter Property="Opacity" Value="0.6"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                            <Setter Property="Opacity" Value="1"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                            <Setter Property="Opacity" Value="1"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </StackPanel.Style>
+                                            <Button Content="Shell" Style="{StaticResource SmallPillButton}" Padding="10,0" Height="30" Margin="0,0,4,0" Tag="{Binding}" Click="OnCardTerminalClick"/>
+                                            <Button Content="Wake" Style="{StaticResource SmallPillButton}" Padding="10,0" Height="30" Margin="0,0,4,0" Tag="{Binding}" Click="OnCardWakeClick"/>
+                                            <Button Content="Restart" Style="{StaticResource SmallPillButton}" Padding="10,0" Height="30" Margin="0,0,4,0" Tag="{Binding}" Click="OnCardRestartClick"/>
+                                            <Button Style="{StaticResource SmallPillButton}" Padding="0" Width="30" Height="30" Tag="{Binding}" Click="OnCardEditClick" ToolTip="Edit">
+                                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSettings}" Width="13" Height="13"/>
+                                            </Button>
                                         </StackPanel>
-                                    </Border>
+                                    </DockPanel>
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                </DockPanel>
+
+                    <!-- Audit log: glass panel with level chips; collapsible so the tiles get the room -->
+                    <Border Grid.Row="3" Style="{StaticResource GlassPanel}" Padding="16,10,10,8" Margin="0,12,0,0">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="Clear" Style="{StaticResource SmallPillButton}" Margin="0,0,6,0" Click="OnClearActivityLogClick"/>
+                                    <ToggleButton x:Name="FleetAuditToggle" Style="{StaticResource DisclosureToggle}" Width="30" Padding="10,0" IsChecked="True" ToolTip="Show or hide the audit log"
+                                                  Checked="OnFleetAuditToggled" Unchecked="OnFleetAuditToggled">
+                                        <Path x:Name="FleetAuditChevron" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronDown}" Width="10" Height="10" RenderTransformOrigin="0.5,0.5"/>
+                                    </ToggleButton>
+                                </StackPanel>
+                                <Path DockPanel.Dock="Left" Data="{StaticResource GeoShield}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7" StrokeLineJoin="Round"
+                                      Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Text="Central hub audit log" Style="{StaticResource SectionTitle}" FontSize="{StaticResource FontSizeSubtitle}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ListBox x:Name="FleetActivityList" Height="112" Margin="0,8,0,0" ItemContainerStyle="{StaticResource FeedItem}"
+                                     ItemTemplate="{StaticResource ActivityRowTemplate}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                        </DockPanel>
+                    </Border>
+                </Grid>
 
                 <!-- ==================== 2. REMOTE DESKTOP ==================== -->
                 <DockPanel x:Name="DesktopPanel" Visibility="Collapsed">
@@ -991,35 +1167,42 @@
 
             </Grid>
 
-            <!-- ==================== LIVE CONSOLE DRAWER ==================== -->
+            <!-- ==================== LIVE CONSOLE DRAWER (glass panel docked under the pages) ==================== -->
             <GridSplitter x:Name="ConsoleSplitter" Grid.Row="1" Style="{StaticResource DrawerSplitter}" ResizeDirection="Rows"
                           ResizeBehavior="PreviousAndNext" Visibility="Collapsed" DragCompleted="OnConsoleSplitterDragCompleted"/>
-            <Border x:Name="ConsoleDrawer" Grid.Row="2" Background="{DynamicResource SurfaceLayerBrush}" Visibility="Collapsed">
+            <Border x:Name="ConsoleDrawer" Grid.Row="2" Visibility="Collapsed" Margin="24,0,24,16" Padding="0"
+                    Background="{DynamicResource GlassRailBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusPanel}" Effect="{DynamicResource ShadowRail}">
                 <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="16,8,12,6">
+                    <DockPanel DockPanel.Dock="Top" Margin="16,10,10,8">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBox x:Name="ConsoleSearchBox" Style="{StaticResource SearchBox}" Tag="Filter lines" Width="200" Height="28" MinHeight="28" Margin="0,0,8,0"
+                            <TextBox x:Name="ConsoleSearchBox" Style="{StaticResource SearchBox}" Tag="Filter lines" Width="200" Height="30" MinHeight="30" Margin="0,0,8,0"
                                      TextChanged="OnConsoleSearchChanged"/>
-                            <Button Style="{StaticResource SubtleButton}" ToolTip="Copy the visible lines" Click="OnConsoleCopyClick">
+                            <Button Style="{StaticResource SmallPillButton}" Margin="0,0,4,0" ToolTip="Copy the visible lines" Click="OnConsoleCopyClick">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoCopy}" Width="12" Height="12" Margin="0,0,6,0"/>
                                     <TextBlock Text="Copy" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource SubtleButton}" ToolTip="Clear the console" Click="OnConsoleClearClick">
+                            <Button Style="{StaticResource SmallPillButton}" Margin="0,0,4,0" ToolTip="Clear the console" Click="OnConsoleClearClick">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoTrash}" Width="12" Height="12" Margin="0,0,6,0"/>
                                     <TextBlock Text="Clear" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource SubtleButton}" Padding="6,0" Width="28" ToolTip="Hide the console" Click="OnToggleConsoleClick">
-                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronDown}" Width="12" Height="12"/>
+                            <Button Style="{StaticResource SmallPillButton}" Padding="0" Width="30" ToolTip="Hide the console" Click="OnToggleConsoleClick">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronDown}" Width="11" Height="11"/>
                             </Button>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Ellipse Style="{StaticResource StatusDot}" Fill="{DynamicResource OkBrush}" Margin="0,0,8,0" ToolTip="Live"/>
-                            <TextBlock Text="Live console" Style="{StaticResource SectionTitle}" FontSize="{StaticResource FontSizeBody}" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="ConsoleCountText" Text="0 lines" Style="{StaticResource MetaText}" VerticalAlignment="Center" Margin="10,0,16,0"/>
+                            <Grid Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Live">
+                                <Ellipse Style="{StaticResource LiveHalo}" Width="14" Height="14" Fill="{DynamicResource OkBrush}"/>
+                                <Ellipse Style="{StaticResource StatusDot}" Fill="{DynamicResource OkBrush}" HorizontalAlignment="Center"/>
+                            </Grid>
+                            <TextBlock Text="Live console" Style="{StaticResource SectionTitle}" FontSize="{StaticResource FontSizeSubtitle}" VerticalAlignment="Center"/>
+                            <Border Style="{StaticResource Pill}" Padding="8,1" Margin="10,0,14,0">
+                                <TextBlock x:Name="ConsoleCountText" Text="0 lines" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </Border>
                             <RadioButton x:Name="ConsoleFilterAll" Content="All" Tag="All" GroupName="ConsoleSource" Style="{StaticResource ChipRadio}" IsChecked="True" Checked="OnConsoleFilterChanged"/>
                             <RadioButton x:Name="ConsoleFilterActivity" Content="Activity" Tag="Activity" GroupName="ConsoleSource" Style="{StaticResource ChipRadio}" Checked="OnConsoleFilterChanged"/>
                             <RadioButton x:Name="ConsoleFilterDeploy" Content="Deploy" Tag="Deploy" GroupName="ConsoleSource" Style="{StaticResource ChipRadio}" Checked="OnConsoleFilterChanged"/>
@@ -1027,16 +1210,24 @@
                             <RadioButton x:Name="ConsoleFilterAlerts" Content="Alerts" Tag="Alerts" GroupName="ConsoleSource" Style="{StaticResource ChipRadio}" Checked="OnConsoleFilterChanged"/>
                         </StackPanel>
                     </DockPanel>
-                    <ListBox x:Name="ConsoleList" Margin="8,0,8,8" Background="{DynamicResource SunkenBrush}" BorderThickness="1" Padding="4"
+                    <ListBox x:Name="ConsoleList" Margin="10,0,10,10" Background="{DynamicResource SunkenBrush}" BorderThickness="0" Padding="6"
                              ItemContainerStyle="{StaticResource FeedItem}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeSmall}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="{Binding TimeText}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,12,0"/>
-                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Source}" Foreground="{Binding ToneBrush}" Width="64" Margin="0,0,8,0"/>
-                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Category}" Foreground="{DynamicResource TextSecondaryBrush}" MaxWidth="160" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
-                                    <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Message}"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding TimeText}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <!-- Level / source chip tinted by the entry's tone -->
+                                    <Border DockPanel.Dock="Left" Width="74" Margin="0,0,10,0" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                        <Border CornerRadius="{StaticResource RadiusPill}" Padding="8,1" HorizontalAlignment="Left">
+                                            <Border.Background>
+                                                <SolidColorBrush Color="{Binding ToneBrush.Color}" Opacity="0.14"/>
+                                            </Border.Background>
+                                            <TextBlock Text="{Binding Source}" Foreground="{Binding ToneBrush}" FontSize="10.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        </Border>
+                                    </Border>
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Category}" Foreground="{DynamicResource TextSecondaryBrush}" MaxWidth="160" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Message}" VerticalAlignment="Center"/>
                                 </DockPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

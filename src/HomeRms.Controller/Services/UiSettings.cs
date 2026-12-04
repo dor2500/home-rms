@@ -10,7 +10,7 @@ public sealed class UiSettings
     public bool ConsoleOpen { get; set; }
     public double ConsoleHeight { get; set; } = 220;
     public string ConsoleFilter { get; set; } = "All";
-    public bool SidebarCollapsed { get; set; }
+    public bool SidebarCollapsed { get; set; } = true;
     /// <summary>Active UI theme: "Dark" (default) or "Light".</summary>
     public string Theme { get; set; } = "Dark";
     /// <summary>UI language: "auto" (follow Windows, default), "en" or "he".</summary>
@@ -48,8 +48,12 @@ public sealed class UiSettings
         return new UiSettings();
     }
 
+    /// <summary>Screenshot runs: never write overrides (--lang / --theme) back to disk.</summary>
+    public static bool ReadOnly { get; set; }
+
     public void Save()
     {
+        if (ReadOnly) return;
         try
         {
             AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));

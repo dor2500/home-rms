@@ -72,7 +72,7 @@ public partial class MainWindow : Window
         catch { /* surfaced on connect if missing */ }
 
         // Screenshot runs decorate the list with sample data: never write it back to machines.json.
-        if (IsScreenshotRun) MachineStore.ReadOnly = true;
+        if (IsScreenshotRun) { MachineStore.ReadOnly = true; UiSettings.ReadOnly = true; }
         foreach (var m in MachineStore.Load())
             _machines.Add(m);
 
@@ -87,20 +87,13 @@ public partial class MainWindow : Window
 
         _centralHub = new CentralHubService(() => _machines, ProbeAllMachinesAsync, AddActivity, _agentless, _ssh, _alerts);
         _centralHub.Start();
-        if (HubRelayStatusText is not null)
-        {
-            HubRelayStatusText.Text = _centralHub.IsRunning ? L.T("Hub relay :{0}", _centralHub.Port) : L.T("Hub standby");
-            HubRelayStatusText.ToolTip = _centralHub.AuthRequired
-                ? L.T("Mobile web app relay. Sign-in required: hub access key (Server & PKI) or 2FA code.")
-                : L.T("Mobile web app relay. WARNING: sign-in is turned off (Server & PKI).");
-        }
-        if (HubRelayDot is not null)
-            HubRelayDot.Fill = (Brush)FindResource(_centralHub.IsRunning ? "OkBrush" : "WarnBrush");
+        UpdateHubRelayChip(); // MainWindow.Aurora.cs (re-run after the language is applied)
 
         InitializeOverhaulServices();
         InitializeFeatureViews();
         InitializeEndpointLocator(); // MainWindow.Locator.cs: follow endpoints whose IP changes
         InitializeShell(); // MainWindow.Shell.cs: live console, sidebar state, nav badges, transitions
+        InitializeAurora(); // MainWindow.Aurora.cs: command palette, theme toggle, rail hover, fleet sections
         InitializeRemoteInput(); // MainWindow.RemoteInput.cs: release held keys on focus loss, "Keys" menu
         UpdateDynamicTabVisibility(SelectedMachine);
 
@@ -719,6 +712,12 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 FocusLockInput();
             }
+            return;
+        }
+        if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control && !_isFullScreen && !ScreenImage.IsKeyboardFocusWithin)
+        {
+            e.Handled = true;
+            FocusCommandPalette(); // MainWindow.Aurora.cs
             return;
         }
         if (e.Key == Key.Oem3 && Keyboard.Modifiers == ModifierKeys.Control)
