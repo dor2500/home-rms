@@ -58,6 +58,33 @@
     }, h('span', { text: other === 'he' ? 'עברית' : 'English' }));
   }
 
+  // ---------------- Theme (Aurora Glass dark by default, Aurora Light on request; remembered) ----------------
+  const THEME_KEY = 'homerms.theme';
+  let theme = 'dark';
+  try { theme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { /* storage blocked */ }
+  function applyTheme() {
+    document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F6FB' : '#0B1020');
+  }
+  applyTheme();
+  /** Sun / moon button that flips between Aurora dark and Aurora Light. */
+  function themeToggle(cls = '') {
+    const label = () => (theme === 'light' ? 'Dark theme' : 'Light theme');
+    const b = h('button', { type: 'button', class: 'btn icon theme-toggle ' + cls, title: label(), 'aria-label': label() }, icon(theme === 'light' ? 'moon' : 'sun'));
+    b.addEventListener('click', () => {
+      theme = theme === 'light' ? 'dark' : 'light';
+      try { localStorage.setItem(THEME_KEY, theme); } catch { /* ignore */ }
+      applyTheme();
+      for (const t of document.querySelectorAll('.theme-toggle')) {
+        t.replaceChildren(icon(theme === 'light' ? 'moon' : 'sun'));
+        t.title = tr(label());
+        t.setAttribute('aria-label', tr(label()));
+      }
+    });
+    return b;
+  }
+
   const ICONS = {
     home: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
     server: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
@@ -78,6 +105,22 @@
     search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',
     signout: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
     play: 'M7 5l12 7-12 7z',
+    sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+    moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+    monitor: 'M3 5h18v11H3zM8 20h8M12 16v4',
+    pulse: 'M3 12h4l3-7 4 14 3-7h4',
+    offline: 'M3 3l18 18M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 4.2-2.6M19 12.9a10 10 0 0 0-2.4-1.7M2 8.8a15 15 0 0 1 4.2-2.6M12 20h.01',
+    cpu: 'M7 7h10v10H7zM10 10h4v4h-4zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3',
+    memory: 'M3 8h18v9H3zM7 8V5M12 8V5M17 8V5M7 12h2M11 12h2M15 12h2M6 17v2M18 17v2',
+    bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+    disk: 'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+    network: 'M12 3v6M5 21v-4h14v4M12 9v8M5 17v-2h14v2M9 3h6v6H9z',
+    shield: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z',
+    terminal: 'M4 5h16v14H4zM8 10l3 2-3 2M13 15h3',
+    linux: 'M12 3c-2 0-3.2 1.8-3.2 4.2 0 1.7-.8 2.8-2 4.5C5.6 13.4 5 15 5.4 16.6 6 19 8.6 21 12 21s6-2 6.6-4.4c.4-1.6-.2-3.2-1.4-4.9-1.2-1.7-2-2.8-2-4.5C15.2 4.8 14 3 12 3zM10.5 8h.01M13.5 8h.01',
+    windows: 'M3 5.5l7.5-1v7H3zM12.5 4.2L21 3v8.5h-8.5zM3 12.5h7.5v7L3 18.5zM12.5 12.5H21V21l-8.5-1.2z',
+    clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+    globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.7 3.5 5.7 3.5 9s-1 6.3-3.5 9c-2.5-2.7-3.5-5.7-3.5-9s1-6.3 3.5-9z',
   };
   function icon(name) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -224,14 +267,16 @@
     };
     code.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
     clear(app).appendChild(h('div', { class: 'signin' },
-      h('div', { class: 'panel' },
-        h('div', { class: 'brand' }, h('div', { class: 'logo' }, icon('home')), h('div', { class: 'grow' }, 'Home RMS', h('small', { text: 'Web console' })), langToggle('small')),
+      h('main', { class: 'panel' },
+        h('div', { class: 'brand' }, h('div', { class: 'logo' }, icon('home')), h('div', { class: 'grow' }, 'Home RMS', h('small', { text: 'Web console' })),
+          h('div', { class: 'row' }, themeToggle('small'), langToggle('small'))),
         h('h1', { text: 'Sign in' }),
-        h('div', { class: 'muted', text: message || 'Enter the hub access key (Controller: About / Server & PKI) or a 6-digit 2FA or backup code.' }),
+        h('div', { class: 'lead', text: message || 'Enter the hub access key (Controller: About / Server & PKI) or a 6-digit 2FA or backup code.' }),
         code,
         h('label', { class: 'check' }, remember, 'Keep me signed in on this device'),
         err,
-        btn('Sign in', submit, { cls: 'primary' }))));
+        btn('Sign in', submit, { cls: 'primary' }),
+        h('div', { class: 'fine' }, icon('shield'), h('span', { text: 'Your home, your consent' })))));
     code.focus();
   }
 
@@ -250,32 +295,46 @@
   function layout(title, sub, actions) {
     const r = parseRoute();
     const nav = [['overview', 'Overview', 'home'], ['endpoints', 'Endpoints', 'server'], ['deploy', 'Deploy', 'deploy']];
+    const isActive = v => r.view === v || (v === 'endpoints' && r.view === 'e');
     const navItem = ([v, label, ic]) => h('a', {
-      class: 'item' + (r.view === v || (v === 'endpoints' && r.view === 'e') ? ' active' : ''), href: '#/' + v,
+      class: 'item' + (isActive(v) ? ' active' : ''), href: '#/' + v, 'aria-current': isActive(v) ? 'page' : null,
     }, icon(ic), label);
     const content = h('section', { class: 'content' });
     clear(app).appendChild(h('div', { class: 'shell' },
-      h('aside', { class: 'nav' },
+      h('aside', { class: 'nav', 'aria-label': 'Navigation' },
         h('div', { class: 'brand' }, h('div', { class: 'logo' }, icon('home')), h('div', null, 'Home RMS', h('small', { text: 'Web console' }))),
+        h('div', { class: 'section', text: 'Navigation' }),
         nav.map(navItem),
         h('div', { class: 'foot' },
-          h('div', { class: 'ellipsis', text: state.overview ? `Hub ${state.overview.hub.machine}:${state.overview.hub.port}` : 'Central Hub' }),
-          h('div', { class: 'ellipsis faint mono', text: state.overview ? state.overview.operator : '' }),
-          h('div', { class: 'row' }, btn('Sign out', signOut, { icon: 'signout' }), langToggle()))),
+          h('div', { class: 'hub' }, h('span', { class: 'dot on' }), h('span', { class: 'ellipsis hub-name', text: hubLabel() })),
+          h('div', { class: 'ellipsis faint mono hub-operator', text: state.overview ? state.overview.operator : '' }),
+          h('div', { class: 'row' }, btn('Sign out', signOut, { icon: 'signout' }), themeToggle(), langToggle()))),
       h('main', { class: 'main' },
         h('header', { class: 'topbar' },
-          h('div', { class: 'grow' }, h('h1', { text: title }), sub ? h('div', { class: 'sub', text: sub }) : null),
-          actions || null),
+          h('div', { class: 'head-text' },
+            h('a', { class: 'logo only-mobile', href: '#/overview', 'aria-label': 'Overview' }, icon('home')),
+            h('div', null, h('h1', { text: title, dir: 'auto' }), sub ? h('div', { class: 'sub', text: sub }) : null)),
+          h('div', { class: 'tools only-mobile' }, themeToggle('small'), langToggle('small')),
+          actions ? h('div', { class: 'actions' }, actions) : null),
         content),
-      h('nav', { class: 'tabbar' },
-        nav.map(([v, label, ic]) => h('a', { href: '#/' + v, class: r.view === v || (v === 'endpoints' && r.view === 'e') ? 'active' : '' }, icon(ic), label)),
-        h('a', { href: '#/overview', onclick: e => { e.preventDefault(); signOut(); } }, icon('signout'), 'Sign out'))));
+      h('nav', { class: 'tabbar', 'aria-label': 'Navigation' },
+        nav.map(([v, label, ic]) => h('a', { href: '#/' + v, class: isActive(v) ? 'active' : '', 'aria-current': isActive(v) ? 'page' : null }, icon(ic), h('span', { text: label }))),
+        h('a', { href: '#/overview', onclick: e => { e.preventDefault(); signOut(); } }, icon('signout'), h('span', { text: 'Sign out' })))));
     return content;
+  }
+  function hubLabel() { return state.overview ? `Hub ${state.overview.hub.machine}:${state.overview.hub.port}` : 'Central Hub'; }
+  /** The rail footer is drawn before the first overview arrives; fill in the hub name once it does. */
+  function refreshHubLabel() {
+    const n = document.querySelector('.nav .hub-name');
+    if (n) n.textContent = tr(hubLabel());
+    const o = document.querySelector('.nav .hub-operator');
+    if (o && state.overview) o.textContent = state.overview.operator;
   }
 
   function route() {
     if (!state.authed) return renderSignIn();
     runCleanups();
+    if (!state.overview) api('/api/v2/overview').then(o => { state.overview = o; refreshHubLabel(); }).catch(() => { /* shown by the view */ });
     const r = parseRoute();
     if (r.view === 'endpoints') return viewEndpoints();
     if (r.view === 'e' && r.id) return viewEndpoint(r.id, r.tab || 'telemetry');
@@ -326,39 +385,45 @@
 
     const render = async () => {
       let o;
-      try { o = await api('/api/v2/overview'); state.overview = o; }
+      try { o = await api('/api/v2/overview'); state.overview = o; refreshHubLabel(); }
       catch (e) { clear(body).appendChild(errorBox(e)); return; }
-      const stat = (label, value, extra) => h('div', { class: 'panel stat' }, h('div', { class: 'label', text: label }), h('div', { class: 'value' }, value), extra || null);
+      const stat = (label, ic, tone, value, extra) => h('div', { class: 'panel stat' },
+        h('div', { class: 'top' }, h('div', { class: 'label', text: label }), h('span', { class: 'tile ' + tone }, icon(ic))),
+        h('div', { class: 'value' }, value), extra || null);
       const alerts = o.alerts.items;
+      const sevClass = s => (s === 'CRITICAL' ? 'err' : s === 'WARNING' ? 'warn' : 'info');
       clear(body).append(
         h('div', { class: 'stats' },
-          stat('Endpoints online', [String(o.endpoints.online), h('small', { text: ` / ${o.endpoints.total}` })]),
-          stat('Offline', String(o.endpoints.offline)),
-          stat('Agents', [String(o.endpoints.agents), h('small', { text: o.endpoints.linux ? ` (${o.endpoints.linux} Linux)` : '' })]),
-          stat('Fleet CPU', [`${o.fleet.cpu}`, h('small', { text: '%' })], meter(o.fleet.cpu)),
-          stat('Fleet RAM', [`${o.fleet.ram}`, h('small', { text: '%' })], meter(o.fleet.ram)),
-          stat('Unread alerts', String(o.alerts.unread))),
+          stat('Endpoints online', 'pulse', '', [String(o.endpoints.online), h('small', { text: ` / ${o.endpoints.total}` })]),
+          stat('Offline', 'offline', o.endpoints.offline ? 'warn' : 'dim', String(o.endpoints.offline)),
+          stat('Agents', 'server', 'violet', [String(o.endpoints.agents), h('small', { text: o.endpoints.linux ? ` (${o.endpoints.linux} Linux)` : '' })]),
+          stat('Fleet CPU', 'cpu', 'info', [`${o.fleet.cpu}`, h('small', { text: '%' })], meter(o.fleet.cpu)),
+          stat('Fleet RAM', 'memory', 'violet', [`${o.fleet.ram}`, h('small', { text: '%' })], meter(o.fleet.ram)),
+          stat('Unread alerts', 'bell', o.alerts.unread ? 'err' : 'dim', String(o.alerts.unread))),
         h('div', { class: 'cols' },
           h('div', { class: 'panel' },
-            h('div', { class: 'head' }, h('h2', { class: 'grow', text: 'Alerts' }),
+            h('div', { class: 'head' }, icon('bell'), h('h2', { class: 'grow', text: 'Alerts' }),
               alerts.length ? btn('Acknowledge all', async () => {
                 try { await api('/api/v2/alerts/ack', { method: 'POST', body: {} }); render(); } catch (e) { toast(e.message, 'err'); }
               }, { cls: 'small' }) : null),
             h('div', { class: 'body flush' }, alerts.length === 0
               ? h('div', { class: 'empty', text: 'No alerts. All quiet.' })
               : alerts.map(a => h('div', { class: 'alert-item' + (a.acknowledged ? ' read' : '') },
-                h('span', { class: 'badge ' + (a.severity === 'CRITICAL' ? 'err' : a.severity === 'WARNING' ? 'warn' : 'accent'), text: a.severity }),
+                h('span', { class: 'sev ' + sevClass(a.severity) }),
                 h('div', { class: 'grow' },
-                  h('div', null, h('strong', { text: a.title }), h('span', { class: 'muted', text: ` · ${a.endpoint}` })),
-                  h('div', { class: 'muted', text: a.detail })),
-                h('span', { class: 'faint nowrap', text: fmtAgo(a.time) }))))),
+                  h('div', { class: 't' }, h('strong', { text: a.title, dir: 'auto' }), h('span', { class: 'badge ' + (sevClass(a.severity) === 'info' ? 'accent' : sevClass(a.severity)), text: a.severity })),
+                  h('div', { class: 'd' }, h('span', { text: a.endpoint, dir: 'auto' }), ' · ', h('span', { text: a.detail, dir: 'auto' }))),
+                h('span', { class: 'when nowrap', text: fmtAgo(a.time) }))))),
           h('div', { class: 'panel' },
-            h('div', { class: 'head' }, h('h2', { text: 'Busiest endpoints' })),
+            h('div', { class: 'head' }, icon('cpu'), h('h2', { text: 'Busiest endpoints' })),
             h('div', { class: 'body flush' }, o.fleet.hottest.length === 0
               ? h('div', { class: 'empty', text: 'No live telemetry yet. Agents stream CPU / RAM while they are online and paired.' })
-              : h('div', { class: 'result-list' }, o.fleet.hottest.map(x => h('div', { class: 'item' },
-                h('a', { class: 'grow ellipsis', href: `#/e/${encodeURIComponent(x.id)}/telemetry`, text: x.name }),
-                h('span', { class: 'mono muted nowrap', text: `CPU ${x.cpu}% · RAM ${x.ram}%` }))))))));
+              : h('div', { class: 'result-list' }, o.fleet.hottest.map((x, i) => h('div', { class: 'item' },
+                h('span', { class: 'rank', text: String(i + 1) }),
+                h('a', { class: 'grow ellipsis', href: `#/e/${encodeURIComponent(x.id)}/telemetry`, text: x.name, dir: 'auto' }),
+                h('div', { class: 'load' },
+                  h('span', { class: 'mono muted nowrap', text: `CPU ${x.cpu}% · RAM ${x.ram}%` }),
+                  meter(Math.max(x.cpu, x.ram))))))))));
     };
     await render();
     every(5000, render);
@@ -396,16 +461,19 @@
       const q = state.epFilter.text.trim().toLowerCase();
       return !q || [e.name, e.address, e.os, e.mode].some(v => String(v || '').toLowerCase().includes(q));
     };
-    const card = e => h('div', { class: 'panel ep' },
-      h('div', { class: 'title' }, statusDot(e),
-        h('a', { class: 'grow ellipsis', href: `#/e/${encodeURIComponent(e.id)}/${e.isAgent ? 'telemetry' : 'shell'}`, text: e.name, title: e.name }),
+    const card = e => h('div', { class: 'panel ep lift' + (e.online ? '' : ' off') },
+      h('div', { class: 'title' },
+        h('span', { class: 'tile ' + (e.online ? (e.osFamily === 'linux' ? 'warn' : e.osFamily === 'windows' ? '' : 'info') : 'dim') },
+          icon(e.osFamily === 'linux' ? 'linux' : e.osFamily === 'windows' ? 'windows' : e.kind === 'WebService' ? 'globe' : 'server'), statusDot(e)),
+        h('div', { class: 'grow' },
+          h('a', { class: 'ellipsis', href: `#/e/${encodeURIComponent(e.id)}/${e.isAgent ? 'telemetry' : 'shell'}`, text: e.name, title: e.name, dir: 'auto' }),
+          h('div', { class: 'mono faint ellipsis', text: e.address })),
         osBadge(e)),
       h('div', { class: 'meta' },
-        h('span', { class: 'mono ellipsis', text: e.address }),
-        h('span', { text: `${e.mode} · ${e.online ? (e.connected ? 'connected' : 'online') : 'offline'} · seen ${fmtAgo(e.lastSeen)}` })),
+        h('span', null, e.mode, ' · ', e.online ? (e.connected ? 'connected' : 'online') : 'offline', ' · ', 'Last seen', ' ', fmtAgo(e.lastSeen))),
       e.isAgent ? h('div', { class: 'bars' },
-        h('div', null, `CPU ${e.online ? e.cpu + '%' : '--'}`, meter(e.online ? e.cpu : 0)),
-        h('div', null, `RAM ${e.online ? e.ram + '%' : '--'}`, meter(e.online ? e.ram : 0))) : null,
+        h('div', null, h('div', { class: 'k' }, h('span', { text: 'CPU' }), h('b', { text: e.online ? e.cpu + '%' : '--' })), meter(e.online ? e.cpu : 0)),
+        h('div', null, h('div', { class: 'k' }, h('span', { text: 'RAM' }), h('b', { text: e.online ? e.ram + '%' : '--' })), meter(e.online ? e.ram : 0))) : null,
       h('div', { class: 'actions' },
         powerButtons(e, ['wake', 'restart', 'shutdown', 'sleep', 'lock'], false).map(b => { b.classList.add('small'); return b; }),
         e.caps.power.length === 0 ? h('span', { class: 'faint', text: 'No power actions for this endpoint type' }) : null));
@@ -426,13 +494,13 @@
 
   // ---------------- Endpoint detail ----------------
   const TABS = [
-    ['telemetry', 'Overview', c => c.telemetry],
-    ['shell', 'Shell', c => c.shell],
-    ['files', 'Files', c => c.files],
-    ['services', 'Services', c => c.services],
-    ['tasks', 'Scheduled tasks', c => c.tasks],
-    ['inventory', 'Processes & apps', c => c.inventory],
-    ['screen', 'Screen', c => c.screen],
+    ['telemetry', 'Overview', c => c.telemetry, 'pulse'],
+    ['shell', 'Shell', c => c.shell, 'terminal'],
+    ['files', 'Files', c => c.files, 'folder'],
+    ['services', 'Services', c => c.services, 'server'],
+    ['tasks', 'Scheduled tasks', c => c.tasks, 'clock'],
+    ['inventory', 'Processes & apps', c => c.inventory, 'cpu'],
+    ['screen', 'Screen', c => c.screen, 'monitor'],
   ];
 
   async function viewEndpoint(id, tab) {
@@ -445,9 +513,9 @@
     const actions = h('div', { class: 'row' },
       powerButtons(e, ['wake', 'restart', 'shutdown', 'sleep', 'lock', 'logoff', 'cancel'], false).map(b => { b.classList.add('small'); return b; }),
       e.caps.upgradeAll ? btn('Update all apps', () => upgradeAll(e), { cls: 'small', icon: 'deploy' }) : null);
-    const content = layout(e.name, `${e.address} · ${e.os} · ${e.mode} · ${e.online ? 'online' : 'offline'}`, actions);
-    content.appendChild(h('div', { class: 'tabs' }, tabs.map(([t, label]) =>
-      h('a', { href: `#/e/${encodeURIComponent(e.id)}/${t}`, class: t === tab ? 'active' : '', text: label }))));
+    const content = layout(e.name, `${e.address} · ${e.os} · ${e.mode} · ${tr(e.online ? 'online' : 'offline')}`, actions);
+    content.appendChild(h('nav', { class: 'tabs', 'aria-label': 'Sections' }, tabs.map(([t, label, , ic]) =>
+      h('a', { href: `#/e/${encodeURIComponent(e.id)}/${t}`, class: t === tab ? 'active' : '', 'aria-current': t === tab ? 'page' : null }, icon(ic), h('span', { text: label })))));
     const body = h('div', { class: 'stack' });
     content.appendChild(body);
     if (!e.online) body.appendChild(h('div', { class: 'note', text: 'This endpoint looks offline; requests may time out.' }));
@@ -469,6 +537,8 @@
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 100 40');
     svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('class', 'chart');
+    svg.setAttribute('aria-hidden', 'true');
     const vals = (values || []).slice(-120);
     if (vals.length > 1) {
       const top = max || Math.max(1, ...vals);
@@ -484,27 +554,32 @@
 
   async function tabTelemetry(e, body) {
     const sparks = h('div', { class: 'spark-grid' });
-    const info = h('div', { class: 'panel' }, h('div', { class: 'head' }, h('h2', { text: 'Agent' })), h('div', { class: 'body muted', text: 'Loading…' }));
-    const status = h('div', { class: 'muted' });
+    const info = h('div', { class: 'panel' }, h('div', { class: 'head' }, icon('shield'), h('h2', { text: 'Agent' })), h('div', { class: 'body muted', text: 'Loading…' }));
+    const statusText = h('span');
+    const liveDot = h('span', { class: 'dot' });
+    const status = h('div', { class: 'status-line' }, liveDot, statusText);
     body.append(status, sparks, info);
-    const card = (label, value, series, max) => h('div', { class: 'panel spark' },
-      h('div', { class: 'muted', text: label }), h('div', { class: 'v', text: value }), sparkline(series, max));
+    const card = (label, ic, tone, value, series, max) => h('div', { class: 'panel spark ' + tone },
+      h('div', { class: 'top' }, h('span', { class: 'muted', text: label }), h('span', { class: 'tile ' + ({ violet: 'violet', sky: 'info', amber: 'warn' }[tone] || '') }, icon(ic))),
+      h('div', { class: 'v' + (value.length > 8 ? ' long' : ''), text: value }), sparkline(series, max));
     const render = async () => {
       try {
         const t = await api(ep(e.id) + '/telemetry');
         if (!t.live && !(t.cpu && t.cpu.length)) {
-          status.textContent = tr(t.status || 'No live telemetry.');
+          statusText.textContent = tr(t.status || 'No live telemetry.');
+          liveDot.className = 'dot';
           clear(sparks);
           return;
         }
         const last = a => (a && a.length ? a[a.length - 1] : 0);
-        status.textContent = tr(`${t.status || 'Live'} · uptime ${fmtUptime(t.uptime)} · ${t.processes || '--'} processes · refreshed ${new Date().toLocaleTimeString()}`);
+        liveDot.className = 'dot on';
+        statusText.textContent = tr(`${t.status || 'Live'} · uptime ${fmtUptime(t.uptime)} · ${t.processes || '--'} processes · refreshed ${new Date().toLocaleTimeString()}`);
         clear(sparks).append(
-          card('CPU', `${last(t.cpu).toFixed(0)}%`, t.cpu, 100),
-          card('Memory', `${last(t.ram).toFixed(0)}%`, t.ram, 100),
-          card('Disk (fullest)', `${last(t.disk).toFixed(0)}%`, t.disk, 100),
-          card('Network', `${fmtRate(t.rx)} in · ${fmtRate(t.tx)} out`, t.net, 0));
-      } catch (err) { status.textContent = tr(err.message); }
+          card('CPU', 'cpu', '', `${last(t.cpu).toFixed(0)}%`, t.cpu, 100),
+          card('Memory', 'memory', 'violet', `${last(t.ram).toFixed(0)}%`, t.ram, 100),
+          card('Disk (fullest)', 'disk', 'amber', `${last(t.disk).toFixed(0)}%`, t.disk, 100),
+          card('Network', 'network', 'sky', `${fmtRate(t.rx)} in · ${fmtRate(t.tx)} out`, t.net, 0));
+      } catch (err) { statusText.textContent = tr(err.message); liveDot.className = 'dot'; }
     };
     await render();
     every(3000, render);
@@ -552,17 +627,21 @@
     }, { cls: 'primary', icon: 'play' });
     cmd.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); run.click(); } });
     const history = h('div', { class: 'chips' });
-    const drawHistory = () => clear(history).append(...state.shellHistory.map(c =>
-      h('button', { type: 'button', class: 'chip mono', text: c.length > 40 ? c.slice(0, 40) + '…' : c, title: c, onclick: () => { cmd.value = c; cmd.focus(); } })));
+    const drawHistory = () => clear(history).append(...(state.shellHistory.length ? state.shellHistory.map(c =>
+      h('button', { type: 'button', class: 'chip mono', text: c.length > 40 ? c.slice(0, 40) + '…' : c, title: c, onclick: () => { cmd.value = c; cmd.focus(); } }))
+      : [h('span', { class: 'faint', text: 'Commands you run appear here.' })]));
     const quick = (QUICK[shellName] || []).map(q => h('button', { type: 'button', class: 'chip mono', text: q, onclick: () => { cmd.value = q; run.click(); } }));
     body.append(
       h('div', { class: 'panel' },
-        h('div', { class: 'head' }, h('h2', { class: 'grow', text: `Run a ${shellName} command` }), h('span', { class: 'badge', text: shellName })),
+        h('div', { class: 'head' }, icon('terminal'), h('h2', { class: 'grow', text: `Run a ${shellName} command` }), h('span', { class: 'badge', text: shellName })),
         h('div', { class: 'body stack' },
           cmd,
-          h('div', { class: 'row spread' }, h('div', { class: 'chips' }, quick), h('div', { class: 'row' }, meta, run)),
-          history)),
-      out);
+          h('div', { class: 'row spread' }, h('span', { class: 'faint', text: 'Ctrl+Enter' }), run),
+          quick.length ? h('div', { class: 'stack gap-s' }, h('div', { class: 'section-title', text: 'Quick commands' }), h('div', { class: 'chips' }, quick)) : null,
+          h('div', { class: 'stack gap-s' }, h('div', { class: 'section-title', text: 'Recent' }), history))),
+      h('div', { class: 'panel terminal' },
+        h('div', { class: 'head' }, h('span', { class: 'lights', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'grow faint', text: 'Output' }), meta),
+        out));
     drawHistory();
     cmd.focus();
   }
@@ -808,7 +887,11 @@
   // ---- screen ----
   async function tabScreen(e, body) {
     const img = h('img', { class: 'screen-img hidden', alt: `Screen of ${e.name}` });
-    const status = h('span', { class: 'muted', text: 'Snapshots are periodic JPEG frames (no remote control). The device may ask its user for consent first.' });
+    const status = h('span', { text: 'Snapshots are periodic JPEG frames (no remote control). The device may ask its user for consent first.' });
+    const liveDot = h('span', { class: 'dot' });
+    const placeholder = h('div', { class: 'screen-empty' }, h('span', { class: 'tile' }, icon('monitor')),
+      h('strong', { text: 'No snapshot yet' }), h('span', { text: 'Take a snapshot to see what is on the screen right now.' }));
+    const stage = h('div', { class: 'screen-stage' }, placeholder, img);
     const interval = h('select', { class: 'input', 'aria-label': 'Refresh interval' },
       [['3000', 'every 3 s'], ['5000', 'every 5 s'], ['10000', 'every 10 s']].map(([v, t]) => h('option', { value: v, text: t })));
     let timer = null;
@@ -825,23 +908,26 @@
         const url = URL.createObjectURL(blob);
         img.src = url;
         img.classList.remove('hidden');
+        placeholder.classList.add('hidden');
+        stage.classList.add('has-image');
         if (lastUrl) URL.revokeObjectURL(lastUrl);
         lastUrl = url;
         status.textContent = tr(`Snapshot ${new Date().toLocaleTimeString()} · ${fmtBytes(blob.size)}`);
       } catch (err) { status.textContent = tr(err.message); stop(); }
       finally { busy = false; }
     };
-    const stop = () => { if (timer) clearInterval(timer); timer = null; toggle.querySelector('span').textContent = tr('Auto refresh'); };
+    const stop = () => { if (timer) clearInterval(timer); timer = null; liveDot.className = 'dot'; toggle.querySelector('span').textContent = tr('Auto refresh'); };
     const toggle = btn('Auto refresh', () => {
       if (timer) return stop();
       snap();
       timer = setInterval(() => { if (!document.hidden) snap(); }, Number(interval.value));
+      liveDot.className = 'dot on';
       toggle.querySelector('span').textContent = tr('Stop');
     }, { cls: 'small' });
     state.cleanups.push(() => { stop(); if (lastUrl) URL.revokeObjectURL(lastUrl); });
     body.appendChild(h('div', { class: 'panel' },
-      h('div', { class: 'head' }, btn('Snapshot', snap, { cls: 'small primary', icon: 'refresh' }), toggle, interval, status),
-      h('div', { class: 'body' }, img)));
+      h('div', { class: 'head' }, icon('monitor'), h('h2', { class: 'grow', text: 'Screen' }), btn('Snapshot', snap, { cls: 'small primary', icon: 'refresh' }), toggle, interval),
+      h('div', { class: 'body stack' }, h('div', { class: 'status-line' }, liveDot, status), stage)));
   }
 
   // ---------------- Deploy ----------------

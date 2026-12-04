@@ -17,6 +17,11 @@
     'Central Hub': 'השרת המרכזי (Hub)',
     'Hub {0}': 'Hub {0}',
     'Language': 'שפה',
+    'Navigation': 'ניווט',
+    'Sections': 'חלקים',
+    'Light theme': 'ערכת נושא בהירה',
+    'Dark theme': 'ערכת נושא כהה',
+    'Your home, your consent': 'הבית שלך, בהסכמה שלך',
 
     // ---- Sign-in
     'Access key or 2FA code': 'מפתח גישה או קוד אימות דו-שלבי',
@@ -47,6 +52,7 @@
     'Scan / probe': 'סרוק / בדוק',
     'CRITICAL': 'קריטי',
     'WARNING': 'אזהרה',
+    'INFO': 'מידע',
     ' ({0} Linux)': ' ({0} עם Linux)',
 
     // ---- Endpoints list
@@ -64,6 +70,10 @@
     'No endpoints saved yet. Add them in the Controller or run Scan LAN there.':
       'עדיין אין מחשבים שמורים. הוסף אותם בקונסולה או הרץ שם סריקת רשת.',
     'CPU {0}': 'CPU {0}',
+    'connected': 'בחיבור פעיל',
+    'online': 'מחובר',
+    'offline': 'מנותק',
+    'Last seen': 'נראה לאחרונה',
     'RAM {0}': 'RAM {0}',
 
     // ---- Endpoint page tabs
@@ -98,6 +108,10 @@
     'Snapshots are periodic JPEG frames (no remote control). The device may ask its user for consent first.':
       'צילומי המסך נשלחים מדי פעם כתמונות JPEG (ללא שליטה מרחוק). ייתכן שהמחשב יבקש קודם את אישור המשתמש.',
     'Screen of {0}': 'המסך של {0}',
+    'No snapshot yet': 'עדיין אין צילום מסך',
+    'Take a snapshot to see what is on the screen right now.': 'צלם את המסך כדי לראות מה מוצג בו כרגע.',
+    'every {0} s': 'כל {0} שנ׳',
+    'Snapshot {0} · {1}': 'צילום מסך {0} · {1}',
 
     // ---- Shell
     'Run': 'הרץ',
@@ -106,6 +120,12 @@
     'Run a {0} command': 'הרץ פקודת {0}',
     '{0} command or script (Ctrl+Enter to run)': 'פקודה או סקריפט {0} (Ctrl+Enter להרצה)',
     'Command': 'פקודה',
+    'Output': 'פלט',
+    'Quick commands': 'פקודות מהירות',
+    'Recent': 'אחרונות',
+    'Commands you run appear here.': 'הפקודות שתריץ יופיעו כאן.',
+    'Live': 'בזמן אמת',
+    '{0} · uptime {1} · {2} processes · refreshed {3}': '{0} · זמן פעילות {1} · {2} תהליכים · רוענן {3}',
 
     // ---- Files
     'Drive': 'כונן',
@@ -272,7 +292,8 @@
       if (m) {
         const order = [...p.k.matchAll(/\{(\d)\}/g)].map(x => Number(x[1]));
         const args = [];
-        order.forEach((n, i) => { args[n] = m[i + 1]; });
+        // A captured piece that is itself a known UI text ("Restart", "Live", "just now") is translated too.
+        order.forEach((n, i) => { args[n] = HE[m[i + 1]] !== undefined ? HE[m[i + 1]] : m[i + 1]; });
         return fill(HE[p.k], args);
       }
     }
