@@ -90,5 +90,9 @@
   "Downloading {0}… {1}%": "מוריד את {0}… {1}%",
   "Installing {0} and restarting…": "מתקין את {0} ומפעיל מחדש…",
   "today {0}": "היום {0}",
-  "never": "אף פעם"
+  "never": "אף פעם",
+  "Two-factor pairing": "צימוד דו-שלבי",
+  "Scan with your authenticator app": "סרוק באפליקציית האימות שלך",
+  "Copy authenticator URI": "העתק קישור לאפליקציית אימות",
+  "Regenerate secret": "צור סוד חדש"
 }

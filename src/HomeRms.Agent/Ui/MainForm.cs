@@ -14,12 +14,12 @@ namespace HomeRms.Agent.Ui;
 /// one-click stop), agent updates, and the live activity log. Closing it hides to the tray; the
 /// agent keeps running until "Exit agent" is chosen.
 /// </summary>
-internal sealed class MainForm : Form
+internal sealed class MainForm : AuroraForm
 {
     private readonly ActivityLog _log;
     private readonly Label _statusValue;
     private readonly Label _sessionTitle;
-    private readonly Label _sessionDetail;
+    private readonly WrapLabel _sessionDetail;
     private readonly RoundPanel _sessionCard;
     private readonly StatusOrb _sessionOrb;
     private readonly Panel _sessionText;
@@ -48,7 +48,7 @@ internal sealed class MainForm : Form
     private readonly Button _updCheckBtn;
     private readonly Button _updNowBtn;
     private readonly ThinProgressBar _updProgress;
-    private readonly Label _updProgressText;
+    private readonly WrapLabel _updProgressText;
     private readonly CheckBox _updAutoCheck;
     private readonly Button[] _updInterval;
     private readonly Label _updIntervalLabel;
@@ -63,65 +63,35 @@ internal sealed class MainForm : Form
         var ver = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
         var verStr = $"v{ver.Major}.{ver.Minor}.{ver.Build}";
 
-        AutoScaleMode = AutoScaleMode.None;
         Text = L.T("Home RMS Agent {0} — Endpoint Monitor", verStr);
         Icon = Theme.LoadAppIcon();
-        ClientSize = new Size(900, 820);
-        MinimumSize = new Size(780, 720);
+        ClientSize = new Size(920, 900);
+        MinimumSize = new Size(820, 800);
         StartPosition = FormStartPosition.CenterScreen;
         Theme.ApplyRtl(this);
-        BackColor = Theme.Bg;
-        ForeColor = Theme.Text;
-        Font = Theme.UiFont;
         Theme.ApplyWindowChrome(this);
 
-        // ---------- header ----------
-        var header = new Panel { Dock = DockStyle.Top, Height = 104, BackColor = Theme.Bg };
-        header.Paint += (_, e) => Theme.PaintBackdrop(e.Graphics, header.ClientRectangle);
+        // ---------- header: brand tile, title, version chip; gradient hairline underneath ----------
+        var header = new ClearPanel { Dock = DockStyle.Top, Height = 112 };
+        header.Paint += (_, e) => Theme.PaintGlowLine(e.Graphics, 0, header.ClientSize.Width, header.ClientSize.Height - 1, 150);
         header.Resize += (_, _) => header.Invalidate();
-        var titleLeft = 32;
-        if (Theme.LoadBrandBitmap() is { } logoBmp)
-        {
-            var logoBox = new PictureBox
-            {
-                Image = logoBmp,
-                SizeMode = PictureBoxSizeMode.Zoom,
-                Size = new Size(48, 48),
-                Location = new Point(32, 28),
-                BackColor = Color.Transparent,
-            };
-            header.Controls.Add(logoBox);
-            titleLeft = 96;
-        }
-        var appTitle = new Label
-        {
-            Text = L.T("Home RMS Agent"),
-            Font = Theme.TitleFont,
-            ForeColor = Theme.Text,
-            BackColor = Theme.Bg,
-            AutoSize = true,
-            Location = new Point(titleLeft - 3, 20),
-        };
-        var appSub = new Label
-        {
-            Text = L.T("Viewed or controlled only with your explicit permission. Every action is logged below."),
-            ForeColor = Theme.Text2,
-            BackColor = Theme.Bg,
-            Font = Theme.UiFont,
-            AutoSize = true,
-            Location = new Point(titleLeft, 62),
-        };
+        var logo = new LogoTile(Theme.LoadBrandBitmap()) { Location = new Point(32, 28) };
+        header.Controls.Add(logo);
+        const int titleLeft = 104;
+        var appTitle = Theme.MakeLabel(L.T("Home RMS Agent"), Theme.TitleFont, Theme.Text);
+        appTitle.Location = new Point(titleLeft - 3, 22);
+        var appSub = Theme.MakeLabel(L.T("Viewed or controlled only with your explicit permission. Every action is logged below."), Theme.UiFont, Theme.Text2);
+        appSub.Location = new Point(titleLeft, 64);
         var verBadge = new Chip
         {
             Text = $"{verStr}  ·  github.com/dor2500/home-rms",
             Font = Theme.MonoFont,
             ForeColor = Theme.Text2,
-            ChipFill = Theme.Surface,
-            ChipBorder = Theme.Line,
-            DotColor = Theme.Accent,
+            GradientAccent = true,
             Cursor = Cursors.Hand,
         };
         verBadge.FitToText();
+        verBadge.Height = 30;
         verBadge.Click += (_, _) =>
         {
             try { Process.Start(new ProcessStartInfo("https://github.com/dor2500/home-rms") { UseShellExecute = true }); } catch { }
@@ -136,16 +106,15 @@ internal sealed class MainForm : Form
         Theme.MirrorChildren(header);
 
         // ---------- body ----------
-        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(32, 24, 32, 18), BackColor = Theme.Bg };
+        var body = new ClearPanel { Dock = DockStyle.Fill, Padding = new Padding(32, 24, 32, 24) };
 
         // Bottom action bar
-        var bottomBar = new Panel { Dock = DockStyle.Bottom, Height = 58, BackColor = Theme.Bg, Padding = new Padding(0, 16, 0, 0) };
-        _autoApproveCheck = new LimeCheckBox
+        var bottomBar = new ClearPanel { Dock = DockStyle.Bottom, Height = 64, Padding = new Padding(0, 16, 0, 0) };
+        _autoApproveCheck = new GlassCheckBox
         {
             Text = L.T("Auto-approve connections (no prompt)"),
             Checked = initialAutoApprove,
-            BackColor = Theme.Bg,
-            Location = new Point(0, 24),
+            Location = new Point(0, 26),
         };
         _autoApproveCheck.CheckedChanged += (_, _) => AutoApproveChanged?.Invoke(_autoApproveCheck.Checked);
         _tips.SetToolTip(_autoApproveCheck, L.T("When on, Controllers connect without asking you first. The red banner is still shown."));
@@ -155,7 +124,7 @@ internal sealed class MainForm : Form
             Dock = DockStyle.Right,
             Width = 440,
             FlowDirection = FlowDirection.RightToLeft,
-            BackColor = Theme.Bg,
+            BackColor = Color.Transparent,
         };
         var exitBtn = Theme.Make(L.T("Exit Agent"), ButtonKind.DangerOutline, (_, _) => RequestExit(), 120);
         exitBtn.Margin = Padding.Empty;
@@ -168,9 +137,9 @@ internal sealed class MainForm : Form
         bottomBar.Controls.Add(actions);
         Theme.MirrorChildren(bottomBar);
 
-        // Activity log (fills remaining space)
-        var logHost = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
-        var logCard = new RoundPanel { Dock = DockStyle.Fill, BackColor = Theme.Field, Padding = new Padding(18, 14, 8, 14), Radius = Theme.CardRadius };
+        // Activity log (fills remaining space): recessed console field
+        var logHost = new ClearPanel { Dock = DockStyle.Fill };
+        var logCard = new RoundPanel { Dock = DockStyle.Fill, Fill = Theme.Field, TopHighlight = false, Padding = new Padding(20, 14, 8, 14), Radius = Theme.PanelRadius };
         _logBox = new TextBox
         {
             RightToLeft = RightToLeft.No, // log lines are technical (English, timestamps, IPs)
@@ -183,42 +152,51 @@ internal sealed class MainForm : Form
             BorderStyle = BorderStyle.None,
             Font = Theme.MonoFont,
         };
-        var logCaptionRow = new Panel { Dock = DockStyle.Top, Height = 34, BackColor = Theme.Bg };
+        var logCaptionRow = new ClearPanel { Dock = DockStyle.Top, Height = 36 };
         var logCaption = Theme.SectionLabel(L.T("Live activity log"));
-        logCaption.Location = new Point(2, 8);
-        logCaption.BackColor = Theme.Bg;
+        logCaption.Location = new Point(2, 9);
         var liveChip = new Chip
         {
             Text = "LIVE",
             ForeColor = Theme.Accent,
-            ChipFill = Theme.Mix(Theme.Bg, Theme.Accent, 20),
-            ChipBorder = Theme.Mix(Theme.Bg, Theme.Accent, 70),
+            ChipFill = Color.FromArgb(34, Theme.Accent),
+            ChipBorder = Color.FromArgb(110, Theme.Accent),
             DotColor = Theme.Accent,
         };
         liveChip.FitToText();
         liveChip.Height = 22;
         logCaptionRow.Controls.Add(logCaption);
         logCaptionRow.Controls.Add(liveChip);
-        logCaptionRow.Layout += (_, _) => liveChip.Location = new Point(2 + logCaption.Width + 10, 4);
+        logCaptionRow.Layout += (_, _) => liveChip.Location = new Point(2 + logCaption.Width + 12, 5);
         Theme.MirrorChildren(logCaptionRow);
         _logBox.HandleCreated += (_, _) => Theme.UseDarkScrollbars(_logBox);
         logCard.Controls.Add(_logBox);
         logHost.Controls.Add(logCard);
         logHost.Controls.Add(logCaptionRow);
 
-        // Session card
-        var sessionHost = new Panel { Dock = DockStyle.Top, Height = 116, Padding = new Padding(0, 0, 0, 16), BackColor = Theme.Bg };
-        _sessionCard = new RoundPanel { Dock = DockStyle.Fill, BackColor = Theme.Card, Padding = new Padding(18, 0, 20, 0), Radius = Theme.CardRadius };
-        _sessionOrb = new StatusOrb { Dock = DockStyle.Left, Width = 56 };
-        _sessionText = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Card };
-        _sessionTitle = new Label { Font = Theme.ValueFont, AutoSize = true, Location = new Point(12, 20), ForeColor = Theme.Text };
-        _sessionDetail = new Label { Font = Theme.UiFont, ForeColor = Theme.Text2, AutoSize = true, Location = new Point(13, 52) };
+        // Session hero card: large orb, state, one-click stop
+        var sessionHost = new ClearPanel { Dock = DockStyle.Top, Height = 128, Padding = new Padding(0, 0, 0, 16) };
+        _sessionCard = new RoundPanel { Dock = DockStyle.Fill, Padding = new Padding(16, 0, 24, 0), Radius = Theme.CardRadius };
+        _sessionOrb = new StatusOrb { Dock = DockStyle.Left, Width = 80 };
+        _sessionText = new ClearPanel { Dock = DockStyle.Fill };
+        _sessionTitle = Theme.MakeLabel("", Theme.SubheadFont, Theme.Text, autoSize: false);
+        _sessionTitle.AutoEllipsis = true;
+        _sessionTitle.Location = new Point(12, 20);
+        _sessionTitle.Height = 30;
+        _sessionDetail = new WrapLabel { Font = Theme.UiFont, ForeColor = Theme.Text2 };
+        _sessionDetail.Location = new Point(13, 54);
+        _sessionDetail.Height = 40; // wraps to a second line next to the Stop button
         _sessionText.Controls.Add(_sessionTitle);
         _sessionText.Controls.Add(_sessionDetail);
-        _stopButton = Theme.Make(L.T("Stop Session"), ButtonKind.Danger, (_, _) => RevokeRequested?.Invoke(), 148);
+        _sessionText.Resize += (_, _) =>
+        {
+            _sessionTitle.Width = Math.Max(80, _sessionText.ClientSize.Width - 28);
+            _sessionDetail.Width = Math.Max(80, _sessionText.ClientSize.Width - 28);
+        };
+        _stopButton = Theme.Make(L.T("Stop Session"), ButtonKind.Danger, (_, _) => RevokeRequested?.Invoke(), 152);
         _stopButton.Dock = DockStyle.Right;
         _stopButton.Enabled = false;
-        _stopWrap = new Panel { Dock = DockStyle.Right, Width = 150, Padding = new Padding(0, 30, 0, 30), BackColor = Theme.Card };
+        _stopWrap = new ClearPanel { Dock = DockStyle.Right, Width = 152, Padding = new Padding(0, 32, 0, 32) };
         _stopWrap.Controls.Add(_stopButton);
         _sessionCard.Controls.Add(_sessionText);
         _sessionCard.Controls.Add(_sessionOrb);
@@ -229,20 +207,23 @@ internal sealed class MainForm : Form
         sessionHost.Controls.Add(_sessionCard);
 
         // Updates card (collapsed: status row; expanded when a release is available)
-        var updHost = new Panel { Dock = DockStyle.Top, Height = UpdatesCollapsedHeight + 18, Padding = new Padding(0, 0, 0, 18), BackColor = Theme.Bg };
-        _updCard = new RoundPanel { Dock = DockStyle.Fill, BackColor = Theme.Card, Radius = Theme.CardRadius };
+        var updHost = new ClearPanel { Dock = DockStyle.Top, Height = UpdatesCollapsedHeight + 16, Padding = new Padding(0, 0, 0, 16) };
+        _updCard = new RoundPanel { Dock = DockStyle.Fill, Radius = Theme.CardRadius };
         var updCaption = Theme.SectionLabel(L.T("Agent updates"));
-        updCaption.Location = new Point(24, 18);
-        updCaption.BackColor = Theme.Card;
-        _updStatus = new Label { Font = Theme.ValueFont, ForeColor = Theme.Text, AutoSize = true, Location = new Point(23, 38), BackColor = Theme.Card };
-        _updMeta = new Label { Font = Theme.UiFont, ForeColor = Theme.Text2, AutoSize = true, Location = new Point(24, 68), BackColor = Theme.Card };
-        _updDetail = new Label { Font = Theme.UiFont, ForeColor = Theme.Muted, AutoSize = false, AutoEllipsis = true, Location = new Point(24, 92), Height = 20, BackColor = Theme.Card };
-        _updCheckBtn = Theme.Make(L.T("Check for updates"), ButtonKind.Secondary, (_, _) => StartUpdateCheck(), 170);
-        _updAutoCheck = new LimeCheckBox
+        updCaption.Location = new Point(24, 20);
+        _updStatus = Theme.MakeLabel("", Theme.ValueFont, Theme.Text);
+        _updStatus.Location = new Point(23, 40);
+        _updMeta = Theme.MakeLabel("", Theme.UiFont, Theme.Text2);
+        _updMeta.Location = new Point(24, 70);
+        _updDetail = Theme.MakeLabel("", Theme.UiFont, Theme.Muted, autoSize: false);
+        _updDetail.AutoEllipsis = true;
+        _updDetail.Location = new Point(24, 94);
+        _updDetail.Height = 20;
+        _updCheckBtn = Theme.Make(L.T("Check for updates"), ButtonKind.Secondary, (_, _) => StartUpdateCheck(), 176);
+        _updAutoCheck = new GlassCheckBox
         {
             Text = L.T("Install updates automatically"),
             Checked = updater.AutoInstall,
-            BackColor = Theme.Card,
         };
         _updAutoCheck.CheckedChanged += (_, _) => _updater.SetAutoInstall(_updAutoCheck.Checked);
         _tips.SetToolTip(_updAutoCheck, "On: new releases are downloaded, verified and installed silently in the background.\nOff: you get a notification and install them yourself.");
@@ -250,7 +231,7 @@ internal sealed class MainForm : Form
         // Segmented "24 h | 48 h" picker for the background check interval (themed buttons; a WinForms
         // ComboBox can't be dark-themed reliably)
         _updInterval = AgentUpdateSettings.AllowedIntervalHours
-            .Select(h => (Button)Theme.Make($"{h} h", ButtonKind.Segment, (_, _) => _updater.SetCheckIntervalHours(h), 54))
+            .Select(h => (Button)Theme.Make($"{h} h", ButtonKind.Segment, (_, _) => _updater.SetCheckIntervalHours(h), 56))
             .ToArray();
         foreach (var b in _updInterval)
         {
@@ -259,10 +240,11 @@ internal sealed class MainForm : Form
             if (b is PillButton p) p.Radius = 14;
             _tips.SetToolTip(b, L.T("How often the agent checks for a new release in the background (installs silently when auto-install is on)."));
         }
-        _updIntervalLabel = new Label { Text = L.T("Check every"), Font = Theme.UiFont, ForeColor = Theme.Muted, AutoSize = true, BackColor = Theme.Card };
+        _updIntervalLabel = Theme.MakeLabel(L.T("Check every"), Theme.UiFont, Theme.Muted);
         PaintIntervalButtons(updater.CheckIntervalHours);
 
-        _updLatest = new Label { Font = Theme.MonoFont, ForeColor = Theme.Accent, AutoSize = true, Location = new Point(24, 124), BackColor = Theme.Card };
+        _updLatest = Theme.MakeLabel("", Theme.MonoFont, Theme.Accent);
+        _updLatest.Location = new Point(24, 126);
         _updNotes = new TextBox
         {
             RightToLeft = RightToLeft.No, // release notes are published in English
@@ -276,11 +258,13 @@ internal sealed class MainForm : Form
             Dock = DockStyle.Fill,
         };
         _updNotes.HandleCreated += (_, _) => Theme.UseDarkScrollbars(_updNotes);
-        _updNotesCard = new RoundPanel { BackColor = Theme.Field, Padding = new Padding(14, 10, 4, 10), Radius = 12, Location = new Point(24, 148), Height = 124 };
+        _updNotesCard = new RoundPanel { Fill = Theme.Field, TopHighlight = false, Padding = new Padding(16, 10, 4, 10), Radius = Theme.PanelRadius, Location = new Point(24, 152), Height = 120 };
         _updNotesCard.Controls.Add(_updNotes);
-        _updNowBtn = Theme.Make(L.T("Update now"), ButtonKind.Primary, (_, _) => StartUpdate(), 190);
-        _updProgress = new ThinProgressBar { Width = 190, Visible = false };
-        _updProgressText = new Label { Font = Theme.SmallFont, ForeColor = Theme.Muted, AutoSize = false, Width = 190, Height = 54, BackColor = Theme.Card };
+        _updNowBtn = Theme.Make(L.T("Update now"), ButtonKind.Primary, (_, _) => StartUpdate(), 192);
+        _updProgress = new ThinProgressBar { Width = 192, Visible = false };
+        _updProgressText = new WrapLabel { Font = Theme.SmallFont, ForeColor = Theme.Muted };
+        _updProgressText.Width = 192;
+        _updProgressText.Height = 54;
 
         _updCard.Controls.AddRange([updCaption, _updStatus, _updMeta, _updDetail, _updCheckBtn, _updAutoCheck, _updIntervalLabel, .. _updInterval,
             _updLatest, _updNotesCard, _updNowBtn, _updProgress, _updProgressText]);
@@ -288,20 +272,21 @@ internal sealed class MainForm : Form
         Theme.MirrorChildren(_updCard);
         updHost.Controls.Add(_updCard);
 
-        // Stat cards: four equal columns that stretch with the window
-        var stats = new TableLayoutPanel { Dock = DockStyle.Top, Height = 112, BackColor = Theme.Bg, Padding = new Padding(0, 0, 0, 16), ColumnCount = 4, RowCount = 1 };
+        // Stat cards: four equal glass columns that stretch with the window
+        var stats = new TableLayoutPanel { Dock = DockStyle.Top, Height = 104, BackColor = Color.Transparent, Padding = new Padding(0, 0, 0, 16), ColumnCount = 4, RowCount = 1 };
         for (var i = 0; i < 4; i++) stats.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
         stats.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        _statusValue = AddStat(stats, L.T("Status"), L.T("Listening"), 0, mono: false);
-        AddStat(stats, L.T("Endpoint port"), port.ToString(CultureInfo.InvariantCulture), 1, mono: true);
-        AddStat(stats, L.T("Authentication"), L.T("Mutual TLS"), 2, mono: false);
-        AddStat(stats, L.T("Computer"), Environment.MachineName, 3, mono: true);
+        _statusValue = AddStat(stats, L.T("Status"), L.T("Listening"), 0, mono: false, Theme.Accent);
+        AddStat(stats, L.T("Endpoint port"), port.ToString(CultureInfo.InvariantCulture), 1, mono: true, Theme.Info);
+        AddStat(stats, L.T("Authentication"), L.T("Mutual TLS"), 2, mono: false, Theme.Violet);
+        AddStat(stats, L.T("Computer"), Environment.MachineName, 3, mono: true, Theme.Warning);
 
+        // Dock order: the last control added docks first (top-most)
         body.Controls.Add(logHost);
         body.Controls.Add(bottomBar);
         body.Controls.Add(updHost);
-        body.Controls.Add(sessionHost);
         body.Controls.Add(stats);
+        body.Controls.Add(sessionHost);
 
         Controls.Add(body);
         Controls.Add(header);
@@ -437,9 +422,11 @@ internal sealed class MainForm : Form
     private void LayoutUpdatesCard()
     {
         var w = _updCard.ClientSize.Width;
-        const int right = 24, colW = 190;
+        const int right = 24, colW = 192;
         _updCheckBtn.Location = new Point(w - right - _updCheckBtn.Width, 20);
-        _updAutoCheck.Location = new Point(w - right - _updAutoCheck.PreferredSize.Width, 70);
+        // LTR positions are computed into locals first: setting Location re-runs the Hebrew mirror at once
+        var autoLeft = w - right - _updAutoCheck.PreferredSize.Width;
+        _updAutoCheck.Location = new Point(autoLeft, 70);
         // Row under "Install updates automatically": "Check every [24 h][48 h]", right-aligned
         var x = w - right;
         for (var i = _updInterval.Length - 1; i >= 0; i--)
@@ -448,8 +435,9 @@ internal sealed class MainForm : Form
             _updInterval[i].Location = new Point(x, 100);
             x -= 6;
         }
-        _updIntervalLabel.Location = new Point(x - 6 - _updIntervalLabel.PreferredWidth, 105);
-        _updDetail.Width = Math.Max(120, Math.Min(_updAutoCheck.Left, _updIntervalLabel.Left) - 16 - 24); // 24 = LTR left of the detail label (its Left is mirrored in Hebrew)
+        var labelLeft = x - 6 - _updIntervalLabel.PreferredWidth;
+        _updIntervalLabel.Location = new Point(labelLeft, 105);
+        _updDetail.Width = Math.Max(120, Math.Min(autoLeft, labelLeft) - 16 - 24); // 24 = LTR left of the detail label
         var colX = w - right - colW;
         _updNowBtn.Location = new Point(colX, 148);
         _updProgress.Location = new Point(colX, 200);
@@ -499,17 +487,18 @@ internal sealed class MainForm : Form
             _sessionDetail.Text = L.T("Your screen is private. Remote viewing requires your explicit consent.");
             _sessionDetail.ForeColor = Theme.Text2;
         }
-        // Active: the whole card turns red-tinted with a red border so it can't be missed
-        var cardBack = active ? Theme.Mix(Theme.Card, Theme.Danger, 26) : Theme.Card;
-        _sessionCard.BackColor = cardBack;
+        // Active: the whole card turns rose-tinted with a rose border and halo so it can't be missed;
+        // idle: calm glass with the gradient frame of a healthy, listening agent
+        _sessionCard.Fill = active ? Color.FromArgb(235, Theme.Mix(Theme.Surface, Theme.Danger, 40)) : Theme.GlassFill;
         _sessionCard.BorderColor = active ? Theme.Danger : Theme.Line;
-        _sessionText.BackColor = cardBack;
-        _stopWrap.BackColor = cardBack;
+        _sessionCard.GlowBorder = !active;
+        _sessionCard.Halo = active ? Theme.Danger : null;
         _sessionOrb.OrbColor = active ? Theme.Danger : Theme.Ok;
+        _sessionOrb.GradientRing = !active;
         _sessionCard.Invalidate(true);
         _stopButton.Enabled = active;
         _statusValue.Text = active ? L.T("In session") : L.T("Listening");
-        _statusValue.ForeColor = active ? Theme.Danger : Theme.Ok;
+        _statusValue.ForeColor = active ? Theme.Danger : Theme.Accent;
     }
 
     private void OnLogLine(string line)
@@ -556,49 +545,41 @@ internal sealed class MainForm : Form
     /// <summary>Renders the agent window into a PNG file for documentation.</summary>
     public void SaveScreenshot(string filePath)
     {
-        // DrawToBitmap does not mirror RightToLeftLayout windows; copy the screen in Hebrew.
-        if (RightToLeftLayout && Visible)
-        {
-            var wasTop = TopMost;
-            TopMost = true;
-            Activate();
-            Refresh();
-            var until = DateTime.UtcNow.AddMilliseconds(400);
-            while (DateTime.UtcNow < until) { Application.DoEvents(); Thread.Sleep(20); }
-            Theme.CaptureForm(this, filePath);
-            TopMost = wasTop;
-            return;
-        }
-        using var bmp = new Bitmap(Width, Height);
-        DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath))!);
-        bmp.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
+        // A screen copy is exact (RTL mirroring, translucent glass, DWM title bar); DrawToBitmap is not.
+        var wasTop = TopMost;
+        TopMost = true;
+        Activate();
+        Refresh();
+        var until = DateTime.UtcNow.AddMilliseconds(400);
+        while (DateTime.UtcNow < until) { Application.DoEvents(); Thread.Sleep(20); }
+        Theme.CaptureForm(this, filePath);
+        TopMost = wasTop;
     }
 
-    private static Label AddStat(TableLayoutPanel host, string caption, string value, int column, bool mono)
+    private static Label AddStat(TableLayoutPanel host, string caption, string value, int column, bool mono, Color pip)
     {
         var card = new RoundPanel
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(column == 0 ? 0 : 6, 0, column == 3 ? 0 : 6, 0),
-            BackColor = Theme.Card,
+            Margin = new Padding(column == 0 ? 0 : 8, 0, column == 3 ? 0 : 8, 0),
             Radius = Theme.CardRadius,
         };
-        var cap = Theme.SectionLabel(caption);
-        cap.Location = new Point(18, 18);
-        cap.BackColor = Theme.Card;
-        var val = new Label
+        // small coloured pip in front of the caption: each stat gets its own hue from the palette
+        var dot = new ClearPanel { Location = new Point(20, 20), Size = new Size(8, 8) };
+        dot.Paint += (_, e) =>
         {
-            Text = value,
-            Font = mono ? Theme.MonoValueFont : Theme.ValueFont,
-            ForeColor = Theme.Text,
-            BackColor = Theme.Card,
-            AutoSize = false,
-            AutoEllipsis = true,
-            Location = new Point(17, 44),
-            Height = 30,
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var b = new SolidBrush(pip);
+            e.Graphics.FillEllipse(b, 0.5f, 0.5f, 7f, 7f);
         };
-        card.Resize += (_, _) => val.Width = Math.Max(40, card.ClientSize.Width - 32);
+        var cap = Theme.SectionLabel(caption);
+        cap.Location = new Point(34, 17);
+        var val = Theme.MakeLabel(value, mono ? Theme.MonoValueFont : Theme.ValueFont, Theme.Text, autoSize: false);
+        val.AutoEllipsis = true;
+        val.Location = new Point(19, 42);
+        val.Height = 30;
+        card.Resize += (_, _) => val.Width = Math.Max(40, card.ClientSize.Width - 36);
+        card.Controls.Add(dot);
         card.Controls.Add(cap);
         card.Controls.Add(val);
         Theme.MirrorChildren(card);

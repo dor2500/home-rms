@@ -126,15 +126,30 @@ internal static class Program
 
         using var form = new MainForm(log, RmsPaths.DefaultPort, updater);
         var shot = ParseStringArg(args, "--screenshot-updates");
+        // --preview-session "<operator>": render the main window with an active remote session.
+        if (ParseStringArg(args, "--preview-session") is { } previewOperator) form.SetSession(previewOperator);
         // --screenshot-consent / --screenshot-pairing <png>: render the consent prompts with sample data.
+        // --screenshot-consent-arming <png>: the access prompt while Allow is still disarmed.
+        // --screenshot-banner / --screenshot-2fa / --screenshot-about / --screenshot-tray <png>: the other surfaces.
         var consentShot = ParseStringArg(args, "--screenshot-consent");
+        var armingShot = ParseStringArg(args, "--screenshot-consent-arming");
         var pairingShot = ParseStringArg(args, "--screenshot-pairing");
         var bannerShot = ParseStringArg(args, "--screenshot-banner");
-        if (consentShot is not null || pairingShot is not null || bannerShot is not null)
+        var twoFaShot = ParseStringArg(args, "--screenshot-2fa");
+        var aboutShot = ParseStringArg(args, "--screenshot-about");
+        var trayShot = ParseStringArg(args, "--screenshot-tray");
+        if (consentShot is not null || armingShot is not null || pairingShot is not null || bannerShot is not null ||
+            twoFaShot is not null || aboutShot is not null || trayShot is not null)
         {
             if (consentShot is not null)
             {
                 ConsentPrompt.PreviewScreenshotPath = consentShot;
+                ConsentPrompt.Show("Dor (Office-PC)", "view your screen");
+            }
+            if (armingShot is not null)
+            {
+                ConsentPrompt.PreviewScreenshotPath = armingShot;
+                ConsentPrompt.PreviewCaptureDelay = TimeSpan.FromMilliseconds(500);
                 ConsentPrompt.Show("Dor (Office-PC)", "view your screen");
             }
             if (pairingShot is not null)
@@ -150,6 +165,17 @@ internal static class Program
                 var until = DateTime.UtcNow.AddMilliseconds(900);
                 while (DateTime.UtcNow < until) { Application.DoEvents(); Thread.Sleep(20); }
                 Theme.CaptureForm(banner, bannerShot);
+            }
+            if (twoFaShot is not null)
+            {
+                // Sample secret: the stored 2FA configuration is never read or written in preview mode.
+                TrayApplicationContext.Show2FaDialog(new TwoFactorConfig("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", true, false), twoFaShot);
+            }
+            if (aboutShot is not null) TrayApplicationContext.ShowAbout(aboutShot);
+            if (trayShot is not null)
+            {
+                using var ctx = new TrayApplicationContext(new ConsentCoordinator(log), log, RmsPaths.DefaultPort, updater);
+                ctx.CaptureTrayMenu(trayShot);
             }
             if (shot is null) return;
         }

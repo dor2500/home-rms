@@ -18,6 +18,8 @@ internal static class ConsentPrompt
 
     /// <summary>UI preview only (--ui-preview --screenshot-consent): save the next prompt as a PNG and deny it.</summary>
     internal static string? PreviewScreenshotPath;
+    /// <summary>UI preview only: capture after this delay instead of after the Allow button has armed.</summary>
+    internal static TimeSpan? PreviewCaptureDelay;
     private static readonly TimeSpan AllowDelay = TimeSpan.FromMilliseconds(1500);
 
     public static bool Show(string operatorName, string action, CancellationToken ct = default, TimeSpan? timeout = null) =>
@@ -35,11 +37,10 @@ internal static class ConsentPrompt
     {
         if (ct.IsCancellationRequested) return false;
         var pairing = fingerprint is not null;
-        const int width = 600;
+        const int width = 600, pad = 32, inner = width - 2 * pad;
 
-        using var form = new Form
+        using var form = new AuroraForm
         {
-            AutoScaleMode = AutoScaleMode.None,
             Text = pairing ? L.T("Home RMS — Pairing Request") : L.T("Home RMS — Access Request"),
             Icon = Theme.LoadAppIcon(),
             FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -48,106 +49,82 @@ internal static class ConsentPrompt
             MaximizeBox = false,
             ShowInTaskbar = true,
             TopMost = true,
-            BackColor = Theme.Bg,
-            ForeColor = Theme.Text,
-            Font = Theme.UiFont,
-            ClientSize = new Size(width, pairing ? 500 : 410),
+            ClientSize = new Size(width, pairing ? 560 : 456),
         };
         Theme.ApplyRtl(form);
-        // Lime window border so the request stands out from every other window on screen
+        // Teal window frame so the request stands out from every other window on screen
         Theme.ApplyWindowChrome(form, Theme.Accent);
+
+        // ---- gradient top bar + footer divider ----
+        var footerTop = form.ClientSize.Height - 100;
         form.Paint += (_, e) =>
         {
-            using var bg = new SolidBrush(Theme.Bg);
-            e.Graphics.FillRectangle(bg, form.ClientRectangle);
-            using var bar = new SolidBrush(Theme.Accent);
-            e.Graphics.FillRectangle(bar, 0, 0, form.ClientSize.Width, 4);
+            var g = e.Graphics;
+            using (var bar = Theme.AccentBrush(new RectangleF(0, 0, form.ClientSize.Width, 6))) g.FillRectangle(bar, 0, 0, form.ClientSize.Width, 6);
+            // soft glow under the bar
+            using (var glow = new LinearGradientBrush(new Rectangle(0, 6, form.ClientSize.Width, 40), Color.FromArgb(40, Theme.Accent), Color.FromArgb(0, Theme.Accent), 90f))
+                g.FillRectangle(glow, 0, 6, form.ClientSize.Width, 40);
+            using var line = new Pen(Theme.Line);
+            g.DrawLine(line, pad, footerTop, form.ClientSize.Width - pad, footerTop);
         };
 
         var badge = new Chip
         {
             Text = Theme.Spaced(pairing ? L.T("Pairing request") : L.T("Access request")),
-            ForeColor = Theme.Accent,
-            ChipFill = Theme.Mix(Theme.Bg, Theme.Accent, 22),
-            ChipBorder = Theme.Mix(Theme.Bg, Theme.Accent, 90),
-            DotColor = Theme.Accent,
-            Location = new Point(32, 30),
+            ForeColor = pairing ? Theme.Warning : Theme.Accent,
+            ChipFill = Color.FromArgb(40, pairing ? Theme.Warning : Theme.Accent),
+            ChipBorder = Color.FromArgb(120, pairing ? Theme.Warning : Theme.Accent),
+            DotColor = pairing ? Theme.Warning : null,
+            GradientAccent = !pairing,
+            Location = new Point(pad, 32),
         };
         badge.FitToText();
 
-        var title = new Label
-        {
-            Text = pairing ? L.T("A new Controller wants to pair") : L.T("Someone wants to connect"),
-            Font = Theme.HeadingFont,
-            ForeColor = Theme.Text,
-            BackColor = Theme.Bg,
-            AutoSize = true,
-            Location = new Point(30, 68),
-        };
+        var title = Theme.MakeLabel(pairing ? L.T("A new Controller wants to pair") : L.T("Someone wants to connect"), Theme.HeadingFont, Theme.Text);
+        title.Location = new Point(pad - 2, 70);
 
-        // "Who is asking" card: initials avatar + operator name + requested action
+        // "Who is asking" glass card: gradient-ring avatar + operator name + requested action
         var whoCard = new RoundPanel
         {
-            BackColor = Theme.Elevated,
+            Fill = Theme.GlassRaised,
             BorderColor = Theme.LineStrong,
             Radius = Theme.CardRadius,
-            Location = new Point(32, 116),
-            Size = new Size(536, 92),
+            Location = new Point(pad, 120),
+            Size = new Size(inner, 104),
         };
-        var initials = Initials(operatorName);
-        var avatar = new Panel { Location = new Point(20, 22), Size = new Size(48, 48), BackColor = Theme.Elevated };
-        avatar.Paint += (_, e) =>
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var bg = new SolidBrush(Theme.Elevated)) g.FillRectangle(bg, avatar.ClientRectangle);
-            using (var fill = new SolidBrush(Theme.Accent)) g.FillEllipse(fill, 0, 0, 47, 47);
-            TextRenderer.DrawText(g, initials, Theme.ValueFont, new Rectangle(0, 0, 48, 48), Theme.OnAccent, Theme.Accent,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-        };
-        var whoName = new Label
-        {
-            Text = operatorName,
-            Font = Theme.HeadingFont,
-            ForeColor = Theme.Text,
-            BackColor = Theme.Elevated,
-            AutoSize = false,
-            AutoEllipsis = true,
-            Location = new Point(84, 16),
-            Size = new Size(432, 32),
-            UseMnemonic = false,
-        };
-        var whoAction = new Label
-        {
-            Text = actionLine,
-            Font = Theme.UiFont,
-            ForeColor = pairing ? Theme.Warning : Theme.Text2,
-            BackColor = Theme.Elevated,
-            AutoSize = false,
-            AutoEllipsis = true,
-            Location = new Point(85, 50),
-            Size = new Size(432, 24),
-            UseMnemonic = false,
-        };
+        var avatar = new AvatarRing { Text = Theme.Initials(operatorName), Location = new Point(20, 20), Size = new Size(64, 64) };
+        var whoName = Theme.MakeLabel(operatorName, Theme.SubheadFont, Theme.Text, autoSize: false);
+        whoName.AutoEllipsis = true;
+        whoName.Location = new Point(100, 24);
+        whoName.Size = new Size(inner - 124, 30);
+        var whoAction = Theme.MakeLabel(actionLine, Theme.UiFont, pairing ? Theme.Warning : Theme.Text2, autoSize: false);
+        whoAction.AutoEllipsis = true;
+        whoAction.Location = new Point(101, 58);
+        whoAction.Size = new Size(inner - 124, 24);
         whoCard.Controls.AddRange(new Control[] { avatar, whoName, whoAction });
+        Theme.MirrorChildren(whoCard);
 
         var controls = new List<Control> { badge, title, whoCard };
-        var y = 226;
+        var y = 240;
         if (pairing)
         {
-            var fpLabel = new Label
-            {
-                Text = L.T("From {0}  ·  certificate SHA-256 fingerprint", remote),
-                ForeColor = Theme.Muted,
-                BackColor = Theme.Bg,
-                Location = new Point(32, y),
-                Size = new Size(536, 20),
-                UseMnemonic = false,
-            };
+            var fpLabel = Theme.MakeLabel(L.T("From {0}  ·  certificate SHA-256 fingerprint", remote), Theme.SmallFont, Theme.Muted, autoSize: false);
+            fpLabel.Location = new Point(pad, y);
+            fpLabel.Size = new Size(inner, 20);
             // Full fingerprint, read-only and selectable, split over two lines so nothing is cut off
             var fp = fingerprint!;
             var half = fp.Length / 2;
             var cut = fp.LastIndexOf(':', half) is var c and > 0 ? c + 1 : half;
+            var fpCard = new RoundPanel
+            {
+                Fill = Theme.Field,
+                BorderColor = Theme.Line,
+                Radius = Theme.PanelRadius,
+                TopHighlight = false,
+                Padding = new Padding(16, 10, 12, 8),
+                Location = new Point(pad, y + 24),
+                Size = new Size(inner, 60),
+            };
             var fpBox = new TextBox
             {
                 Text = fp[..cut] + Environment.NewLine + fp[cut..],
@@ -159,54 +136,57 @@ internal static class ConsentPrompt
                 ForeColor = Theme.Text,
                 Font = Theme.MonoFont,
                 RightToLeft = RightToLeft.No, // hex fingerprint always reads left to right
-                Location = new Point(44, y + 30),
-                Size = new Size(512, 40),
+                Dock = DockStyle.Fill,
             };
-            var fpCard = new RoundPanel
-            {
-                BackColor = Theme.Field,
-                BorderColor = Theme.Line,
-                Radius = 10,
-                Location = new Point(32, y + 22),
-                Size = new Size(536, 56),
-            };
+            fpCard.Controls.Add(fpBox);
             controls.Add(fpLabel);
-            controls.Add(fpBox);   // added before the card so it paints on top
             controls.Add(fpCard);
-            y += 92;
+            y += 100;
         }
 
-        var detail = new Label
+        // Risk callout: tinted glass with an icon, so what "Allow" means is impossible to miss
+        var risk = pairing ? Theme.Warning : Theme.Info;
+        var callout = new RoundPanel
         {
-            Text = detailText,
-            ForeColor = Theme.Text2,
-            BackColor = Theme.Bg,
-            Font = Theme.UiFont,
-            Location = new Point(32, y),
-            Size = new Size(536, 66),
+            Fill = Color.FromArgb(30, risk),
+            BorderColor = Color.FromArgb(90, risk),
+            Radius = Theme.PanelRadius,
+            TopHighlight = false,
+            Location = new Point(pad, y),
+            Size = new Size(inner, pairing ? 112 : 92),
         };
-        controls.Add(detail);
+        var glyph = new GlyphBadge { Tint = risk, Glyph = pairing ? "!" : "i", Location = new Point(16, 16) };
+        var detail = new WrapLabel { Text = detailText, Font = Theme.UiFont, ForeColor = Theme.Text };
+        detail.Location = new Point(60, 14);
+        detail.Size = new Size(inner - 76, callout.Height - 24);
+        callout.Controls.Add(glyph);
+        callout.Controls.Add(detail);
+        Theme.MirrorChildren(callout);
+        controls.Add(callout);
 
-        var countdown = new Label
-        {
-            ForeColor = Theme.Muted,
-            BackColor = Theme.Bg,
-            Font = Theme.MonoFont,
-            Location = new Point(32, form.ClientSize.Height - 62),
-            Size = new Size(230, 24),
-        };
+        // ---- footer: draining countdown + Deny / Allow ----
+        var countdown = Theme.MakeLabel("", Theme.MonoFont, Theme.Text2, autoSize: false);
+        countdown.Location = new Point(pad, footerTop + 26);
+        countdown.Size = new Size(240, 20);
+        var drain = new ThinProgressBar { Location = new Point(pad, footerTop + 54), Size = new Size(180, 6), Value = 100 };
         controls.Add(countdown);
+        controls.Add(drain);
 
-        var deny = Theme.Make(L.T("Deny"), ButtonKind.Secondary, (_, _) => form.DialogResult = DialogResult.Cancel, 140);
-        var allow = Theme.Make(L.T("Allow"), ButtonKind.Primary, (_, _) => form.DialogResult = DialogResult.OK, 140);
-        deny.Height = allow.Height = 44;
-        deny.Location = new Point(270, form.ClientSize.Height - 76);
-        allow.Location = new Point(428, form.ClientSize.Height - 76);
+        var deny = Theme.Make(L.T("Deny"), ButtonKind.Secondary, (_, _) => form.DialogResult = DialogResult.Cancel, 136);
+        var allow = Theme.Make(L.T("Allow"), ButtonKind.Primary, (_, _) => form.DialogResult = DialogResult.OK, 136);
+        deny.Height = allow.Height = 48;
+        allow.Location = new Point(width - pad - allow.Width, footerTop + 26);
+        deny.Location = new Point(allow.Left - 12 - deny.Width, footerTop + 26);
         allow.Enabled = false; // armed after AllowDelay
         controls.Add(deny);
         controls.Add(allow);
 
-        form.Controls.AddRange(controls.ToArray());
+        // One full-size transparent layer holds everything: in Hebrew the form is mirrored, and a layer at
+        // (0, 0) keeps the see-through glass aligned with the aurora behind it.
+        var content = new ClearPanel { Dock = DockStyle.Fill };
+        content.Controls.AddRange(controls.ToArray());
+        form.Controls.Add(content);
+        Theme.MirrorChildren(content);
         // Deny is the default for both Enter and Esc; Allow needs a deliberate click (or Tab + Space)
         form.AcceptButton = deny;
         form.CancelButton = deny;
@@ -216,8 +196,10 @@ internal static class ConsentPrompt
         var shownAt = DateTime.UtcNow;
         void UpdateCountdown()
         {
-            var left = Math.Max(0, (int)Math.Ceiling((deadline - DateTime.UtcNow).TotalSeconds));
+            var remaining = deadline - DateTime.UtcNow;
+            var left = Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds));
             countdown.Text = L.T("Auto-deny in {0}s", left);
+            drain.Value = (int)Math.Round(100 * Math.Clamp(remaining.TotalMilliseconds / timeout.TotalMilliseconds, 0, 1));
             if (!allow.Enabled && DateTime.UtcNow - shownAt >= AllowDelay) allow.Enabled = true;
             if (left == 0 && form.DialogResult == DialogResult.None) form.DialogResult = DialogResult.Cancel;
         }
@@ -232,7 +214,9 @@ internal static class ConsentPrompt
             {
                 // --ui-preview only: capture the dialog as rendered, then close it as denied.
                 PreviewScreenshotPath = null;
-                var t = new System.Windows.Forms.Timer { Interval = 1700 };
+                var delay = PreviewCaptureDelay ?? TimeSpan.FromMilliseconds(1700);
+                PreviewCaptureDelay = null;
+                var t = new System.Windows.Forms.Timer { Interval = (int)Math.Max(1, delay.TotalMilliseconds) };
                 t.Tick += (_, _) => { t.Stop(); t.Dispose(); UpdateCountdown(); form.Refresh(); Theme.CaptureForm(form, shotPath); form.DialogResult = DialogResult.Cancel; };
                 t.Start();
             }
@@ -258,12 +242,5 @@ internal static class ConsentPrompt
             tick.Stop();
             reg.Dispose();
         }
-    }
-
-    private static string Initials(string name)
-    {
-        var parts = name.Split(new[] { ' ', '.', '_', '-', '@', '\\' }, StringSplitOptions.RemoveEmptyEntries);
-        var letters = parts.Where(p => char.IsLetterOrDigit(p[0])).Take(2).Select(p => char.ToUpperInvariant(p[0])).ToArray();
-        return letters.Length == 0 ? "?" : new string(letters);
     }
 }
