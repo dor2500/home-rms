@@ -146,9 +146,9 @@ public sealed class PullRefreshLayout : FrameLayout
 
     private sealed class SpinnerView : View
     {
-        private readonly Paint _bg = new(PaintFlags.AntiAlias) { Color = Color.ParseColor("#1C1C19") };
-        private readonly Paint _border = new(PaintFlags.AntiAlias) { Color = Color.ParseColor("#2A2A25") };
-        private readonly Paint _arc = new(PaintFlags.AntiAlias) { Color = Color.ParseColor("#C6F432") };
+        private readonly Paint _bg = new(PaintFlags.AntiAlias) { Color = Color.ParseColor("#11172D") };
+        private readonly Paint _border = new(PaintFlags.AntiAlias) { Color = Color.ParseColor("#2E3A5C") };
+        private readonly Paint _arc = new(PaintFlags.AntiAlias) { Color = Color.ParseColor("#2DD4BF") };
         private readonly RectF _rect = new();
         private ObjectAnimator? _spin;
         private float _progress;

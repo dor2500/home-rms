@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <style name="Theme.HomeRms" parent="@android:style/Theme.Material.NoActionBar">
+  <!-- Base theme; values-v31/styles.xml adds the Android 12+ splash-screen attributes on top. -->
+  <style name="Base.Theme.HomeRms" parent="@android:style/Theme.Material.NoActionBar">
     <item name="android:colorPrimary">@color/canvas</item>
     <item name="android:colorPrimaryDark">@color/canvas</item>
     <item name="android:colorAccent">@color/accent</item>
@@ -8,22 +9,25 @@
     <item name="android:colorControlActivated">@color/accent</item>
     <item name="android:colorControlHighlight">@color/ripple</item>
     <item name="android:colorBackground">@color/canvas</item>
-    <item name="android:windowBackground">@color/canvas</item>
-    <item name="android:statusBarColor">@color/canvas</item>
-    <item name="android:navigationBarColor">@color/canvas</item>
+    <!-- The launch window doubles as the splash on Android 7-11: aurora canvas + brand mark. -->
+    <item name="android:windowBackground">@drawable/bg_splash</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     <item name="android:windowLightStatusBar">false</item>
     <item name="android:textColorPrimary">@color/text</item>
     <item name="android:textColorSecondary">@color/text_muted</item>
     <item name="android:textColorHint">@color/text_faint</item>
-    <item name="android:textColorHighlight">#55C6F432</item>
+    <item name="android:textColorHighlight">#552DD4BF</item>
     <item name="android:alertDialogTheme">@style/Theme.HomeRms.Dialog</item>
     <item name="android:popupMenuStyle">@style/HomeRms.PopupMenu</item>
     <item name="android:windowSoftInputMode">adjustResize</item>
   </style>
+  <style name="Theme.HomeRms" parent="Base.Theme.HomeRms" />
 
   <style name="Theme.HomeRms.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
     <item name="android:colorAccent">@color/accent</item>
-    <item name="android:colorBackground">@color/elevated</item>
+    <item name="android:colorBackground">@color/elevated_solid</item>
     <item name="android:textColorPrimary">@color/text</item>
     <item name="android:textColorSecondary">@color/text_muted</item>
     <item name="android:windowBackground">@drawable/bg_dialog</item>
@@ -39,7 +43,7 @@
 
   <!-- Text -->
   <style name="HomeRms.Text.Display">
-    <item name="android:textSize">26sp</item>
+    <item name="android:textSize">28sp</item>
     <item name="android:textColor">@color/text</item>
     <item name="android:fontFamily">sans-serif-medium</item>
     <item name="android:lineSpacingMultiplier">1.1</item>
@@ -68,7 +72,7 @@
   </style>
   <style name="HomeRms.Text.Eyebrow">
     <item name="android:textSize">11.5sp</item>
-    <item name="android:textColor">@color/text_faint</item>
+    <item name="android:textColor">@color/text_muted</item>
     <item name="android:fontFamily">sans-serif-medium</item>
     <item name="android:letterSpacing">0.08</item>
     <item name="android:textAllCaps">true</item>
@@ -77,7 +81,8 @@
   <!-- Surfaces / controls -->
   <style name="HomeRms.Card">
     <item name="android:background">@drawable/bg_card</item>
-    <item name="android:padding">18dp</item>
+    <item name="android:padding">20dp</item>
+    <item name="android:elevation">0dp</item>
     <item name="android:orientation">vertical</item>
   </style>
   <style name="HomeRms.Button.Primary" parent="@android:style/Widget.Material.Button.Borderless">

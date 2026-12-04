@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <dimen name="radius_card">16dp</dimen>
-  <dimen name="radius_control">10dp</dimen>
+  <dimen name="radius_card">20dp</dimen>
+  <dimen name="radius_panel">14dp</dimen>
+  <dimen name="radius_control">12dp</dimen>
   <dimen name="gutter">20dp</dimen>
-  <dimen name="control_height">48dp</dimen>
-  <dimen name="topbar_height">56dp</dimen>
+  <dimen name="control_height">52dp</dimen>
+  <dimen name="topbar_height">60dp</dimen>
 </resources>

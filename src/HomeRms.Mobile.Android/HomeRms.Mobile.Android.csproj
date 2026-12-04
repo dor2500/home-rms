@@ -21,9 +21,14 @@
     <AndroidUseDefaultAapt2>true</AndroidUseDefaultAapt2>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
 
-    <!-- versionName = repo version (Directory.Build.props); versionCode = MAJOR*10000 + MINOR*100 + PATCH. -->
-    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
-    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Major), 10000)), $([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Minor), 100)))), $([System.Version]::Parse('$(Version)').Build)))</ApplicationVersion>
+    <!--
+      The Android app has its own release line since the "Aurora Glass" redesign (3.0.0); it no longer
+      follows the repo version in Directory.Build.props. versionCode = MAJOR*10000 + MINOR*100 + PATCH
+      (3.0.0 -> 30000, up from 20900 for 2.9.0). tools/Build-Android.ps1 reads HomeRmsAndroidVersion.
+    -->
+    <HomeRmsAndroidVersion>3.0.0</HomeRmsAndroidVersion>
+    <ApplicationDisplayVersion>$(HomeRmsAndroidVersion)</ApplicationDisplayVersion>
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(HomeRmsAndroidVersion)').Major), 10000)), $([MSBuild]::Multiply($([System.Version]::Parse('$(HomeRmsAndroidVersion)').Minor), 100)))), $([System.Version]::Parse('$(HomeRmsAndroidVersion)').Build)))</ApplicationVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">

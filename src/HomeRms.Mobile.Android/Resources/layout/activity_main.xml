@@ -4,7 +4,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/canvas">
+    android:background="@drawable/bg_aurora">
 
   <!-- ============================ Consoles / first-run screen ============================ -->
   <ScrollView
@@ -30,8 +30,9 @@
           android:gravity="center_vertical"
           android:orientation="horizontal">
         <ImageView
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:elevation="6dp"
             android:importantForAccessibility="no"
             android:src="@drawable/ic_brand_mark" />
         <LinearLayout
@@ -54,7 +55,7 @@
         <TextView
             android:id="@+id/language_chip"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="44dp"
             android:background="@drawable/bg_chip"
             android:contentDescription="@string/language"
             android:drawableStart="@drawable/ic_globe"
@@ -62,8 +63,8 @@
             android:drawableTint="@color/text_muted"
             android:fontFamily="sans-serif-medium"
             android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="12dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="16dp"
             android:text="@string/language_chip"
             android:textColor="@color/text"
             android:textSize="13sp" />
@@ -73,8 +74,9 @@
           style="@style/HomeRms.Text.Display"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
-          android:layout_marginTop="28dp"
+          android:layout_marginTop="32dp"
           android:accessibilityHeading="true"
+          android:letterSpacing="-0.02"
           android:text="@string/connect_title" />
       <TextView
           style="@style/HomeRms.Text.Body"
@@ -262,14 +264,14 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="@dimen/topbar_height"
-        android:background="@color/canvas"
+        android:background="@drawable/bg_topbar"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="14dp"
         android:paddingEnd="6dp">
       <ImageView
-          android:layout_width="30dp"
-          android:layout_height="30dp"
+          android:layout_width="34dp"
+          android:layout_height="34dp"
           android:importantForAccessibility="no"
           android:src="@drawable/ic_brand_mark" />
       <LinearLayout
@@ -311,11 +313,6 @@
           android:src="@drawable/ic_more" />
     </LinearLayout>
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/border" />
-
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -330,7 +327,7 @@
           android:id="@+id/page_progress"
           style="@android:style/Widget.Material.ProgressBar.Horizontal"
           android:layout_width="match_parent"
-          android:layout_height="2dp"
+          android:layout_height="3dp"
           android:layout_gravity="top"
           android:max="100"
           android:progressDrawable="@drawable/bg_progress"
@@ -341,7 +338,7 @@
           android:id="@+id/error_view"
           android:layout_width="match_parent"
           android:layout_height="match_parent"
-          android:background="@color/canvas"
+          android:background="@drawable/bg_aurora"
           android:fillViewport="true"
           android:visibility="gone">
         <LinearLayout
@@ -352,8 +349,8 @@
             android:padding="28dp">
           <ImageView
               android:id="@+id/error_icon"
-              android:layout_width="64dp"
-              android:layout_height="64dp"
+              android:layout_width="72dp"
+              android:layout_height="72dp"
               android:background="@drawable/bg_icon_tile"
               android:importantForAccessibility="no"
               android:scaleType="center"

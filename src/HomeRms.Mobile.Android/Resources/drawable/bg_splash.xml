@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch window (Android 7-11): aurora canvas with the brand mark in the middle. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@drawable/bg_aurora" />
+  <item android:width="88dp" android:height="88dp" android:gravity="center" android:drawable="@drawable/ic_brand_mark" />
+</layer-list>

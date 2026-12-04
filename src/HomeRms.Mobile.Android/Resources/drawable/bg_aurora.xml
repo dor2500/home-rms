@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aurora mesh: navy canvas + soft teal (top-start), violet (bottom-end) and blue (centre) glows. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item><color android:color="@color/canvas" /></item>
+  <item>
+    <shape android:shape="rectangle">
+      <gradient android:type="radial" android:centerX="0.5" android:centerY="0.45"
+          android:gradientRadius="60%p" android:startColor="@color/aurora_blue" android:endColor="@color/transparent" />
+    </shape>
+  </item>
+  <item>
+    <shape android:shape="rectangle">
+      <gradient android:type="radial" android:centerX="0" android:centerY="0"
+          android:gradientRadius="85%p" android:startColor="@color/aurora_teal" android:endColor="@color/transparent" />
+    </shape>
+  </item>
+  <item>
+    <shape android:shape="rectangle">
+      <gradient android:type="radial" android:centerX="1" android:centerY="1"
+          android:gradientRadius="95%p" android:startColor="@color/aurora_violet" android:endColor="@color/transparent" />
+    </shape>
+  </item>
+</layer-list>

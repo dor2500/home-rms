@@ -3,7 +3,8 @@
   Builds the signed release APK of Home RMS for Android into dist/android/HomeRms-<version>.apk.
 
 .DESCRIPTION
-  - Version comes from Directory.Build.props (<Version>); versionCode = MAJOR*10000 + MINOR*100 + PATCH.
+  - Version comes from <HomeRmsAndroidVersion> in the Android csproj (else Directory.Build.props <Version>);
+    versionCode = MAJOR*10000 + MINOR*100 + PATCH.
   - Signing material lives OUTSIDE the repo and is never committed:
         %USERPROFILE%\.android\homerms-release.jks   (PKCS12 keystore, alias "homerms")
         %USERPROFILE%\.android\homerms-release.pass  (store/key password, one line)
@@ -12,7 +13,7 @@
     command line, and is not printed.
   - The Android SDK is auto-detected (ANDROID_HOME, ANDROID_SDK_ROOT, C:\Android\Sdk,
     %LOCALAPPDATA%\Android\Sdk) unless -AndroidSdk is given; JDK 17 likewise (-JavaHome).
-  - Verifies the result with apksigner and aapt (versionName must equal the repo version).
+  - Verifies the result with apksigner and aapt (versionName must equal the app version).
 
 .EXAMPLE
   pwsh tools/Build-Android.ps1
@@ -34,9 +35,14 @@ $project = Join-Path $repo 'src\HomeRms.Mobile.Android\HomeRms.Mobile.Android.cs
 $res = Join-Path $repo 'src\HomeRms.Mobile.Android\Resources'
 
 # --- version -----------------------------------------------------------------------------------
-[xml]$props = Get-Content (Join-Path $repo 'Directory.Build.props')
-$version = ($props.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
-if (-not $version) { throw 'No <Version> in Directory.Build.props' }
+# The app's own <HomeRmsAndroidVersion> (csproj) wins; older trees fall back to the repo <Version>.
+[xml]$proj = Get-Content $project
+$version = ($proj.Project.PropertyGroup | ForEach-Object { $_.HomeRmsAndroidVersion } | Where-Object { $_ } | Select-Object -First 1)
+if (-not $version) {
+    [xml]$props = Get-Content (Join-Path $repo 'Directory.Build.props')
+    $version = ($props.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
+}
+if (-not $version) { throw 'No <HomeRmsAndroidVersion> in the Android csproj and no <Version> in Directory.Build.props' }
 Write-Host "Home RMS Android $version" -ForegroundColor Cyan
 
 # --- Hebrew resources: values-he must mirror values-iw ----------------------------------------

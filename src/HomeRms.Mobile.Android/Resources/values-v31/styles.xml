@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ system splash: navy canvas, gradient house on its aurora icon tile. -->
+<resources>
+  <style name="Theme.HomeRms" parent="Base.Theme.HomeRms">
+    <item name="android:windowSplashScreenBackground">@color/canvas</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    <item name="android:windowSplashScreenIconBackgroundColor">@color/elevated_solid</item>
+    <item name="android:windowSplashScreenAnimationDuration">300</item>
+  </style>
+</resources>

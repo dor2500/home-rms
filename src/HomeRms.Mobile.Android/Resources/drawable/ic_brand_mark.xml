@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- In-app brand mark (header / launcher on Android 7.x): rounded obsidian tile with the lime house. -->
+<!-- In-app brand mark (header / splash / launcher on Android 7.x): aurora-gradient tile with a navy house. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="36dp" android:height="36dp"
     android:viewportWidth="108" android:viewportHeight="108">
-  <path android:fillColor="#1C1C19" android:strokeColor="#2A2A25" android:strokeWidth="3"
-      android:pathData="M28,1.5h52a26.5,26.5 0 0 1 26.5,26.5v52a26.5,26.5 0 0 1 -26.5,26.5h-52a26.5,26.5 0 0 1 -26.5,-26.5v-52a26.5,26.5 0 0 1 26.5,-26.5z" />
-  <group android:pivotX="54" android:pivotY="54" android:scaleX="1.12" android:scaleY="1.12" android:translateY="1">
-    <path android:fillColor="#C6F432"
-        android:pathData="M54,30 L78,50.6 Q79.6,52 79.6,54.1 L79.6,74.6 Q79.6,78 76.2,78 L63,78 L63,64.5 Q63,62.5 61,62.5 L47,62.5 Q45,62.5 45,64.5 L45,78 L31.8,78 Q28.4,78 28.4,74.6 L28.4,54.1 Q28.4,52 30,50.6 Z" />
-    <path android:fillColor="#1C1C19"
-        android:pathData="M48.5,49a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0z" />
+  <path android:pathData="M30,0h48a30,30 0 0 1 30,30v48a30,30 0 0 1 -30,30h-48a30,30 0 0 1 -30,-30v-48a30,30 0 0 1 30,-30z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="108" android:endY="108"
+          android:startColor="#FF2DD4BF" android:endColor="#FF8B5CF6" />
+    </aapt:attr>
+  </path>
+  <group android:pivotX="54" android:pivotY="54" android:scaleX="1.0" android:scaleY="1.0" android:translateY="1">
+    <path android:fillColor="#FF06101F" android:fillType="evenOdd"
+        android:pathData="M54,30 L78,50.6 Q79.6,52 79.6,54.1 L79.6,74.6 Q79.6,78 76.2,78 L63,78 L63,64.5 Q63,62.5 61,62.5 L47,62.5 Q45,62.5 45,64.5 L45,78 L31.8,78 Q28.4,78 28.4,74.6 L28.4,54.1 Q28.4,52 30,50.6 Z M48.5,49a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0z" />
   </group>
 </vector>
