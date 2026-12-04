@@ -1,8 +1,20 @@
 namespace HomeRms.Agent.Core;
 
+/// <summary>
+/// One view/control request as shown in the accept dialog. <paramref name="RemoteAddress"/> ("192.168.1.20:52114")
+/// and <paramref name="ControllerKey"/> (the caller's certificate SHA-256) are informational only.
+/// </summary>
+public sealed record ConsentRequest(string OperatorName, string Action, string? RemoteAddress = null, string? ControllerKey = null);
+
 /// <summary>UI surface the tray provides so the coordinator can prompt and signal the user.</summary>
 public interface IConsentUi
 {
+    /// <summary>
+    /// Shows the accept dialog for <paramref name="request"/>; closed (= denied) when <paramref name="ct"/> is
+    /// cancelled. Defaults to the name + action prompt for UIs that do not show the extra details.
+    /// </summary>
+    bool AskControlConsent(ConsentRequest request, CancellationToken ct) => AskControlConsent(request.OperatorName, request.Action, ct);
+
     /// <summary>Shows a modal prompt in the user's session. Returns true only on explicit Allow.</summary>
     bool AskControlConsent(string operatorName, string action);
 
@@ -51,7 +63,7 @@ public sealed class ConsentCoordinator
     /// (its SHA-256 certificate fingerprint), prompting the user if none exists. Returns false if denied,
     /// cancelled, timed out or no UI is available.
     /// </summary>
-    public bool RequestGrant(string controllerKey, string operatorName, string action, CancellationToken ct = default)
+    public bool RequestGrant(string controllerKey, string operatorName, string action, CancellationToken ct = default, string? remoteAddress = null)
     {
         operatorName = SanitizeName(operatorName);
         lock (_gate)
@@ -72,7 +84,7 @@ public sealed class ConsentCoordinator
 
         _log.Write($"[consent] prompting user: '{operatorName}' requests {action}");
         bool allowed;
-        try { allowed = !ct.IsCancellationRequested && ui.AskControlConsent(operatorName, action, ct) && !ct.IsCancellationRequested; }
+        try { allowed = !ct.IsCancellationRequested && ui.AskControlConsent(new ConsentRequest(operatorName, action, remoteAddress, controllerKey), ct) && !ct.IsCancellationRequested; }
         catch (Exception ex) { _log.Write($"[consent] prompt failed: {ex.Message}"); allowed = false; }
 
         if (allowed)

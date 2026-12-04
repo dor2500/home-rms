@@ -34,6 +34,15 @@ public sealed class RemoteManagementService(
     /// <summary>Authorization identity: SHA-256 fingerprint of the caller's client certificate.</summary>
     private static string KeyOf(ServerCallContext ctx) => ControllerPairing.ControllerKeyOf(ctx);
 
+    /// <summary>Caller address for the accept dialog ("ipv4:192.168.1.20:52114" → "192.168.1.20:52114"). Display only.</summary>
+    private static string? PeerOf(ServerCallContext ctx)
+    {
+        var peer = ctx.Peer;
+        if (string.IsNullOrWhiteSpace(peer)) return null;
+        var colon = peer.IndexOf(':');
+        return colon > 0 && peer[..colon] is "ipv4" or "ipv6" ? Uri.UnescapeDataString(peer[(colon + 1)..]) : peer;
+    }
+
     public override Task<AgentInfo> GetAgentInfo(Empty request, ServerCallContext context)
     {
         var op = OperatorOf(context);
@@ -70,7 +79,7 @@ public sealed class RemoteManagementService(
     {
         var op = OperatorOf(context);
         var key = KeyOf(context);
-        if (!consent.RequestGrant(key, op, "view your screen", context.CancellationToken))
+        if (!consent.RequestGrant(key, op, "view your screen", context.CancellationToken, PeerOf(context)))
             throw new RpcException(new Status(StatusCode.PermissionDenied, "Screen sharing was declined on the device."));
 
         // Older controllers send only fps/quality; every newer field defaults to the original behaviour
@@ -201,13 +210,19 @@ public sealed class RemoteManagementService(
         // "being viewed" banner is on screen — a bare grant (or merely being paired) is not enough.
         if (!consent.HasActiveGrant(key) || !consent.IsViewing(key))
             throw new RpcException(new Status(StatusCode.PermissionDenied, "No active viewing session. Start screen sharing first."));
+        // The person at this PC can switch remote control off (view only) from the agent window.
+        if (!AgentPreferences.RemoteControlAllowed)
+        {
+            log.Write($"[input] refused input from '{op}': remote control is switched off on this computer");
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "Remote control is switched off on this computer (view only)."));
+        }
 
         long applied = 0, dropped = 0;
         await foreach (var ev in requestStream.ReadAllAsync(context.CancellationToken))
         {
             if (!consent.HasActiveGrant(key)) break;
             // Between two streams (display / preset switch) no banner is shown: drop, don't inject
-            if (!consent.IsViewing(key)) { dropped++; continue; }
+            if (!consent.IsViewing(key) || !AgentPreferences.RemoteControlAllowed) { dropped++; continue; }
             InputInjector.Apply(ev, _activeMonitorIndex);
             applied++;
         }
@@ -809,7 +824,7 @@ public sealed class RemoteManagementService(
             return Task.FromResult(new ClipboardAck { Success = true });
         }
 
-        if (!consent.RequestGrant(key, op, "enable privacy mode (blank screen & lock input)", context.CancellationToken))
+        if (!consent.RequestGrant(key, op, "enable privacy mode (blank screen & lock input)", context.CancellationToken, PeerOf(context)))
             throw new RpcException(new Status(StatusCode.PermissionDenied, "Privacy mode was declined."));
 
         var generation = PrivacyCurtain.Enable(PrivacyCurtain.BuildBannerText(op, request.BannerText), onLocalEscape: () =>
