@@ -336,6 +336,15 @@ public sealed class ControllerPairing(PinnedControllerAuthorizer auth, PairingRa
             throw new RpcException(new Status(StatusCode.Unauthenticated, "2FA_REQUIRED"));
         }
 
+        // Never open a pairing prompt nobody can answer: background probes (marked with the probe header)
+        // and calls whose deadline is too short for a person to react would only flash the prompt, close
+        // it as "declined" and put this address into the deny cooldown.
+        if (context.RequestHeaders.GetValue(PairingProtocol.ProbeHeader) is not null ||
+            context.Deadline - DateTime.UtcNow < PairingProtocol.MinPromptDeadline)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, PairingProtocol.NotPaired));
+        }
+
         var peer = PeerKey(context);
         if (_promptLimiter.TryBegin(peer) is { } refusal)
         {

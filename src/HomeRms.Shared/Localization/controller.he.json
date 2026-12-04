@@ -964,9 +964,7 @@
   "Check stopped services & errors": "בדוק שירותים עצורים ושגיאות",
   "Ask Agent": "שאל את הסוכן",
   "Auto-detect from message": "זיהוי אוטומטי מההודעה",
-  "Ready": "מוכן",
   "You": "אתה",
-  "Done": "בוצע",
   "Action": "פעולה",
   "Completed.": "הושלם.",
   "Sent Wake-on-LAN magic packet to {0} ({1}).": "נשלחה פקודת הדלקה מרחוק (Wake-on-LAN) אל {0} ({1}).",
@@ -984,5 +982,8 @@
   "Ask local AI Agent to scan recent Event Log errors on this endpoint": "בקש מסוכן ה-AI לסרוק שגיאות אחרונות ביומן האירועים במחשב זה",
   "Navigation": "ניווט",
   "Lock console": "נעל מסוף",
-  "Collapse or expand navigation sidebar": "כווץ או הרחב את סרגל הניווט"
+  "Collapse or expand navigation sidebar": "כווץ או הרחב את סרגל הניווט",
+  "Not paired — click Connect": "לא מצומד — לחץ התחבר",
+  "Waiting for approval: click Allow in the pairing request on {0} (up to 60 s)…": "ממתין לאישור: לחץ 'אפשר' בבקשת הצימוד במחשב {0} (עד 60 שניות)…",
+  "Awaiting approval…": "ממתין לאישור…"
 }

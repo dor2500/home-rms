@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -1008,9 +1008,38 @@ public partial class MainWindow : Window
         {
             var sw = Stopwatch.StartNew();
             // The shared pool's channel (same one TelemetryHub / feature views use): no new TLS channel per probe.
+            if (string.IsNullOrWhiteSpace(m.AgentCertThumbprint))
+            {
+                // Never paired: a GetAgentInfo probe would open (and, on older agents, immediately close as
+                // "declined") the pairing prompt on that computer. A plain TCP check is enough here.
+                using var tcp = new TcpClient();
+                await tcp.ConnectAsync(m.DialHost, m.Port).WaitAsync(TimeSpan.FromSeconds(2.5));
+                sw.Stop();
+                m.IsOnline = true;
+                m.IsConnected = false;
+                m.StatusLabel = L.T("Not paired — click Connect");
+                m.LatencyMs = (int)Math.Max(1, sw.ElapsedMilliseconds);
+                ReportReachability(m, online: true);
+                return;
+            }
             var conn = _pool.Get(m);
-            var info = await conn.Client.GetAgentInfoAsync(
-                new Empty(), deadline: DateTime.UtcNow.AddSeconds(2.5));
+            AgentInfo info;
+            try
+            {
+                // Probe header: an unpaired agent answers NOT_PAIRED instead of opening a pairing prompt
+                // that this 2.5 s call would close again as "declined".
+                info = await conn.Client.GetAgentInfoAsync(new Empty(), PairingProtocol.ProbeHeaders(),
+                    deadline: DateTime.UtcNow.AddSeconds(2.5));
+            }
+            catch (Exception ex) when (PairingProtocol.IsNotPaired(ex))
+            {
+                m.IsOnline = true;
+                m.IsConnected = false;
+                m.StatusLabel = L.T("Not paired — click Connect");
+                m.LatencyMs = (int)Math.Max(1, sw.ElapsedMilliseconds);
+                ReportReachability(m, online: true);
+                return;
+            }
             sw.Stop();
             m.IsOnline = true;
             m.IsConnected = false;
@@ -1136,6 +1165,34 @@ public partial class MainWindow : Window
 
     private TaskCompletionSource<string?>? _agent2FaTcs;
 
+    /// <summary>
+    /// GetAgentInfo for an explicit connect. A quick probe-marked call first (fast failure for offline hosts);
+    /// when the agent is online but not paired yet, it is called again with a deadline long enough for the
+    /// person at that computer to answer the pairing prompt.
+    /// </summary>
+    private async Task<AgentInfo> GetAgentInfoPairingAwareAsync(RmsConnection conn, string host, MachineProfile? target)
+    {
+        if (target is not null && string.IsNullOrWhiteSpace(target.AgentCertThumbprint))
+        {
+            // First connection to this endpoint: expect the pairing prompt (older agents do not know the
+            // probe header, so a short first call would close their prompt as "declined").
+            StatusText.Text = L.T("Waiting for approval: click Allow in the pairing request on {0} (up to 60 s)…", host);
+            return await conn.Client.GetAgentInfoAsync(new Empty(), deadline: DateTime.UtcNow + PairingProtocol.PromptWait);
+        }
+        try
+        {
+            return await conn.Client.GetAgentInfoAsync(new Empty(), PairingProtocol.ProbeHeaders(),
+                deadline: DateTime.UtcNow.AddSeconds(8));
+        }
+        catch (Exception ex) when (PairingProtocol.IsNotPaired(ex))
+        {
+            StatusText.Text = L.T("Waiting for approval: click Allow in the pairing request on {0} (up to 60 s)…", host);
+            SetBadge(L.T("Awaiting approval…"), Tone.Caution);
+            AddActivity("PAIRING", $"Pairing request sent to {host}; waiting for the person at that computer to approve it.");
+            return await conn.Client.GetAgentInfoAsync(new Empty(), deadline: DateTime.UtcNow + PairingProtocol.PromptWait);
+        }
+    }
+
     private void OnSubmitAgent2FaClick(object sender, RoutedEventArgs e)
     {
         var code = Agent2FaCodeBox.Text.Trim();
@@ -1173,8 +1230,7 @@ public partial class MainWindow : Window
             {
                 try
                 {
-                    _agentInfo = await conn.Client.GetAgentInfoAsync(new Empty(),
-                        deadline: DateTime.UtcNow.AddSeconds(8));
+                    _agentInfo = await GetAgentInfoPairingAwareAsync(conn, host, target);
                 }
                 catch (Exception ex) when (target is not null && EndpointLocator.IsTransportError(ex))
                 {
@@ -1189,8 +1245,7 @@ public partial class MainWindow : Window
                         : $"{target.DisplayTitle} found at {host} — reconnecting…";
                     sw.Restart();
                     conn = new RmsConnection(host, port);
-                    _agentInfo = await conn.Client.GetAgentInfoAsync(new Empty(),
-                        deadline: DateTime.UtcNow.AddSeconds(8));
+                    _agentInfo = await GetAgentInfoPairingAwareAsync(conn, host, target);
                 }
             }
             catch (RpcException rpcEx) when (rpcEx.StatusCode == StatusCode.Unauthenticated)

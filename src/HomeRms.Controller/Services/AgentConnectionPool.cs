@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Grpc.Core;
 using HomeRms.Controller.Models;
 using HomeRms.Shared.Protocol;
+using HomeRms.Shared.Security;
 using HomeRms.Shared.Localization;
 
 namespace HomeRms.Controller.Services;
@@ -189,7 +190,14 @@ public sealed class AgentConnectionPool : IDisposable
     {
         try
         {
-            return await conn.Client.GetAgentInfoAsync(new Empty(), deadline: DateTime.UtcNow.AddSeconds(75), cancellationToken: ct);
+            // Background (non-interactive) users never open a pairing prompt on the agent: nobody asked for it.
+            return await conn.Client.GetAgentInfoAsync(new Empty(), interactive ? null : PairingProtocol.ProbeHeaders(),
+                deadline: DateTime.UtcNow + PairingProtocol.PromptWait, cancellationToken: ct);
+        }
+        catch (Exception ex) when (!interactive && PairingProtocol.IsNotPaired(ex))
+        {
+            throw new AgentPairingException(
+                $"{host}:{port} is not paired with this Controller yet. Use Endpoints > Connect once and approve the pairing request on that computer.", ex);
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Unauthenticated && ex.Status.Detail == AgentErrors.TwoFactorRequiredDetail)
         {
