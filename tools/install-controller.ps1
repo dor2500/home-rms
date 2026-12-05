@@ -22,9 +22,11 @@ function Assert-ReleaseChecksum($Release, [string]$AssetName, [string]$Path) {
 Write-Host "Fetching latest Home RMS Controller release from GitHub..." -ForegroundColor Cyan
 
 $release = Invoke-RestMethod -Uri "https://api.github.com/repos/dor2500/home-rms/releases/latest" -Headers @{ "User-Agent" = "HomeRMS-Installer" }
+# Prefer the versioned setup (tools/Build-Installers.ps1: HomeRmsController-Setup-<version>.exe), then the older names.
+$versionedAsset = $release.assets | Where-Object { $_.name -match '^HomeRmsController-Setup-\d+\.\d+\.\d+\.exe$' } | Select-Object -First 1
 $zipAsset = $release.assets | Where-Object { $_.name -eq "HomeRmsController-Setup-win-x64.zip" } | Select-Object -First 1
 $exeAsset = $release.assets | Where-Object { $_.name -eq "HomeRmsController-Setup.exe" } | Select-Object -First 1
-$asset = if ($zipAsset) { $zipAsset } else { $exeAsset }
+$asset = if ($versionedAsset) { $versionedAsset } elseif ($zipAsset) { $zipAsset } else { $exeAsset }
 if (-not $asset) { throw "HomeRmsController-Setup not found in latest release $($release.tag_name)." }
 
 $uid = [Guid]::NewGuid().ToString('N').Substring(0,6)
