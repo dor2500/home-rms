@@ -53,6 +53,17 @@ if (args.Contains("--devices"))
     return failures.Count == 0 ? 0 : 1;
 }
 
+// --printers: only the printer and quick-command checks.
+if (args.Contains("--printers"))
+{
+    Console.WriteLine("[checks] Printers & quick commands: IPP / SNMP codecs, Printer-MIB, test page, raster, alerts, quick requests, secrets");
+    PrinterChecks.Run(Check);
+    Console.WriteLine("[checks] Printers & quick commands: local fakes (IPP printer, SNMP agent, Pi-hole / Home Assistant / Shelly / Tasmota)");
+    await PrinterChecks.RunAsync(Check);
+    Console.WriteLine(failures.Count == 0 ? "==== PRINTER CHECKS PASSED ====" : "==== PRINTER CHECKS FAILED ====");
+    return failures.Count == 0 ? 0 : 1;
+}
+
 // --scan-lan: read-only discovery of this computer's LAN (port probes, SSDP / mDNS, the ARP cache, one GET of each
 // landing page) that prints what it finds. Not part of the checks; nothing is logged in to or changed.
 if (args.Contains("--scan-lan"))
@@ -325,6 +336,12 @@ try
     DeviceChecks.Run(Check);
     Console.WriteLine("[checks] Network devices: local fakes (Home Assistant REST, loopback web device)");
     await DeviceChecks.RunAsync(Check);
+
+    // ---------------- 9e. Printers & quick commands ----------------
+    Console.WriteLine("[checks] Printers & quick commands: IPP / SNMP codecs, Printer-MIB, test page, raster, alerts, quick requests, secrets");
+    PrinterChecks.Run(Check);
+    Console.WriteLine("[checks] Printers & quick commands: local fakes (IPP printer, SNMP agent, Pi-hole / Home Assistant / Shelly / Tasmota)");
+    await PrinterChecks.RunAsync(Check);
 
     // ---------------- 10. Hosts file editor & website blocker ----------------
     Console.WriteLine("[checks] Hosts file editor & website blocker");
