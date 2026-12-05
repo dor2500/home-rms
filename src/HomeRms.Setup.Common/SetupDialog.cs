@@ -5,7 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using HomeRms.Shared.Localization;
 
-namespace HomeRms.Controller.Setup;
+namespace HomeRms.Setup;
 
 /// <summary>
 /// Aurora Glass message box for the setup wizard (same look as the Controller's in-app dialog): glass card,
@@ -71,7 +71,7 @@ public sealed class SetupDialog : Window
             var b = new Button
             {
                 Content = label, MinWidth = 96, Margin = new Thickness(10, 0, 0, 0), Padding = new Thickness(18, 8, 18, 8),
-                IsDefault = primary, Style = (Style)Application.Current.MainWindow?.TryFindResource(primary ? "PrimaryButton" : "GhostButton")!,
+                IsDefault = primary, Style = Application.Current?.TryFindResource(primary ? "PrimaryButton" : "GhostButton") as Style,
             };
             b.Click += (_, _) => { _result = result; Close(); };
             row.Children.Add(b);

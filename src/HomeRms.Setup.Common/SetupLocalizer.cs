@@ -3,7 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using HomeRms.Shared.Localization;
 
-namespace HomeRms.Controller.Setup;
+namespace HomeRms.Setup;
 
 /// <summary>
 /// Installer localization: English, or Hebrew with RightToLeft when Windows' display language is Hebrew

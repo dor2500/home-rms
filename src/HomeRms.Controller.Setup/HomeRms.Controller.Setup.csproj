@@ -10,17 +10,24 @@
     <Description>Installer for Home RMS Remote Management Console</Description>
     <ApplicationIcon>..\HomeRms.Controller\Assets\controller.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- WPF needs it: DirectWriteForwarder.dll is mixed-mode and cannot load from inside the bundle. -->
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <PublishSingleFile Condition="'$(RuntimeIdentifier)' != ''">true</PublishSingleFile>
     <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <!-- The setup carries the whole Controller and is copied as Uninstall.exe: compress the bundle (about half the size). -->
+    <EnableCompressionInSingleFile Condition="'$(RuntimeIdentifier)' != ''">true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
   <ItemGroup>
     <Resource Include="..\HomeRms.Controller\Assets\controller.png" Link="controller.png" />
     <Resource Include="..\HomeRms.Controller\Assets\controller.ico" Link="controller.ico" />
+    <!-- Aurora styles, dialog, localizer and file/process helpers shared with HomeRms.Agent.Setup -->
+    <Compile Include="..\HomeRms.Setup.Common\*.cs" Link="Common\%(Filename)%(Extension)" />
+    <Page Include="..\HomeRms.Setup.Common\AuroraSetup.xaml" Link="AuroraSetup.xaml" />
     <!-- Shared string catalog, linked (not referenced) so the installer stays free of the gRPC stack. -->
     <Compile Include="..\HomeRms.Shared\Localization\L.cs" Link="Localization\L.cs" />
     <EmbeddedResource Include="..\HomeRms.Shared\Localization\common.he.json;..\HomeRms.Shared\Localization\setup.he.json" WithCulture="false" LogicalName="HomeRms.Shared.Localization.%(Filename)%(Extension)" />
+    <!-- Payload: publish dist\HomeRmsController.exe first (tools\Build-Installers.ps1 does both). -->
     <EmbeddedResource Include="..\..\dist\HomeRmsController.exe" LogicalName="HomeRmsController.exe" Condition="Exists('..\..\dist\HomeRmsController.exe')" />
   </ItemGroup>
 

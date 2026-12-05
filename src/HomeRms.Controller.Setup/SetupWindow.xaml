@@ -6,199 +6,7 @@
         Icon="controller.ico" Background="{DynamicResource AuroraBackdropBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True">
 
-    <!-- "Aurora Glass" — same tokens as the Controller (Themes\Tokens.xaml): navy canvas with an aurora mesh,
-         frosted glass, teal -> violet accent -->
-    <Window.Resources>
-        <SolidColorBrush x:Key="CanvasBrush" Color="#0B1020"/>
-        <SolidColorBrush x:Key="SurfaceBrush" Color="#14FFFFFF"/>
-        <SolidColorBrush x:Key="ElevatedBrush" Color="#1AFFFFFF"/>
-        <SolidColorBrush x:Key="HoverBrush" Color="#1FFFFFFF"/>
-        <SolidColorBrush x:Key="FieldBrush" Color="#66060A18"/>
-        <SolidColorBrush x:Key="BorderSubtleBrush" Color="#1FFFFFFF"/>
-        <SolidColorBrush x:Key="BorderStrongBrush" Color="#33FFFFFF"/>
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E6E9F5"/>
-        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A7AFCB"/>
-        <SolidColorBrush x:Key="TextMutedBrush" Color="#6E7794"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#2DD4BF"/>
-        <LinearGradientBrush x:Key="AccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#2DD4BF" Offset="0"/>
-            <GradientStop Color="#8B5CF6" Offset="1"/>
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="AccentHoverBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#5EEAD4" Offset="0"/>
-            <GradientStop Color="#A78BFA" Offset="1"/>
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="GlassBorderBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#40FFFFFF" Offset="0"/>
-            <GradientStop Color="#10FFFFFF" Offset="0.6"/>
-            <GradientStop Color="#268B5CF6" Offset="1"/>
-        </LinearGradientBrush>
-        <SolidColorBrush x:Key="AccentSoftBrush" Color="#242DD4BF"/>
-        <SolidColorBrush x:Key="AccentLineBrush" Color="#802DD4BF"/>
-        <SolidColorBrush x:Key="TextOnAccentBrush" Color="#06101F"/>
-        <SolidColorBrush x:Key="SuccessBrush" Color="#2DD4BF"/>
-        <SolidColorBrush x:Key="DangerBrush" Color="#FB7185"/>
-        <SolidColorBrush x:Key="TrackBrush" Color="#1FFFFFFF"/>
-        <!-- Aurora mesh: teal top-left, violet bottom-right, faint blue in the centre -->
-        <DrawingBrush x:Key="AuroraBackdropBrush" Stretch="Fill">
-            <DrawingBrush.Drawing>
-                <DrawingGroup>
-                    <GeometryDrawing Brush="#0B1020" Geometry="M0,0 H100 V100 H0 Z"/>
-                    <GeometryDrawing Geometry="M0,0 H100 V100 H0 Z">
-                        <GeometryDrawing.Brush>
-                            <RadialGradientBrush Center="0.1,0.05" GradientOrigin="0.1,0.05" RadiusX="0.7" RadiusY="0.7">
-                                <GradientStop Color="#552DD4BF" Offset="0"/>
-                                <GradientStop Color="#002DD4BF" Offset="1"/>
-                            </RadialGradientBrush>
-                        </GeometryDrawing.Brush>
-                    </GeometryDrawing>
-                    <GeometryDrawing Geometry="M0,0 H100 V100 H0 Z">
-                        <GeometryDrawing.Brush>
-                            <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-                                <GradientStop Color="#223B82F6" Offset="0"/>
-                                <GradientStop Color="#003B82F6" Offset="1"/>
-                            </RadialGradientBrush>
-                        </GeometryDrawing.Brush>
-                    </GeometryDrawing>
-                    <GeometryDrawing Geometry="M0,0 H100 V100 H0 Z">
-                        <GeometryDrawing.Brush>
-                            <RadialGradientBrush Center="0.95,1" GradientOrigin="0.95,1" RadiusX="0.75" RadiusY="0.75">
-                                <GradientStop Color="#668B5CF6" Offset="0"/>
-                                <GradientStop Color="#008B5CF6" Offset="1"/>
-                            </RadialGradientBrush>
-                        </GeometryDrawing.Brush>
-                    </GeometryDrawing>
-                </DrawingGroup>
-            </DrawingBrush.Drawing>
-        </DrawingBrush>
-        <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
-        <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
-        <DropShadowEffect x:Key="AccentGlow" BlurRadius="18" ShadowDepth="0" Opacity="0.55" Color="#2DD4BF"/>
-        <DropShadowEffect x:Key="CardShadow" BlurRadius="30" ShadowDepth="8" Direction="270" Opacity="0.35" Color="#05070F"/>
-
-        <!-- Secondary: glass, 1px border, 12px radius -->
-        <Style x:Key="GhostButton" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="16,9"/>
-            <Setter Property="FontWeight" Value="Medium"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12">
-                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Primary: teal -> violet gradient, dark bold text, glow on hover -->
-        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
-            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="12">
-                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
-                                <Setter TargetName="Bd" Property="Effect" Value="{StaticResource AccentGlow}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource FieldBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="11,8"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12">
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentLineBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal" Background="Transparent">
-                            <Border x:Name="Box" Width="18" Height="18" CornerRadius="6" Background="{DynamicResource FieldBrush}"
-                                    BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" VerticalAlignment="Center">
-                                <Path x:Name="Mark" Data="M3.5,8.5 L6.5,11.5 L12.5,4.5" Stroke="{DynamicResource TextOnAccentBrush}" StrokeThickness="1.8"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="16" Height="16" Visibility="Collapsed"/>
-                            </Border>
-                            <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentGradientBrush}"/>
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style TargetType="ProgressBar">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ProgressBar">
-                        <Grid>
-                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="999"/>
-                            <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="999" HorizontalAlignment="Left"/>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
-
+    <!-- Aurora Glass tokens and styles: ..\HomeRms.Setup.Common\AuroraSetup.xaml, merged in App.xaml -->
     <Grid Margin="32,28">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -235,7 +43,7 @@
                 </Grid>
 
                 <CheckBox x:Name="DesktopShortcutCheck" Content="Create Desktop shortcut" IsChecked="True" Margin="0,0,0,12"/>
-                <CheckBox x:Name="StartMenuCheck" Content="Create Start Menu shortcut &amp; register in Apps &amp; Features" IsChecked="True" Margin="0,0,0,12"/>
+                <CheckBox x:Name="StartMenuCheck" Content="Create Start Menu shortcut" IsChecked="True" Margin="0,0,0,12"/>
                 <CheckBox x:Name="LaunchAfterCheck" Content="Launch Home RMS Controller after installation" IsChecked="True" Margin="0,0,0,20"/>
 
                 <ProgressBar x:Name="Progress" Height="6" Minimum="0" Maximum="100" Value="0"
@@ -247,7 +55,7 @@
 
         <!-- Footer Buttons -->
         <DockPanel Grid.Row="2" Margin="0,22,0,0">
-            <Button DockPanel.Dock="Left" Content="Uninstall existing" Style="{StaticResource GhostButton}"
+            <Button x:Name="UninstallBtn" DockPanel.Dock="Left" Content="Uninstall existing" Style="{StaticResource GhostButton}"
                     Foreground="{DynamicResource DangerBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" Click="OnUninstallClick"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Cancel" Style="{StaticResource GhostButton}" Margin="0,0,10,0" Click="OnCancelClick"/>

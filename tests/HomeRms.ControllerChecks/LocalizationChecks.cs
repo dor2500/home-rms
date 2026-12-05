@@ -81,7 +81,7 @@ internal static class LocalizationChecks
         var literal = new Regex(@"(?:\bL\.T|PromptLanguage\.T)\(\s*""((?:[^""\\]|\\.)*)""|\bL\.In\(\s*[\w.]+\s*,\s*""((?:[^""\\]|\\.)*)""", RegexOptions.Compiled);
         var missing = new SortedSet<string>(StringComparer.Ordinal);
         var used = 0;
-        foreach (var app in new[] { "HomeRms.Controller", "HomeRms.Agent", "HomeRms.Controller.Mac", "HomeRms.Agent.Linux", "HomeRms.Controller.Setup" })
+        foreach (var app in new[] { "HomeRms.Controller", "HomeRms.Agent", "HomeRms.Controller.Mac", "HomeRms.Agent.Linux", "HomeRms.Controller.Setup", "HomeRms.Setup.Common" })
         {
             foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "src", app), "*.cs", SearchOption.AllDirectories))
             {
