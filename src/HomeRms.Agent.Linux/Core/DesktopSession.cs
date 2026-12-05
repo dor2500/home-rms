@@ -52,6 +52,8 @@ public static class DesktopSession
     {
         var notify = new List<string> { "notify-send", "-a", "Home RMS", "-p" };
         notify.AddRange(persistent ? ["-u", "critical"] : ["-u", "normal", "-t", "6000"]);
+        // stock freedesktop icons: a warning while the screen is watched, plain info once it ended
+        notify.AddRange(["-i", persistent ? "dialog-warning" : "dialog-information"]);
         lock (NoticeLock)
         {
             if (replaceKey is not null && NoticeIds.TryGetValue(replaceKey, out var prev)) notify.AddRange(["-r", prev]);
