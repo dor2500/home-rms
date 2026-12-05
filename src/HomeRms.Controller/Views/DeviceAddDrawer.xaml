@@ -123,12 +123,22 @@
                     <TextBox x:Name="MacInput" Style="{StaticResource HintBox}" Tag="Filled in by the scan when the device is on this subnet" FontFamily="{StaticResource MonoFont}"
                              FlowDirection="LeftToRight" Margin="0,0,0,16"/>
 
+                    <TextBlock Text="API token or password (optional)" Style="{StaticResource FieldLabel}"/>
+                    <PasswordBox x:Name="TokenInput" FlowDirection="LeftToRight" Margin="0,0,0,4"/>
+                    <TextBlock x:Name="TokenHint" Style="{StaticResource MetaText}" TextWrapping="Wrap" Margin="0,0,0,4"
+                               Text="Home Assistant: a long-lived access token. Pi-hole: the web or app password. Proxmox: USER@REALM!TOKENID=SECRET."/>
+                    <CheckBox x:Name="RemoveTokenCheck" Content="Remove the saved token" Margin="0,2,0,0" Visibility="Collapsed"/>
+
+                    <TextBlock Text="Switch or relay id (optional, ESPHome)" Style="{StaticResource FieldLabel}" Margin="0,16,0,6"/>
+                    <TextBox x:Name="SwitchInput" Style="{StaticResource HintBox}" Tag="relay" FontFamily="{StaticResource MonoFont}"
+                             FlowDirection="LeftToRight" Margin="0,0,0,16"/>
+
                     <Border Style="{StaticResource WellStyle}" Padding="12,10">
                         <DockPanel>
                             <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShield}" Stroke="{DynamicResource OkBrush}" Width="15" Height="15"
                                   Margin="0,1,10,0" VerticalAlignment="Top"/>
                             <TextBlock Style="{StaticResource MetaText}" TextWrapping="Wrap"
-                                       Text="Home RMS never stores the device's own password. You sign in on the device's page, and the built-in browser keeps that sign-in in its own profile for your Windows account."/>
+                                       Text="You sign in on the device's own page, and the built-in browser keeps that sign-in in its own profile. A token or password typed above is encrypted for your Windows account and used only by the native dashboard and Quick actions."/>
                         </DockPanel>
                     </Border>
                 </StackPanel>

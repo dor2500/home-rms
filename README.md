@@ -91,6 +91,20 @@ sample page (no real device).
 
 <img src="docs/screenshots/aurora/devices/devices-ha-dashboard-en.png" width="900" alt="Home Assistant: native dashboard">
 
+### 10. Printers & quick commands
+A printer's tab shows its state in plain words, ink / toner gauges in their real colours, paper trays, the page count
+and the print queue, and prints PDFs, pictures, text and a colour test page over IPP. Every device gets a **Quick
+actions** menu (status, restart, pause Pi-hole, toggle a Shelly / Tasmota / ESPHome relay, ping, your own HTTP or SSH
+commands) with the answer in a result panel. Screenshots use sample printers and devices (no real device).
+
+<img src="docs/screenshots/aurora/printers/printers-inkjet-en.png" width="900" alt="Printer tab: colour inkjet with ink gauges, paper and the print queue">
+
+<img src="docs/screenshots/aurora/printers/printers-laser-en.png" width="440" alt="Mono laser read over SNMP: toner low, out of paper"> <img src="docs/screenshots/aurora/printers/printers-print-dialog-en.png" width="440" alt="Print a file: copies, colour, two-sided">
+
+<img src="docs/screenshots/aurora/printers/printers-quick-menu-en.png" width="440" alt="Quick actions menu of a Pi-hole"> <img src="docs/screenshots/aurora/printers/printers-result-en.png" width="440" alt="Quick action result panel">
+
+<img src="docs/screenshots/aurora/printers/printers-editor-http-en.png" width="900" alt="Custom quick command editor: HTTP request with a secret header">
+
 ---
 
 ## Supported platforms
@@ -110,6 +124,8 @@ code requires. **Tested** = exercised end to end for this release; everything el
 | **Android app** (WebView shell for the web console) | Android | Android 7.0 (API 24) or later; targets API 37 (.NET 11 supports Android 14 – 17) | arm64, arm32, x64 | Builds, untested on devices. Same features as the web console. |
 | **Smart TVs** (controlled from the Windows Controller) | LG webOS, Android TV / Google TV, Samsung Tizen, Roku, Sony BRAVIA, Vizio SmartCast | see [Smart TVs](#smart-tvs) | — | **Not yet tested on a real TV from this app.** Drivers are checked against local fake TVs (webOS, Android TV, Roku) and message-format tests. Same LAN as the Controller. |
 | **Network devices with a web admin page** (Windows Controller) | Routers / gateways, access points and mesh, NAS, cameras / NVRs, printers, smart-home hubs, Pi-hole / AdGuard, Proxmox, UPS, anything with a web page | see [Smart home & network devices](#smart-home--network-devices) | — | **Discovery and classification tested read-only on a real home LAN** (router, Home Assistant, Pi-hole, a TP-Link access point). The built-in browser, certificate pinning and the Home Assistant dashboard are checked against local fakes and sample data only: not yet used to sign in to or control a real device. Needs the Microsoft Edge WebView2 runtime (included in Windows 11); without it the device opens in the default browser. |
+| **Network printers** (Windows Controller) | Any printer that speaks **IPP / IPPS** (IPP Everywhere, AirPrint, Mopria: most printers since ~2013); older ones with **SNMP** v1 / v2c (status only) | see [Printers & quick commands](#printers--quick-commands) | — | **Not yet tested against a real printer** (none was found on the test LAN). The IPP and SNMP codecs, Get-Printer-Attributes / Print-Job / Get-Jobs / Cancel-Job and the Printer-MIB walk are checked against a local fake printer and a fake SNMP agent. Printing PDFs to non-PDF printers and pictures uses the Windows PDF renderer (Windows 10 / 11). |
+| **Quick commands** (Windows Controller) | Home Assistant, Pi-hole v5 / v6, Proxmox VE, Shelly Gen 1 / Gen 2+, Tasmota, ESPHome (web_server), any device with an HTTP API or SSH | see [Printers & quick commands](#printers--quick-commands) | — | Request building and answers checked against local fakes. **No quick action has been sent to a real device yet** (not even a read-only status). |
 | **Web console** (served by the Windows Controller on port 7480) | Any OS | Current Chrome / Edge / Firefox / Safari, desktop and mobile | — | Builds, untested across browsers. Fleet, telemetry, shell, files, services, deploy; **remote screen is view only** (snapshots, no input). |
 
 ---
@@ -170,14 +186,17 @@ Controller keeps them next to your computers: **Home › Smart home & devices �
   visits with it open silently, a *different* certificate shows a red "certificate has changed" warning, revoked or
   broken certificates are refused, and every other site keeps the browser's normal checks. TLS checking is never
   switched off globally.
-- **Passwords.** Home RMS never stores a device's password. You sign in on the device's page; the built-in browser may
-  offer to remember it in its own profile, like any browser.
+- **Passwords.** You sign in on the device's own page; the built-in browser may offer to remember it in its own profile,
+  like any browser. The only secrets Home RMS keeps are the ones you type for its own features (a Home Assistant or
+  Proxmox API token, a Pi-hole app password, a quick command's secret header or SSH password), each **encrypted with
+  DPAPI** for your Windows account.
 - **Home Assistant.** Its tab has **Dashboard** and **Web UI**. The dashboard uses the REST API with a long-lived access
   token (profile › Security › Long-lived access tokens): rooms (areas) as chips, lights (on / off, brightness),
   switches and plugs, fans, covers (open / stop / close), climate (target temperature and mode), scenes and scripts,
   media players (play / pause, volume), locks, and read-only sensors. It refreshes every 5 seconds while visible.
-- **Storage.** `%AppData%\HomeRMS\devices.json`: devices, pinned certificate fingerprints and the Home Assistant token
-  **encrypted with DPAPI** for your Windows account (never as plain text).
+- **Storage.** `%AppData%\HomeRMS\devices.json`: devices, pinned certificate fingerprints, custom quick commands, the
+  printer's IPP address and its last alert state; tokens and passwords **encrypted with DPAPI** for your Windows account
+  (never as plain text).
 - An appliance endpoint's **Web UI** page also has **Open in a device tab**, which saves it as a device and opens its own
   page in the built-in browser.
 - **Testing status:** discovery and classification were run read-only against a real home network (a router, Home
@@ -186,6 +205,78 @@ Controller keeps them next to your computers: **Home › Smart home & devices �
   The built-in browser, certificate pinning and the dashboard have **not** yet been used to sign in to or control a
   real device. Not done yet: Philips Hue, live updates over the Home Assistant WebSocket (it polls), favicon
   fingerprinting, more than one device tab at a time, and the Avalonia (macOS / Linux) Controller.
+
+---
+
+## Printers & quick commands
+
+### Printers
+
+A device in the **Printer** category opens on a native **Printer** page (the printer's own web page stays one click
+away under **Web UI**). Home RMS talks to the printer itself, driverless:
+
+- **IPP / IPPS first.** Port 631 is tried with the usual paths (`/ipp/print`, `/ipp/printer`, `/ipp`, `/printer`, `/`),
+  `ipp://` then `ipps://` (a self-signed printer certificate is accepted only after you trusted it in the Web UI). The
+  address that answers is remembered. One read-only **Get-Printer-Attributes** gives the state and its reasons, the
+  ink / toner markers (`marker-names`, `-levels`, `-colors`, `-types`, `-low-levels`), paper trays
+  (`printer-input-tray`, else `media-col-ready`), loaded paper, `queued-job-count`, the page counter, `uri-supported`
+  and `document-format-supported`.
+- **SNMP fallback.** Printers without IPP are read with SNMP v2c then v1, community `public`, **GET / GETNEXT only**
+  (never SET): `hrDeviceStatus`, `hrPrinterStatus`, `hrPrinterDetectedErrorState`, the Printer-MIB supplies and
+  colorant tables, input trays, `prtMarkerLifeCount` and `prtAlertDescription`. Printing and the queue need IPP.
+- **The page.** A big state (*Ready*, *Printing*, *Needs attention*…) with each reason in plain words (out of paper,
+  paper jam, toner low, door open…), ink / toner **gauges in the cartridge's real colour** (levels `-3` = "some left",
+  `-2` = unknown, waste boxes never count as "low"), trays with their paper, pages printed, and the **queue** (everyone's
+  jobs; **Cancel** on your own, **Cancel all my jobs**). It refreshes every 10 seconds while visible.
+- **Print.** Pick a file; Home RMS sends what the printer accepts: **PDF** as is; **text** as a generated PDF (Latin
+  text) or raster (Hebrew and other scripts); **JPEG** as is; other pictures and PDFs for printers without PDF support
+  are rendered to **PWG raster** or **Apple raster (URF)** (JPEG for a single page). PostScript only to printers that
+  take it; Office files get a plain "save it as PDF first". **Copies**, **colour / black & white** and **one-sided /
+  two-sided** are offered only when the printer supports them.
+- **Test page.** A one-page colour test (CMYK + RGB bars, a grey ramp, the printer's name and the time).
+- **Alerts.** Every 5 minutes the saved printers are read (read-only) and the alert center (Alerts › *Printers*) gets
+  one alert when something **changes**: a supply at **15 % or below** (low) or **0 %** (empty), out of paper, a jam, a
+  door open, an offline printer… The same condition is not repeated, also not after a restart; when it clears and comes
+  back it is reported again.
+- **Windows printers of your PCs.** The Script Library has **Printers & queues** (lists printers and every waiting job,
+  read-only) and **Print a Windows test page**, which run on Windows agents like any snippet (no agent change needed).
+
+### Quick commands
+
+Every device tab has a **Quick actions** button (and every device tile a *Quick actions* submenu). The result appears
+in a panel under the toolbar: the HTTP status, a one-line summary, and the trimmed answer (copyable). Every run is
+written to the activity log (secrets hidden).
+
+| Device | Built-in actions |
+|---|---|
+| Home Assistant | Status (`/api/` + `/api/config`), **Reload automations**, **Restart Home Assistant** (long-lived access token) |
+| Pi-hole | Status and today's numbers; **Pause blocking for 5 minutes**, **Disable blocking**, Enable blocking (v6 `/api/…` with an app password, v5 `/admin/api.php` with the API token) |
+| Printer | Printer status, Print a test page, **Cancel all my print jobs** |
+| Proxmox VE | Node status (`/api2/json/nodes`, API token `user@realm!id=secret`) |
+| Shelly (Gen 1 and Gen 2+) | Status, **Toggle the relay**, **Reboot** |
+| Tasmota | Status, **Toggle the relay**, **Restart** |
+| ESPHome (web_server) | Switch state, **Toggle the switch**, **Restart** (switch id in Edit device, default `relay`) |
+| Every device | Ping, Check web port, Wake-on-LAN (MAC known), Open web UI |
+| Smart TVs (TV tile) | Status, **Screen off**, **Power off** (with the stored pairing; a TV that wants to pair again is left alone) |
+
+Actions in **bold** change something: they always ask first in a themed dialog. **Custom commands** (*New HTTP
+command…*, *New SSH command…*): an HTTP request to the device's own address only (method, path, headers, body; tick
+**Secret** for an auth header and it is stored encrypted and never shown again), or an SSH command through the existing
+SSH stack (user, port, key file or password; the host key is pinned on first use). Tick **Ask before running** for
+anything that restarts or changes something. A **router reboot** is deliberately not built in: add it as an SSH command,
+or an HTTP command following your router's documented API.
+
+The token or password for the built-in actions goes in **Edit device › API token or password**.
+
+**Testing status:** 135 checks (`dotnet run --project tests/HomeRms.ControllerChecks -c Release -- --printers`): IPP
+encoding round trip and marker / tray / job parsing, the SNMP BER codec and Printer-MIB parsing, a **fake IPP printer**
+over HTTP (Get-Printer-Attributes, Print-Job with the exact bytes, Get-Jobs, Cancel-Job, "cancel my jobs" leaving other
+users' jobs alone), a **fake SNMP agent** over UDP, the test page PDF and PWG / URF raster round trips, the print
+planner, printer alerts, quick request building for every preset, confirmation flags on destructive presets, secret
+storage, and Pi-hole / Home Assistant / Shelly / Tasmota / custom HTTP against a local fake. **Not tested on a real
+printer** (none on the test network), and no restart / toggle / disable / print was sent to a real device. Not done yet:
+IPP sign-in (printers that require a user name and password for jobs), scanning, the printer's own supply part numbers,
+Windows agents' printers in the printer page (only as Script Library snippets), and the macOS / Linux Controller.
 
 ---
 
@@ -486,6 +577,8 @@ Example output:
 | **אפליקציית Android** | Android | Android 7.0 (API 24) ומעלה; מטרה API 37 | arm64, arm32, x64 | נבנה, לא נבדק במכשירים. |
 | **טלוויזיות חכמות** (שליטה מה-Controller ל-Windows) | LG webOS, Android TV / Google TV, Samsung Tizen, Roku, Sony BRAVIA, Vizio SmartCast | ראו "טלוויזיות חכמות" למטה | — | **עדיין לא נבדק מול טלוויזיה אמיתית מהאפליקציה.** הדרייברים נבדקו מול טלוויזיות מדומות מקומיות ובבדיקות פורמט הודעות. באותה רשת של ה-Controller. |
 | **התקני רשת עם ממשק ניהול אינטרנטי** (Controller ל-Windows) | נתבים, נקודות גישה ו-Mesh, NAS, מצלמות / NVR, מדפסות, רכזות בית חכם, Pi-hole / AdGuard, Proxmox, אל-פסק | ראו "בית חכם והתקני רשת" למטה | — | **הגילוי והסיווג נבדקו בקריאה בלבד ברשת ביתית אמיתית** (נתב, Home Assistant, Pi-hole, נקודת גישה של TP-Link). הדפדפן המובנה, הצמדת האישורים ולוח הבקרה של Home Assistant נבדקו רק מול שרתים מדומים ונתוני דוגמה, עדיין לא בהתחברות או בשליטה בהתקן אמיתי. דורש את רכיב Microsoft Edge WebView2 (כלול ב-Windows 11); בלעדיו ההתקן נפתח בדפדפן ברירת המחדל. |
+| **מדפסות רשת** (Controller ל-Windows) | כל מדפסת שתומכת ב-**IPP / IPPS** ‏(IPP Everywhere, ‏AirPrint, ‏Mopria — רוב המדפסות מאז 2013 בערך); מדפסות ישנות דרך **SNMP** ‏v1 / v2c (מצב בלבד) | ראו "מדפסות ופקודות מהירות" למטה | — | **עדיין לא נבדק מול מדפסת אמיתית** (לא נמצאה מדפסת ברשת הבדיקה). קידוד IPP ו-SNMP והפעולות Get-Printer-Attributes / Print-Job / Get-Jobs / Cancel-Job נבדקו מול מדפסת מדומה מקומית וסוכן SNMP מדומה. |
+| **פקודות מהירות** (Controller ל-Windows) | Home Assistant, ‏Pi-hole v5 / v6, ‏Proxmox VE, ‏Shelly, ‏Tasmota, ‏ESPHome, וכל התקן עם HTTP API או SSH | ראו "מדפסות ופקודות מהירות" למטה | — | בניית הבקשות והתשובות נבדקו מול שרתים מדומים. **אף פעולה מהירה עדיין לא נשלחה להתקן אמיתי** (גם לא בדיקת מצב). |
 | **קונסולת Web** (פורט 7480 ב-Controller) | כל מערכת | Chrome / Edge / Firefox / Safari עדכניים, מחשב ונייד | — | נבנה, לא נבדק בכל הדפדפנים. **מסך מרוחק לצפייה בלבד** (תמונות, בלי שליטה). |
 
 ---
@@ -621,13 +714,48 @@ Example output:
   בלי WebView2 ההתקן נפתח בדפדפן ברירת המחדל.
 - **אישורים (אמון בשימוש ראשון):** בפעם הראשונה מוצגים פרטי האישור וטביעת האצבע SHA-256; **סמוך** מצמיד בדיוק את האישור
   הזה להתקן הזה. אישור אחר בהמשך מציג אזהרה אדומה, אישור שבוטל נחסם, וכל אתר אחר נשאר עם הבדיקות הרגילות של הדפדפן.
-- **סיסמאות:** Home RMS אף פעם לא שומר את סיסמת ההתקן. ההתחברות נעשית בדף ההתקן עצמו.
+- **סיסמאות:** ההתחברות נעשית בדף ההתקן עצמו. Home RMS שומר רק סודות שהקלדת עבור היכולות שלו (אסימון Home Assistant
+  או Proxmox, סיסמת אפליקציה של Pi-hole, כותרת סודית או סיסמת SSH של פקודה מותאמת), כולם **מוצפנים ב-DPAPI**.
 - **Home Assistant:** בלשונית יש **לוח בקרה** ו-**ממשק אינטרנט**. לוח הבקרה עובד עם אסימון גישה ארוך-טווח: חדרים, תאורה
   (הדלקה / כיבוי, בהירות), מתגים ושקעים, תריסים, מיזוג (טמפרטורת יעד ומצב), סצנות וסקריפטים, נגני מדיה וחיישנים לקריאה בלבד.
 - **אחסון:** `%AppData%\HomeRMS\devices.json`, כשאסימון ה-Home Assistant **מוצפן ב-DPAPI** עבור חשבון ה-Windows שלך.
 - **מצב בדיקות:** הגילוי והסיווג הורצו בקריאה בלבד ברשת ביתית אמיתית; הדפדפן המובנה, הצמדת האישורים ולוח הבקרה עדיין לא
   שימשו להתחברות או לשליטה בהתקן אמיתי. עדיין לא קיים: Philips Hue, עדכונים חיים דרך WebSocket (יש רענון כל 5 שניות),
   יותר מלשונית התקן אחת, וה-Controller ל-macOS / Linux.
+
+### 7. מדפסות ופקודות מהירות
+
+<img src="docs/screenshots/aurora/printers/printers-inkjet-he.png" width="900" alt="לשונית מדפסת: מדפסת הזרקת דיו עם מדי דיו, נייר ותור הדפסה">
+
+<img src="docs/screenshots/aurora/printers/printers-quick-menu-he.png" width="440" alt="תפריט פעולות מהירות"> <img src="docs/screenshots/aurora/printers/printers-editor-ssh-he.png" width="440" alt="עורך פקודה מותאמת: פקודת SSH">
+
+**מדפסות.** התקן בקטגוריה "מדפסת" נפתח בדף **מדפסת** מובנה (ממשק האינטרנט של המדפסת זמין בלחיצה על **ממשק אינטרנט**):
+- **IPP / IPPS קודם:** פורט 631 בנתיבים הנפוצים, ‏`ipp://` ואז `ipps://`. בקשת Get-Printer-Attributes אחת (קריאה בלבד)
+  מחזירה מצב וסיבות, רמות דיו / טונר עם הצבעים האמיתיים, מגשי נייר, מונה דפים, תור ופורמטים נתמכים.
+- **SNMP כגיבוי:** ‏v2c ואז v1, ‏community ‏`public`, **GET / GETNEXT בלבד** (אף פעם לא SET). הדפסה ותור דורשים IPP.
+- **הדף:** מצב גדול במילים פשוטות (אין נייר, חסימת נייר, טונר עומד להיגמר, דלת פתוחה…), מדי דיו / טונר בצבע המחסנית,
+  מגשים, דפים שהודפסו ו**תור הדפסה** — ביטול עבודה שלך, או **בטל את כל העבודות שלי**.
+- **הדפסה:** ‏PDF נשלח כמו שהוא; טקסט הופך ל-PDF (לטיני) או לתמונת raster (עברית ושפות אחרות); ‏JPEG כמו שהוא; תמונות אחרות
+  ו-PDF למדפסות בלי תמיכה ב-PDF מומרים ל-PWG raster או Apple raster. עותקים, צבע / שחור-לבן ודו-צדדי — רק כשהמדפסת תומכת.
+  קובצי Office: הודעה ברורה לשמור קודם כ-PDF. **דף ניסיון** עם פסי צבע.
+- **התראות:** כל 5 דקות המדפסות השמורות נקראות (קריאה בלבד) ומרכז ההתראות (קטגוריה *מדפסות*) מקבל התראה אחת כשמשהו
+  **משתנה**: חומר מתכלה ב-**15% ומטה** (נמוך) או **0%** (נגמר), אין נייר, חסימה, דלת פתוחה… אותו מצב לא חוזר, גם לא אחרי הפעלה מחדש.
+- **מדפסות Windows של המחשבים:** בספריית הסקריפטים יש **Printers & queues** ו-**Print a Windows test page** שרצים בסוכני Windows.
+
+**פקודות מהירות.** בכל לשונית התקן יש כפתור **פעולות מהירות** (ובכל אריח — תת-תפריט). התוצאה מוצגת בפאנל מתחת לסרגל
+(קוד HTTP, שורת סיכום והתשובה המקוצרת) ונרשמת ביומן הפעילות (בלי סודות):
+- **Home Assistant:** מצב, טעינה מחדש של אוטומציות, הפעלה מחדש. **Pi-hole:** מצב ונתוני היום, השהיית חסימה ל-5 דקות,
+  כיבוי והפעלה של החסימה (v6 עם סיסמת אפליקציה, v5 עם אסימון API). **מדפסת:** מצב, דף ניסיון, ביטול כל העבודות שלי.
+  **Proxmox:** מצב הצמתים (אסימון API). **Shelly / Tasmota / ESPHome:** מצב, החלפת ממסר, אתחול.
+  **כל התקן:** פינג, בדיקת פורט אינטרנט, Wake-on-LAN, פתיחת ממשק האינטרנט. **טלוויזיה (אריח):** מצב, כיבוי מסך, כיבוי.
+- כל פעולה שמשנה משהו **מבקשת אישור** בחלון של האפליקציה.
+- **פקודות מותאמות:** בקשת HTTP לכתובת של ההתקן בלבד (שיטה, נתיב, כותרות, גוף; כותרת שסומנה **סודי** נשמרת מוצפנת ולא מוצגת שוב),
+  או פקודת SSH (משתמש, פורט, קובץ מפתח או סיסמה; מפתח המארח מוצמד בחיבור הראשון). **אתחול נתב** לא מובנה בכוונה: הוסף אותו
+  כפקודת SSH או כפקודת HTTP לפי ה-API המתועד של הנתב.
+- האסימון או הסיסמה לפעולות המובנות נכנסים ב-**עריכת התקן › אסימון API או סיסמה**.
+- **מצב בדיקות:** 135 בדיקות מול מדפסת IPP מדומה, סוכן SNMP מדומה ושרתי Pi-hole / Home Assistant / Shelly / Tasmota מדומים.
+  **לא נבדק מול מדפסת אמיתית**, ולא נשלחו הדפסה, הפעלה מחדש, החלפת ממסר או כיבוי חסימה להתקן אמיתי. עדיין לא קיים:
+  התחברות IPP עם שם משתמש וסיסמה, סריקה, ומדפסות של סוכני Windows בדף המדפסת (רק כסקריפטים).
 
 ---
 

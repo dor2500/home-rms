@@ -100,6 +100,13 @@ public partial class DeviceAddDrawer : UserControl
         BrandInput.Text = edit?.Brand ?? "";
         ModelInput.Text = edit?.Model ?? "";
         MacInput.Text = edit?.Mac ?? "";
+        TokenInput.Clear();
+        RemoveTokenCheck.IsChecked = false;
+        RemoveTokenCheck.Visibility = edit?.HasToken == true ? Visibility.Visible : Visibility.Collapsed;
+        TokenHint.Text = edit?.HasToken == true
+            ? L.T("A token is saved (encrypted). Type a new one to replace it.")
+            : L.T("Home Assistant: a long-lived access token. Pi-hole: the web or app password. Proxmox: USER@REALM!TOKENID=SECRET.");
+        SwitchInput.Text = edit?.SwitchId ?? "";
         SelectCategory(edit?.Category ?? DeviceCategory.Unknown);
         ErrorText.Visibility = Visibility.Collapsed;
         SetBusy(false);
@@ -247,6 +254,7 @@ public partial class DeviceAddDrawer : UserControl
         p.Brand = BrandInput.Text.Trim();
         p.Model = ModelInput.Text.Trim();
         p.Mac = mac.Length > 0 ? OuiTable.NormalizeMac(mac)! : "";
+        p.SwitchId = SwitchInput.Text.Trim();
         if (_picked is not null && string.Equals(_picked.Host, p.Host, StringComparison.OrdinalIgnoreCase))
         {
             if (p.Product.Length == 0) p.Product = _picked.Classification.Product ?? "";
@@ -259,6 +267,9 @@ public partial class DeviceAddDrawer : UserControl
             p.PinnedCertificates = [];
             p.SetToken(null);
         }
+        if (TokenInput.Password.Trim().Length > 0) p.SetToken(TokenInput.Password.Trim());
+        else if (RemoveTokenCheck.IsChecked == true) p.SetToken(null);
+        TokenInput.Clear();
         Submitted?.Invoke(new DeviceAddResult(p, isNew));
     }
 

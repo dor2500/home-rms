@@ -27,6 +27,7 @@ public enum AlertCategory
     BlockedSite,
     AgentWarning,
     ControllerUpdate,
+    Printer,
 }
 
 public sealed class AlertThresholds
@@ -45,6 +46,7 @@ public sealed class AlertThresholds
     public bool AlertOnBlockedSite { get; set; } = true;
     public bool AlertOnAgentWarning { get; set; } = true;
     public bool AlertOnControllerUpdate { get; set; } = true;
+    public bool AlertOnPrinter { get; set; } = true;
 
     // Optional notifications
     public bool DesktopToastEnabled { get; set; }
@@ -143,6 +145,7 @@ public sealed class AlertCenterService
         AlertCategory.BlockedSite => Thresholds.AlertOnBlockedSite,
         AlertCategory.AgentWarning => Thresholds.AlertOnAgentWarning,
         AlertCategory.ControllerUpdate => Thresholds.AlertOnControllerUpdate,
+        AlertCategory.Printer => Thresholds.AlertOnPrinter,
         _ => true,
     };
 

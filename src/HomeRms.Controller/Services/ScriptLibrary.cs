@@ -125,6 +125,24 @@ public static class ScriptLibraryStore
             Start-Service -Name Spooler
             Get-Service -Name Spooler | Select-Object Name, Status | Format-Table -AutoSize
             """, "printing", "service"),
+        B("printers", "Printers & queues", "Lists this computer's printers (status, driver, port, shared) and every job waiting in their queues. Read-only.", ScriptShell.PowerShell,
+            """
+            $printers = Get-Printer -ErrorAction Stop
+            $printers | Sort-Object Name | Select-Object Name, PrinterStatus, DriverName, PortName, Shared, @{n='Default';e={ $_.Name -eq (Get-CimInstance Win32_Printer -Filter 'Default=TRUE' -ErrorAction SilentlyContinue).Name }} | Format-Table -AutoSize | Out-String -Width 200
+            "== Queues =="
+            $jobs = foreach ($p in $printers) { Get-PrintJob -PrinterName $p.Name -ErrorAction SilentlyContinue | Select-Object @{n='Printer';e={$p.Name}}, Id, DocumentName, UserName, JobStatus, TotalPages, SubmittedTime }
+            if ($jobs) { $jobs | Format-Table -AutoSize | Out-String -Width 200 } else { "No print jobs waiting." }
+            """, "printing", "info"),
+        B("printer-test-page", "Print a Windows test page", "Prints the Windows test page on the printer named in $Name (edit a copy; empty = the default printer).", ScriptShell.PowerShell,
+            """
+            $Name = ""
+            if (-not $Name) { $Name = (Get-CimInstance Win32_Printer -Filter 'Default=TRUE').Name }
+            if (-not $Name) { throw "No default printer." }
+            $printer = Get-CimInstance Win32_Printer -Filter ("Name='" + $Name.Replace("'", "''") + "'")
+            if (-not $printer) { throw "Printer not found: $Name" }
+            $r = Invoke-CimMethod -InputObject $printer -MethodName PrintTestPage
+            if ($r.ReturnValue -eq 0) { "Test page sent to $Name" } else { "PrintTestPage failed: " + $r.ReturnValue }
+            """, "printing"),
         B("ipconfig", "IP config", "Shows the full IP configuration of all adapters.", ScriptShell.Cmd,
             "ipconfig /all", "network", "info"),
         B("disk-report", "Disk cleanup report", "Reports free space per fixed disk and the size of common cleanup locations (read-only).", ScriptShell.PowerShell,

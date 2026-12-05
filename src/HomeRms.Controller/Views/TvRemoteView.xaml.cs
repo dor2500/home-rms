@@ -108,6 +108,9 @@ public partial class TvRemoteView : UserControl
 
     public bool IsConnected => _driver?.IsConnected == true || _demo;
 
+    /// <summary>The live connection to <paramref name="tv"/>, if this session holds one (quick actions reuse it).</summary>
+    public ITvDriver? DriverFor(TvProfile tv) => ReferenceEquals(_profile, tv) && _driver?.IsConnected == true ? _driver : null;
+
     // ======================================================================================================
     // Session
     // ======================================================================================================

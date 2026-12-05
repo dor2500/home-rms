@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using HomeRms.Controller.Services;
 using HomeRms.Controller.Themes;
 using HomeRms.Shared.Devices;
 using HomeRms.Shared.Localization;
@@ -54,6 +55,7 @@ public partial class DeviceSessionView : UserControl
     private sealed record PendingCertificate(Uri RequestUri, string Origin, string Sha256, string Subject, string Issuer, DateTime? ValidTo, bool Changed);
 
     public event Action<string, PaletteTone>? StatusChanged;
+    public event Action<NetworkDeviceProfile, HomeRms.Shared.Printing.PrinterStatus>? PrinterStatusRead;
     public event Action? CloseRequested;
     public event Action<bool>? FullScreenRequested;
 
@@ -62,11 +64,17 @@ public partial class DeviceSessionView : UserControl
         InitializeComponent();
         Dashboard.WebRequested += () => SetMode(dashboard: false);
         Dashboard.StatusChanged += (text, tone) => StatusChanged?.Invoke(text, tone);
+        Printer.StatusChanged += (text, tone) => StatusChanged?.Invoke(text, tone);
+        Printer.StatusRead += (device, status) => PrinterStatusRead?.Invoke(device, status);
+        Editor.Closed += CloseEditor;
+        Editor.RunRequested += c => { CloseEditor(); _ = RunCustomAsync(c); };
         L.LanguageChanged += () => { if (_profile is not null) UpdateChrome(); };
     }
 
     public NetworkDeviceProfile? Profile => _profile;
     public bool IsFullScreen => _fullScreen;
+    /// <summary>The printer page (status, queue, print) is showing.</summary>
+    public bool IsPrinterOpen => Printer.IsOpen && PrinterHost.Visibility == Visibility.Visible;
 
     /// <summary>True when the WebView2 runtime is installed (the page view needs it; the HA dashboard does not).</summary>
     public static bool RuntimeAvailable
@@ -89,7 +97,7 @@ public partial class DeviceSessionView : UserControl
         _save = save;
         _demoAddress = demoAddress;
         UpdateChrome();
-        var useDashboard = profile.IsHomeAssistant && (dashboard ?? profile.HasToken);
+        var useDashboard = profile.IsHomeAssistant ? dashboard ?? profile.HasToken : profile.IsPrinter && (dashboard ?? true);
         SetMode(useDashboard, force: true);
     }
 
@@ -97,6 +105,11 @@ public partial class DeviceSessionView : UserControl
     public void CloseSession()
     {
         Dashboard.Close();
+        Printer.Close();
+        _quickCts?.Cancel();
+        ResultPanel.Visibility = Visibility.Collapsed;
+        EditorHost.Visibility = Visibility.Collapsed;
+        PrinterHost.Visibility = Visibility.Collapsed;
         if (_web is not null)
         {
             WebHost.Children.Clear();
@@ -123,7 +136,12 @@ public partial class DeviceSessionView : UserControl
         MakerText.Text = _profile.MakerLine;
         CategoryTile.Background = DeviceVisuals.CategoryBrush(_profile.Category);
         CategoryIcon.Data = DeviceVisuals.Icon(_profile.Category);
-        ModeChips.Visibility = _profile.IsHomeAssistant ? Visibility.Visible : Visibility.Collapsed;
+        ModeChips.Visibility = _profile.IsHomeAssistant || _profile.IsPrinter ? Visibility.Visible : Visibility.Collapsed;
+        DashboardModeText.Text = _profile.IsPrinter && !_profile.IsHomeAssistant ? L.T("Printer") : L.T("Dashboard");
+        DashboardModeIcon.Data = TryFindResource(_profile.IsPrinter && !_profile.IsHomeAssistant ? "GeoPrinter" : "GeoSmartHome") as Geometry;
+        DashboardModeBtn.ToolTip = _profile.IsPrinter && !_profile.IsHomeAssistant
+            ? L.T("Status, ink and toner, the print queue and printing")
+            : L.T("Native controls for lights, switches, covers, climate, scenes and media");
         UpdateAddress();
         UpdateNavButtons();
         UpdateZoomText();
@@ -141,7 +159,8 @@ public partial class DeviceSessionView : UserControl
     {
         if (_profile is null) return;
         if (!force && dashboard == _dashboardMode) return;
-        _dashboardMode = dashboard && _profile.IsHomeAssistant;
+        _dashboardMode = dashboard && (_profile.IsHomeAssistant || _profile.IsPrinter);
+        var printerMode = _dashboardMode && !_profile.IsHomeAssistant;
         _suppressModeEvent = true;
         DashboardModeBtn.IsChecked = _dashboardMode;
         WebModeBtn.IsChecked = !_dashboardMode;
@@ -149,8 +168,13 @@ public partial class DeviceSessionView : UserControl
 
         NavRow.Visibility = _dashboardMode ? Visibility.Collapsed : Visibility.Visible;
         ZoomPanel.Visibility = _dashboardMode ? Visibility.Collapsed : Visibility.Visible;
-        DashboardHost.Visibility = _dashboardMode ? Visibility.Visible : Visibility.Collapsed;
-        if (_dashboardMode)
+        DashboardHost.Visibility = _dashboardMode && !printerMode ? Visibility.Visible : Visibility.Collapsed;
+        PrinterHost.Visibility = printerMode ? Visibility.Visible : Visibility.Collapsed;
+        if (printerMode)
+        {
+            if (!Printer.IsOpen && _demoAddress is null) _ = Printer.OpenAsync(_profile, () => _save?.Invoke());
+        }
+        else if (_dashboardMode)
         {
             if (!Dashboard.IsConnected) _ = Dashboard.OpenAsync(_profile, () => _save?.Invoke());
         }
@@ -510,7 +534,8 @@ public partial class DeviceSessionView : UserControl
 
     private void UpdateWebVisibility()
     {
-        var covered = _dashboardMode || CertPanel.Visibility == Visibility.Visible || MessagePanel.Visibility == Visibility.Visible;
+        var covered = _dashboardMode || CertPanel.Visibility == Visibility.Visible || MessagePanel.Visibility == Visibility.Visible
+                      || EditorHost.Visibility == Visibility.Visible;
         var show = !covered && !_suspended && _demoAddress is null;
         if (_web is not null) _web.Visibility = show ? Visibility.Visible : Visibility.Hidden;
         if (show) PreviewImage.Visibility = Visibility.Collapsed;
@@ -701,6 +726,182 @@ public partial class DeviceSessionView : UserControl
         }
     }
 
+    // ==================== Quick actions ====================
+
+    private CancellationTokenSource? _quickCts;
+    private QuickResult? _lastResult;
+
+    private void OnQuickClick(object sender, RoutedEventArgs e)
+    {
+        if (_profile is null) return;
+        var menu = BuildQuickMenu();
+        menu.PlacementTarget = QuickBtn;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>The Quick actions menu: built-in actions for the device's kind, then its custom commands.</summary>
+    public ContextMenu BuildQuickMenu()
+    {
+        var menu = new ContextMenu();
+        if (_profile is not { } p) return menu;
+        FillQuickMenu(menu.Items, p, action => _ = RunQuickActionAsync(action), c => _ = RunCustomAsync(c), OpenEditor);
+        return menu;
+    }
+
+    /// <summary>Fills a menu (the toolbar button, or a Home tile's submenu) with a device's quick actions.</summary>
+    public static void FillQuickMenu(ItemCollection items, NetworkDeviceProfile p, Action<QuickAction> run, Action<CustomQuickCommand> runCustom, Action<QuickCommandKind?> edit)
+    {
+        items.Clear();
+        var presets = QuickPresets.For(p);
+        var generic = new HashSet<QuickActionKind> { QuickActionKind.Ping, QuickActionKind.WebPort, QuickActionKind.WakeOnLan, QuickActionKind.OpenWeb };
+        var own = presets.Where(a => !generic.Contains(a.Kind)).ToList();
+        foreach (var a in own) items.Add(QuickItem(a.Title + (a.Destructive ? "…" : ""), a.Destructive, () => run(a), a.NeedsToken && !p.HasToken && !p.IsPiHole ? L.T("Needs an API token (Edit device)") : null));
+        if (own.Count > 0) items.Add(new Separator());
+        foreach (var a in presets.Where(a => generic.Contains(a.Kind))) items.Add(QuickItem(a.Title, false, () => run(a)));
+        items.Add(new Separator());
+        if (p.QuickCommands.Count > 0)
+        {
+            items.Add(new MenuItem { Header = L.T("Custom commands"), IsEnabled = false, FontWeight = FontWeights.SemiBold });
+            foreach (var c in p.QuickCommands)
+                items.Add(QuickItem(c.Name + (c.RequiresConfirmation ? "…" : ""), c.RequiresConfirmation, () => runCustom(c), c.Summary));
+            items.Add(new Separator());
+        }
+        items.Add(QuickItem(L.T("New HTTP command…"), false, () => edit(QuickCommandKind.Http)));
+        items.Add(QuickItem(L.T("New SSH command…"), false, () => edit(QuickCommandKind.Ssh)));
+        if (p.QuickCommands.Count > 0) items.Add(QuickItem(L.T("Edit custom commands…"), false, () => edit(null)));
+    }
+
+    private static MenuItem QuickItem(string header, bool destructive, Action click, string? tip = null)
+    {
+        var item = new MenuItem { Header = header, ToolTip = tip };
+        if (destructive) item.Foreground = Palette.Warning;
+        item.Click += (_, _) => click();
+        return item;
+    }
+
+    private bool Confirm(string text)
+    {
+        var owner = Window.GetWindow(this);
+        var answer = owner is null
+            ? RtlMessageBox.Show(text, L.T("Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+            : RtlMessageBox.Show(owner, text, L.T("Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        return answer == MessageBoxResult.Yes;
+    }
+
+    /// <summary>Runs a quick action by id (Home tiles call this after opening the tab).</summary>
+    public Task RunQuickActionAsync(string id)
+    {
+        if (_profile is null) return Task.CompletedTask;
+        var action = QuickPresets.For(_profile).FirstOrDefault(a => a.Id == id);
+        return action is null ? Task.CompletedTask : RunQuickActionAsync(action);
+    }
+
+    public async Task RunQuickActionAsync(QuickAction action)
+    {
+        if (_profile is not { } p) return;
+        if (action.Kind == QuickActionKind.OpenWeb)
+        {
+            if (_dashboardMode) SetMode(dashboard: false);
+            else if (_web?.CoreWebView2 is not null) NavigateHome();
+            return;
+        }
+        if (action.RequiresConfirmation && !Confirm(action.ConfirmText ?? L.T("Run \"{0}\" on {1}?", action.Title, p.DisplayTitle))) return;
+        await RunAndShowAsync(action.Title, ct => QuickActionService.RunAsync(p, action, () => _save?.Invoke(), ct));
+        if (action.Kind == QuickActionKind.Printer && Printer.IsOpen) _ = Printer.RefreshAsync();
+    }
+
+    public async Task RunCustomAsync(CustomQuickCommand command)
+    {
+        if (_profile is not { } p) return;
+        if (QuickPresets.ConfirmTextFor(command, p) is { } q && !Confirm(q)) return;
+        await RunAndShowAsync(command.Name, ct => QuickActionService.RunCustomAsync(p, command, () => _save?.Invoke(), ct));
+    }
+
+    private async Task RunAndShowAsync(string title, Func<CancellationToken, Task<QuickResult>> run)
+    {
+        _quickCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _quickCts = cts;
+        ShowRunning(title);
+        var result = await run(cts.Token);
+        if (cts.IsCancellationRequested || _quickCts != cts) return;
+        ShowResult(result);
+        StatusChanged?.Invoke($"{result.Title}: {result.Summary}", result.Ok ? PaletteTone.Success : PaletteTone.Warning);
+    }
+
+    private void ShowRunning(string title)
+    {
+        ResultPanel.Visibility = Visibility.Visible;
+        ResultTitle.Text = title;
+        ResultMeta.Text = L.T("Running…");
+        ResultSummary.Text = "";
+        ResultDetailBox.Visibility = Visibility.Collapsed;
+        ResultDetailBtn.Visibility = Visibility.Collapsed;
+        ResultIcon.Visibility = Visibility.Collapsed;
+        ResultBusy.Visibility = Visibility.Visible;
+        ResultIconTile.Background = Palette.InfoSoft;
+    }
+
+    /// <summary>Shows a result in the panel under the toolbar.</summary>
+    public void ShowResult(QuickResult r)
+    {
+        _lastResult = r;
+        ResultPanel.Visibility = Visibility.Visible;
+        ResultBusy.Visibility = Visibility.Collapsed;
+        ResultIcon.Visibility = Visibility.Visible;
+        ResultIcon.Data = TryFindResource(r.Ok ? "GeoCheckCircle" : "GeoAlert") as Geometry;
+        ResultIcon.Stroke = r.Ok ? Palette.Success : Palette.Warning;
+        ResultIconTile.Background = r.Ok ? Palette.SuccessSoft : Palette.WarningSoft;
+        ResultTitle.Text = r.Title;
+        var meta = new List<string> { r.TimeLocal.ToString("T", CultureInfo.CurrentCulture) };
+        if (r.StatusCode is { } code) meta.Add("HTTP " + code.ToString(CultureInfo.InvariantCulture));
+        if (r.Elapsed > TimeSpan.Zero) meta.Add($"{r.Elapsed.TotalMilliseconds:0} ms");
+        ResultMeta.Text = string.Join(" · ", meta);
+        ResultSummary.Text = r.Summary;
+        ResultDetail.Text = r.Detail;
+        var hasDetail = r.Detail.Length > 0;
+        ResultDetailBtn.Visibility = hasDetail ? Visibility.Visible : Visibility.Collapsed;
+        ResultDetailBox.Visibility = hasDetail && (!r.Ok || r.Detail.Length < 600) ? Visibility.Visible : Visibility.Collapsed;
+        ResultDetailText.Text = ResultDetailBox.Visibility == Visibility.Visible ? L.T("Hide details") : L.T("Details");
+    }
+
+    private void OnResultDetailClick(object sender, RoutedEventArgs e)
+    {
+        var show = ResultDetailBox.Visibility != Visibility.Visible;
+        ResultDetailBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ResultDetailText.Text = show ? L.T("Hide details") : L.T("Details");
+    }
+
+    private void OnResultCopyClick(object sender, RoutedEventArgs e)
+    {
+        if (_lastResult is not { } r) return;
+        try { Clipboard.SetText($"{r.Title} ({r.TimeLocal:G})\r\n{r.Summary}\r\n\r\n{r.Detail}".TrimEnd()); }
+        catch { /* clipboard busy */ }
+    }
+
+    private void OnResultCloseClick(object sender, RoutedEventArgs e)
+    {
+        _quickCts?.Cancel();
+        ResultPanel.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Opens the custom command editor over the page (the live page is hidden meanwhile).</summary>
+    public void OpenEditor(QuickCommandKind? newKind = null)
+    {
+        if (_profile is null) return;
+        Editor.Open(_profile, () => _save?.Invoke(), newKind: newKind);
+        EditorHost.Visibility = Visibility.Visible;
+        LocalizationService.TranslateTree(EditorHost);
+        UpdateWebVisibility();
+    }
+
+    private void CloseEditor()
+    {
+        EditorHost.Visibility = Visibility.Collapsed;
+        UpdateWebVisibility();
+    }
+
     // ==================== Sample data (screenshots) ====================
 
     /// <summary>Shows a local sample page as if it were the device's page (screenshot mode: no network).</summary>
@@ -775,6 +976,43 @@ public partial class DeviceSessionView : UserControl
         Dashboard.ShowDemo(profile, entities, areas, area);
         SetState(L.T("Online"), PaletteTone.Success);
         UpdateWebVisibility();
+    }
+
+    /// <summary>Screenshot runs: the printer page with a sample status and queue.</summary>
+    public void ShowDemoPrinter(NetworkDeviceProfile profile, HomeRms.Shared.Printing.PrinterStatus status, IReadOnlyList<HomeRms.Shared.Printing.PrintJobInfo> jobs)
+    {
+        Open(profile, () => { }, dashboard: false, demoAddress: profile.Url);
+        Printer.ShowDemo(profile, status, jobs);
+        SetMode(dashboard: true, force: true);
+        SetState(L.T("Online"), PaletteTone.Success);
+    }
+
+    public void ShowDemoPrintDialog(string file, int copies, bool mono) => Printer.ShowDemoPrintDialog(file, copies, mono);
+
+    public void ShowDemoResult(QuickResult result) => ShowResult(result);
+
+    public void ShowDemoPrinterQueue() => Printer.ShowDemoScrollToEnd();
+
+    public void HideDemoResult() => ResultPanel.Visibility = Visibility.Collapsed;
+
+    public void ShowDemoEditor(string selectId)
+    {
+        if (_profile is null) return;
+        Editor.ShowDemo(_profile, selectId);
+        EditorHost.Visibility = Visibility.Visible;
+        UpdateWebVisibility();
+    }
+
+    public void HideDemoEditor() => CloseEditor();
+
+    /// <summary>Screenshot runs: opens the Quick actions menu under its button.</summary>
+    public ContextMenu ShowDemoQuickMenu()
+    {
+        var menu = BuildQuickMenu();
+        menu.PlacementTarget = QuickBtn;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+        return menu;
     }
 
     public void ShowDemoRuntimeMissing(NetworkDeviceProfile profile)

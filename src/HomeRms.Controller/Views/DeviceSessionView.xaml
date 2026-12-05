@@ -9,9 +9,12 @@
         external browser, full screen, close). Self-signed certificates stop at a trust-on-first-use card; a missing
         WebView2 runtime offers the default browser. Home Assistant adds a native Dashboard next to the Web UI.
         WebView2 is a native window that WPF cannot draw over, so every card hides it while shown.
+        Printers add a native Printer page (status, ink / toner, queue, Print). Every device has a Quick actions menu
+        (built-in actions for its kind plus custom HTTP / SSH commands) whose results show in a panel under the toolbar.
     -->
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
@@ -30,8 +33,8 @@
                         <RadioButton x:Name="DashboardModeBtn" GroupName="DeviceMode" Style="{StaticResource ChipRadio}" Checked="OnModeChanged"
                                      ToolTip="Native controls for lights, switches, covers, climate, scenes and media">
                             <StackPanel Orientation="Horizontal">
-                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSmartHome}" Width="11" Height="11" Margin="0,0,6,0"/>
-                                <TextBlock Text="Dashboard" VerticalAlignment="Center"/>
+                                <Path x:Name="DashboardModeIcon" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSmartHome}" Width="11" Height="11" Margin="0,0,6,0"/>
+                                <TextBlock x:Name="DashboardModeText" Text="Dashboard" VerticalAlignment="Center"/>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="WebModeBtn" GroupName="DeviceMode" Style="{StaticResource ChipRadio}" Margin="0" Checked="OnModeChanged"
@@ -55,6 +58,14 @@
                         </Button>
                         <Border Style="{StaticResource VDivider}" Margin="10,0,10,0" Height="22"/>
                     </StackPanel>
+                    <Button x:Name="QuickBtn" Style="{StaticResource GhostButton}" Height="34" Padding="12,0" Margin="0,0,8,0" Click="OnQuickClick"
+                            ToolTip="Quick actions: status, restart and your own commands">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoBolt}" Width="12" Height="12" Margin="0,0,7,0"/>
+                            <TextBlock Text="Quick actions" VerticalAlignment="Center"/>
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronDown}" Width="9" Height="9" Margin="7,1,0,0"/>
+                        </StackPanel>
+                    </Button>
                     <Button Style="{StaticResource IconButton}" Width="34" Height="34" ToolTip="Open in the default browser" Click="OnExternalClick">
                         <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoExternal}" Width="14" Height="14"/>
                     </Button>
@@ -112,8 +123,45 @@
             </DockPanel>
         </Border>
 
+        <!-- ==================== Quick action result ==================== -->
+        <Border x:Name="ResultPanel" Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="14,10" Margin="0,0,0,12" Visibility="Collapsed">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button x:Name="ResultDetailBtn" Style="{StaticResource SubtleButton}" Height="28" Padding="10,0" Click="OnResultDetailClick">
+                        <TextBlock x:Name="ResultDetailText" Text="Details"/>
+                    </Button>
+                    <Button Style="{StaticResource IconButton}" Width="28" Height="28" Margin="4,0,0,0" ToolTip="Copy the output" Click="OnResultCopyClick">
+                        <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoCopy}" Width="12" Height="12"/>
+                    </Button>
+                    <Button Style="{StaticResource IconButton}" Width="28" Height="28" Margin="4,0,0,0" ToolTip="Close" Click="OnResultCloseClick">
+                        <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoClose}" Width="10" Height="10"/>
+                    </Button>
+                </StackPanel>
+                <Border x:Name="ResultIconTile" DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="11" Margin="0,0,12,0" VerticalAlignment="Top"
+                        Background="{DynamicResource SuccessSoftBrush}">
+                    <Grid>
+                        <Path x:Name="ResultIcon" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoCheckCircle}" Width="16" Height="16" Stroke="{DynamicResource OkBrush}"/>
+                        <ProgressBar x:Name="ResultBusy" Style="{StaticResource ThinProgressBar}" IsIndeterminate="True" Width="22" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </Grid>
+                </Border>
+                <StackPanel MinWidth="0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="ResultTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
+                        <TextBlock x:Name="ResultMeta" Style="{StaticResource MetaText}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="ResultSummary" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <Border x:Name="ResultDetailBox" Style="{StaticResource WellStyle}" Padding="10,8" Margin="0,8,0,0" Visibility="Collapsed">
+                        <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
+                            <TextBlock x:Name="ResultDetail" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}" FlowDirection="LeftToRight"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </ScrollViewer>
+                    </Border>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
         <!-- ==================== Page ==================== -->
-        <Border x:Name="PageBorder" Grid.Row="1" Background="{DynamicResource StreamCanvasBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+        <Border x:Name="PageBorder" Grid.Row="2" Background="{DynamicResource StreamCanvasBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
                 CornerRadius="{StaticResource RadiusCard}" ClipToBounds="True">
             <Grid>
                 <Grid x:Name="WebHost" FlowDirection="LeftToRight"/>
@@ -124,6 +172,16 @@
                 <Border x:Name="DashboardHost" Padding="18,16" Visibility="Collapsed" Background="Transparent">
                     <views:HaDashboardView x:Name="Dashboard"/>
                 </Border>
+
+                <!-- Printer: status, supplies, queue, Print -->
+                <Border x:Name="PrinterHost" Padding="18,16" Visibility="Collapsed" Background="Transparent">
+                    <views:PrinterView x:Name="Printer"/>
+                </Border>
+
+                <!-- Custom quick commands editor -->
+                <Grid x:Name="EditorHost" Visibility="Collapsed" Background="{DynamicResource ScrimBrush}">
+                    <views:QuickCommandEditor x:Name="Editor"/>
+                </Grid>
 
                 <!-- Self-signed certificate: trust on first use / certificate changed -->
                 <Grid x:Name="CertPanel" Visibility="Collapsed" Background="Transparent">

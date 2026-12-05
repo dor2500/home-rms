@@ -1,0 +1,171 @@
+<UserControl x:Class="HomeRms.Controller.Views.QuickCommandEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Custom quick commands of one device: a list on the left and the editor on the right. A command is an HTTP
+        request to the device (method, path, headers, body; a header can be secret and is then stored encrypted) or an
+        SSH command (the device's SSH sign-in is shared by its SSH commands; the password is stored encrypted and the
+        host key is pinned on first use). "Ask before running" makes the command confirm in the themed dialog.
+    -->
+    <Border Style="{StaticResource GlassPanel}" Background="{DynamicResource OverlayBrush}" Padding="22,18" MaxWidth="940" MaxHeight="720" Margin="20"
+            HorizontalAlignment="Center" VerticalAlignment="Center">
+        <DockPanel>
+            <!-- Header -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Width="30" Padding="0" VerticalAlignment="Top" ToolTip="Close" Click="OnCloseClick">
+                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoClose}" Width="12" Height="12"/>
+                </Button>
+                <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="13" Margin="0,0,12,0" Background="{DynamicResource AccentGradientBrush}">
+                    <Path Data="{StaticResource GeoBolt}" Stroke="{DynamicResource TextOnAccentBrush}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Custom quick commands" Style="{StaticResource SectionTitle}"/>
+                    <TextBlock x:Name="DeviceText" Style="{StaticResource MetaText}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Footer -->
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                <Button x:Name="DeleteBtn" DockPanel.Dock="Right" Style="{StaticResource DangerButton}" Height="36" Padding="14,0" Click="OnDeleteClick">
+                    <TextBlock Text="Delete"/>
+                </Button>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="SaveBtn" Style="{StaticResource PrimaryButton}" Height="36" Padding="18,0" Click="OnSaveClick">
+                        <TextBlock Text="Save"/>
+                    </Button>
+                    <Button x:Name="RunBtn" Style="{StaticResource GhostButton}" Height="36" Padding="14,0" Margin="8,0,0,0" Click="OnRunClick" ToolTip="Save and run now">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlay}" Width="11" Height="11" Margin="0,0,7,0" FlowDirection="LeftToRight"/>
+                            <TextBlock Text="Save &amp; run"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Content="Close" Style="{StaticResource GhostButton}" Height="36" Padding="14,0" Margin="8,0,0,0" Click="OnCloseClick"/>
+                </StackPanel>
+            </DockPanel>
+
+            <TextBlock x:Name="ErrorText" DockPanel.Dock="Bottom" Foreground="{DynamicResource DangerBrush}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap"
+                       Margin="0,10,0,0" Visibility="Collapsed"/>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="220"/>
+                    <ColumnDefinition Width="18"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- List -->
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                        <Button Style="{StaticResource GhostButton}" Height="32" Padding="10,0" HorizontalContentAlignment="Left" Click="OnNewHttpClick">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlus}" Width="10" Height="10" Margin="0,0,8,0"/>
+                                <TextBlock Text="HTTP request"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource GhostButton}" Height="32" Padding="10,0" Margin="0,6,0,0" HorizontalContentAlignment="Left" Click="OnNewSshClick">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlus}" Width="10" Height="10" Margin="0,0,8,0"/>
+                                <TextBlock Text="SSH command"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <Border Style="{StaticResource WellStyle}" Padding="4">
+                        <ListBox x:Name="CommandList" Background="Transparent" BorderThickness="0" SelectionChanged="OnCommandSelected" MinHeight="120"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="2,3">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Summary}" Style="{StaticResource MonoMeta}" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight" HorizontalAlignment="Left"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </DockPanel>
+
+                <!-- Editor -->
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel x:Name="EditorPanel" Margin="0,0,6,0">
+                        <TextBlock Text="Name" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="NameInput" Style="{StaticResource HintBox}" Tag="e.g. Reboot router" Margin="0,0,0,12"/>
+
+                        <TextBlock Text="Type" Style="{StaticResource FieldLabel}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <RadioButton x:Name="HttpChip" GroupName="QcKind" Style="{StaticResource ChipRadio}" Content="HTTP request" IsChecked="True" Checked="OnKindChanged"/>
+                            <RadioButton x:Name="SshChip" GroupName="QcKind" Style="{StaticResource ChipRadio}" Content="SSH command" Checked="OnKindChanged"/>
+                        </StackPanel>
+
+                        <!-- HTTP -->
+                        <StackPanel x:Name="HttpPanel">
+                            <TextBlock Text="Request" Style="{StaticResource FieldLabel}"/>
+                            <DockPanel Margin="0,0,0,4" FlowDirection="LeftToRight">
+                                <ComboBox x:Name="MethodCombo" DockPanel.Dock="Left" Width="100" Margin="0,0,8,0"/>
+                                <TextBox x:Name="PathInput" Style="{StaticResource HintBox}" Tag="/api/status" FontFamily="{StaticResource MonoFont}"/>
+                            </DockPanel>
+                            <TextBlock x:Name="BaseText" Style="{StaticResource MetaText}" FontSize="{StaticResource FontSizeCaption}" Margin="2,0,0,12" TextWrapping="Wrap"/>
+
+                            <DockPanel Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SmallPillButton}" Click="OnAddHeaderClick">
+                                    <TextBlock Text="Add header"/>
+                                </Button>
+                                <TextBlock Text="Headers" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0"/>
+                            </DockPanel>
+                            <StackPanel x:Name="HeadersPanel" Margin="0,4,0,4"/>
+                            <TextBlock Style="{StaticResource MetaText}" FontSize="{StaticResource FontSizeCaption}" TextWrapping="Wrap" Margin="2,0,0,12"
+                                       Text="Tick Secret for an auth token: it is stored encrypted for your Windows account and never shown again."/>
+
+                            <TextBlock Text="Body (POST / PUT / PATCH)" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="BodyInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="140" VerticalScrollBarVisibility="Auto"
+                                     FontFamily="{StaticResource MonoFont}" FlowDirection="LeftToRight" Margin="0,0,0,8"/>
+                            <DockPanel Margin="0,0,0,12" FlowDirection="LeftToRight">
+                                <TextBlock Text="Content-Type" Style="{StaticResource MetaText}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBox x:Name="ContentTypeInput" Text="application/json" FontFamily="{StaticResource MonoFont}"/>
+                            </DockPanel>
+                        </StackPanel>
+
+                        <!-- SSH -->
+                        <StackPanel x:Name="SshPanel" Visibility="Collapsed">
+                            <TextBlock Text="Command" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="SshCommandInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="120" VerticalScrollBarVisibility="Auto"
+                                     FontFamily="{StaticResource MonoFont}" FlowDirection="LeftToRight" Margin="0,0,0,12"/>
+                            <Border Style="{StaticResource WellStyle}" Padding="12,10" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="SSH sign-in (shared by this device's SSH commands)" Style="{StaticResource FieldLabel}"/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="10"/>
+                                            <ColumnDefinition Width="80"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="SshUserInput" Style="{StaticResource HintBox}" Tag="User (e.g. root)" FlowDirection="LeftToRight"/>
+                                        <TextBox x:Name="SshPortInput" Grid.Column="2" Text="22" FlowDirection="LeftToRight" HorizontalContentAlignment="Center"/>
+                                    </Grid>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Height="34" Padding="12,0" Margin="8,0,0,0" Click="OnBrowseKeyClick">
+                                            <TextBlock Text="Key file…"/>
+                                        </Button>
+                                        <TextBox x:Name="SshKeyInput" Style="{StaticResource HintBox}" Tag="Private key file (optional)" FontFamily="{StaticResource MonoFont}" FlowDirection="LeftToRight"/>
+                                    </DockPanel>
+                                    <PasswordBox x:Name="SshPasswordInput" FlowDirection="LeftToRight" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="SshPasswordHint" Style="{StaticResource MetaText}" FontSize="{StaticResource FontSizeCaption}" TextWrapping="Wrap" Margin="2,0,0,6"/>
+                                    <TextBlock x:Name="SshHostKeyText" Style="{StaticResource MonoMeta}" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Left"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <CheckBox x:Name="ConfirmCheck" Content="Ask before running (for commands that restart or change something)" Margin="0,0,0,4"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Nothing selected -->
+                <StackPanel x:Name="EmptyPanel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Visibility="Collapsed">
+                    <TextBlock Text="No custom commands yet" Style="{StaticResource SectionTitle}" HorizontalAlignment="Center"/>
+                    <TextBlock Style="{StaticResource MetaText}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"
+                               Text="Add an HTTP request to the device's own API, or an SSH command such as a reboot for a Linux box or a router that has SSH."/>
+                </StackPanel>
+            </Grid>
+        </DockPanel>
+    </Border>
+</UserControl>

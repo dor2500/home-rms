@@ -56,6 +56,7 @@ public partial class MainWindow
     {
         InitializeTvs(); // MainWindow.Tv.cs: saved Smart TVs, the TV session tab and the Add TV drawer
         InitializeDevices(); // MainWindow.Devices.cs: routers, NAS, cameras, smart-home hubs with a web admin page
+        InitializeQuickActions(); // MainWindow.Quick.cs: tile quick actions, printer alerts
         HomeRecentList.ItemsSource = _homeRecent;
         HomeFavList.ItemsSource = _homeFavourites;
         HomeBookList.ItemsSource = _homeBook;
