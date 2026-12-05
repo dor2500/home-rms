@@ -36,7 +36,7 @@ internal static class Program
         }
         if (args.Any(a => a.Equals("--uninstall", StringComparison.OrdinalIgnoreCase) || a.Equals("--uninstall-service", StringComparison.OrdinalIgnoreCase)))
         {
-            UninstallAgent();
+            UninstallAgent(args);
             return;
         }
 
@@ -272,10 +272,12 @@ internal static class Program
         // Elevated: %ProgramFiles% (only administrators can modify it), because the SYSTEM boot task and
         // the RL-HIGHEST logon task run this exe. Installing those tasks for an exe in the user-writable
         // %LOCALAPPDATA% would let any unprivileged process replace it and run as SYSTEM.
+        // --dir <folder> (used by HomeRmsAgent-Setup.exe) overrides the folder; a custom folder that ordinary users
+        // can write to never gets the elevated tasks (IsAdminOnlyInstallDir below falls back to the per-user Run key).
         var elevated = SystemOps.IsElevated();
-        var installDir = elevated
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HomeRMS", "Agent")
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "HomeRMS", "Agent");
+        var installDir = ParseStringArg(args, "--dir") is { Length: > 0 } customDir
+            ? Path.GetFullPath(Environment.ExpandEnvironmentVariables(customDir.Trim('"')))
+            : DefaultInstallDir(elevated);
         var targetExe = Path.Combine(installDir, "HomeRmsAgent.exe");
 
         foreach (var p in Process.GetProcessesByName("HomeRmsAgent"))
@@ -323,20 +325,26 @@ internal static class Program
         // Register in Apps & Features
         var ver = Assembly.GetExecutingAssembly().GetName().Version;
         var verStr = ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.2.0";
-        using (var uninst = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\HomeRmsAgent"))
+        using (var uninst = Registry.CurrentUser.CreateSubKey(UninstallKeyPath))
         {
             uninst.SetValue("DisplayName", "Home RMS Endpoint Agent");
             uninst.SetValue("DisplayVersion", verStr);
             uninst.SetValue("Publisher", "Home RMS (dor2500)");
-            uninst.SetValue("DisplayIcon", targetExe);
+            uninst.SetValue("DisplayIcon", $"{targetExe},0");
             uninst.SetValue("InstallLocation", installDir);
+            uninst.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
+            uninst.SetValue("URLInfoAbout", "https://github.com/dor2500/home-rms");
             uninst.SetValue("UninstallString", $"\"{targetExe}\" --uninstall");
+            uninst.SetValue("QuietUninstallString", $"\"{targetExe}\" --uninstall --silent");
+            uninst.SetValue("EstimatedSize", (int)(new FileInfo(targetExe).Length / 1024), RegistryValueKind.DWord);
             uninst.SetValue("NoModify", 1, RegistryValueKind.DWord);
             uninst.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
 
         EnsureFirewallRules(RmsPaths.DefaultPort);
-        Process.Start(new ProcessStartInfo { FileName = targetExe, UseShellExecute = true });
+        // --no-launch: the setup wizard starts the agent itself (or not, if "Launch agent now" is off)
+        if (!args.Any(a => string.Equals(a, "--no-launch", StringComparison.OrdinalIgnoreCase)))
+            Process.Start(new ProcessStartInfo { FileName = targetExe, UseShellExecute = true });
 
         if (!silent)
             MessageBox.Show(L.T("Home RMS Agent installed to:\n{0}\n\nIt will start automatically with Windows and auto-update from GitHub.", installDir),
@@ -370,8 +378,33 @@ internal static class Program
         catch { return false; }
     }
 
-    private static void UninstallAgent()
+    private const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\HomeRmsAgent";
+
+    /// <summary>%ProgramFiles%\HomeRMS\Agent when elevated, else %LocalAppData%\Programs\HomeRMS\Agent.</summary>
+    private static string DefaultInstallDir(bool elevated) => elevated
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HomeRMS", "Agent")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "HomeRMS", "Agent");
+
+    /// <summary>
+    /// --uninstall [--silent]: stops the agent, removes the startup task / Run entry, the Apps &amp; Features entry,
+    /// the firewall rules (when elevated) and the installed files. Settings, pinned controllers and certificates
+    /// (%ProgramData%\HomeRMS, %LocalAppData%\HomeRMS) are kept for a reinstall.
+    /// </summary>
+    private static void UninstallAgent(string[] args)
     {
+        var silent = args.Any(a => a is "--silent" or "/S");
+        string? installDir;
+        using (var key = Registry.CurrentUser.OpenSubKey(UninstallKeyPath))
+            installDir = key?.GetValue("InstallLocation") as string;
+        var self = Path.GetFullPath(Environment.ProcessPath!);
+        if (string.IsNullOrWhiteSpace(installDir))
+        {
+            // Not registered: only clean a default install folder this exe runs from (never e.g. a download folder)
+            var selfDir = Path.GetDirectoryName(self)!;
+            installDir = new[] { DefaultInstallDir(true), DefaultInstallDir(false) }
+                .FirstOrDefault(d => string.Equals(Path.GetFullPath(d), selfDir, StringComparison.OrdinalIgnoreCase));
+        }
+
         foreach (var p in Process.GetProcessesByName("HomeRmsAgent"))
         {
             if (p.Id != Environment.ProcessId)
@@ -381,9 +414,75 @@ internal static class Program
         RunCommand("schtasks.exe", "/Delete /TN \"HomeRmsAgentBoot\" /F");
         using (var runKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true))
             runKey?.DeleteValue("HomeRmsAgent", throwOnMissingValue: false);
-        Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\HomeRmsAgent", throwOnMissingSubKey: false);
+        Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
 
-        MessageBox.Show(L.T("Home RMS Agent has been unregistered from startup and Apps & Features."),
-            L.T("Home RMS Agent — Uninstalled"), MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, HomeRms.Agent.Ui.Theme.MessageOptions);
+        // Firewall rules need administrator rights (as when they were added); the markers make a reinstall add them again.
+        if (SystemOps.IsElevated())
+        {
+            RunNetsh($"advfirewall firewall delete rule name=\"Home RMS Agent (mTLS TCP {RmsPaths.DefaultPort})\"");
+            RunNetsh($"advfirewall firewall delete rule name=\"Home RMS Agent (Discovery UDP {DiscoveryResponder.DiscoveryUdpPort})\"");
+        }
+        try
+        {
+            var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HomeRMS");
+            if (Directory.Exists(dataDir))
+                foreach (var marker in Directory.EnumerateFiles(dataDir, "fw-v2-*.done")) File.Delete(marker);
+        }
+        catch { }
+
+        if (!string.IsNullOrWhiteSpace(installDir) && Directory.Exists(installDir))
+            DeleteInstalledFiles(Path.GetFullPath(installDir), self);
+
+        if (!silent)
+            MessageBox.Show(L.T("Home RMS Agent has been uninstalled from this computer."),
+                L.T("Home RMS Agent — Uninstalled"), MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, HomeRms.Agent.Ui.Theme.MessageOptions);
+    }
+
+    /// <summary>
+    /// Deletes HomeRmsAgent.exe (+ update leftovers) from <paramref name="installDir"/>, then the folder and its
+    /// "HomeRMS" parent when empty. The running exe cannot delete itself, so that part is finished by a hidden
+    /// PowerShell that waits for this process to exit.
+    /// </summary>
+    private static void DeleteInstalledFiles(string installDir, string self)
+    {
+        var exe = Path.Combine(installDir, "HomeRmsAgent.exe");
+        var files = new List<string> { exe, Path.Combine(installDir, "HomeRmsAgent.pdb") };
+        files.AddRange(Directory.EnumerateFiles(installDir, "HomeRmsAgent.exe.*")
+            .Where(f => Path.GetExtension(f) is ".bak" or ".new" || Path.GetFileName(f).Contains(".exe.old", StringComparison.OrdinalIgnoreCase)));
+        var dirs = new List<string> { installDir };
+        var parent = Path.GetDirectoryName(installDir);
+        if (parent is not null && Path.GetFileName(parent).Equals("HomeRMS", StringComparison.OrdinalIgnoreCase)) dirs.Add(parent);
+
+        var deferred = new List<string>();
+        foreach (var f in files)
+        {
+            if (string.Equals(f, self, StringComparison.OrdinalIgnoreCase)) { deferred.Add(f); continue; }
+            try { if (File.Exists(f)) File.Delete(f); } catch { deferred.Add(f); }
+        }
+        if (deferred.Count == 0)
+        {
+            foreach (var d in dirs)
+                try { if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); } catch { }
+            return;
+        }
+
+        static string Q(string s) => "'" + s.Replace("'", "''") + "'";
+        var script =
+            $"$p = Get-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue; if ($p) {{ [void]$p.WaitForExit(60000) }}\n" +
+            $"foreach ($f in @({string.Join(",", deferred.Select(Q))})) {{ for ($i = 0; $i -lt 40 -and (Test-Path -LiteralPath $f); $i++) {{ Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $f) {{ Start-Sleep -Milliseconds 250 }} }} }}\n" +
+            $"foreach ($d in @({string.Join(",", dirs.Select(Q))})) {{ if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) {{ Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue }} }}\n";
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " +
+                            Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script)),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetTempPath(), // never hold the install folder open
+            })?.Dispose();
+        }
+        catch { /* the files stay; uninstalling still unregistered everything */ }
     }
 }
