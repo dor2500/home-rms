@@ -46,14 +46,20 @@ public partial class MainWindow : Window
     private bool _isFullScreen;
     private WindowState _prevWindowState = WindowState.Normal;
 
-    public MainWindow()
+    private readonly bool _preview;
+
+    public MainWindow() : this(preview: false) { }
+
+    /// <param name="preview">Screenshot / design preview: sample endpoints, no LAN probing, nothing saved.</param>
+    public MainWindow(bool preview)
     {
+        _preview = preview;
         InitializeComponent();
 
         try { DevCertificates.EnsureDeploymentCertificates(RmsPaths.CertDir, RmsPaths.CertPassword); }
         catch { /* surfaced on connect if needed */ }
 
-        foreach (var m in MachineStore.Load())
+        foreach (var m in preview ? PreviewMachines() : MachineStore.Load())
             _machines.Add(m);
         InitializeLanguage();
 
@@ -77,6 +83,7 @@ public partial class MainWindow : Window
 
         Opened += async (_, _) =>
         {
+            if (_preview) return;
             await ProbeAllMachinesAsync();
             _ = CheckGitHubUpdateInBackgroundAsync();
         };
@@ -163,7 +170,8 @@ public partial class MainWindow : Window
     /// <summary>Language picker (Auto / English / עברית), persisted in ~/.config/HomeRMS/controller-mac.language.</summary>
     private void InitializeLanguage()
     {
-        var pref = LanguagePreference.Apply(AvaloniaLocalizer.PreferenceApp);
+        // preview: the language was chosen on the command line and is never saved
+        var pref = _preview ? L.Language : LanguagePreference.Apply(AvaloniaLocalizer.PreferenceApp);
         _settingLangCombo = true;
         foreach (var item in LangCombo.Items.OfType<ComboBoxItem>())
             if (item.Tag as string == pref) LangCombo.SelectedItem = item;
@@ -242,6 +250,12 @@ public partial class MainWindow : Window
 
         var showSettings = NavUpdates.IsChecked == true || NavSystem.IsChecked == true;
         SystemPanel.IsVisible = showSettings;
+
+        // Home tab vs. session tab: the floating session toolbar belongs to the session
+        var inSession = NavFleet.IsChecked != true;
+        RailBorder.IsVisible = inSession && !_isFullScreen;
+        SessionTab.IsVisible = inSession || _conn is not null;
+        SessionTab.Classes.Set("active", inSession);
 
         if (showSettings)
         {
@@ -502,11 +516,12 @@ public partial class MainWindow : Window
         else
         {
             WindowState = _prevWindowState == WindowState.Minimized ? WindowState.Normal : _prevWindowState;
-            RailBorder.IsVisible = true;
+            RailBorder.IsVisible = NavFleet.IsChecked != true;
             TopBarBorder.IsVisible = true;
             DesktopToolbarBorder.IsVisible = true;
             WorkspaceGrid.Margin = new Thickness(20, 16, 20, 18);
             ScreenCanvasBorder.CornerRadius = new CornerRadius(14);
+            WorkspaceGrid.Margin = new Thickness(24, 18, 24, 20);
             ScreenCanvasBorder.BorderThickness = new Thickness(1);
             FullscreenHud.IsVisible = false;
         }
@@ -695,6 +710,7 @@ public partial class MainWindow : Window
             ConnectBtn.IsEnabled = false;
             StatusText.Text = L.T("Establishing Mutual-TLS handshake with {0}:{1}…", host, port);
             SetBadge(L.T("Connecting…"), Color.FromArgb(36, 251, 191, 36), Color.FromRgb(251, 191, 36));
+            SessionTabDot.Fill = new SolidColorBrush(Color.FromRgb(251, 191, 36));
 
             var sw = Stopwatch.StartNew();
             var conn = new RmsConnection(host, port);
@@ -735,10 +751,12 @@ public partial class MainWindow : Window
             TargetTitleText.Text = $"{_agentInfo.MachineName} ({host}:{port})";
             StatusText.Text =
                 L.T("User: {0}  •  Display: {1}×{2}  •  Ping: {3} ms  •  OS: {4}", _agentInfo.LoggedInUser, _agentInfo.PrimaryScreenWidth, _agentInfo.PrimaryScreenHeight, sw.ElapsedMilliseconds, _agentInfo.OsVersion);
-            SetBadge(L.T("Connected ({0}ms)", sw.ElapsedMilliseconds), Color.FromArgb(31, 198, 244, 50), Color.FromRgb(198, 244, 50));
+            SetBadge(L.T("Connected ({0}ms)", sw.ElapsedMilliseconds), Color.FromArgb(31, 45, 212, 191), Color.FromRgb(45, 212, 191));
 
             ConnectBtn.Content = L.T("Disconnect");
             SetButtonKind(ConnectBtn, danger: true);
+            ShowSessionTab(_agentInfo.MachineName, connected: true);
+            NavDesktop.IsChecked = true; // connect-first: land on the remote screen
 
             await RefreshInventoryCoreAsync();
             return true;
@@ -746,7 +764,8 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _conn = null;
-            SetBadge(L.T("Connection Failed"), Color.FromArgb(31, 255, 90, 95), Color.FromRgb(255, 90, 95));
+            SetBadge(L.T("Connection Failed"), Color.FromArgb(31, 251, 113, 133), Color.FromRgb(251, 113, 133));
+            if (_conn is null) ShowSessionTab(null, connected: false);
             StatusText.Text = L.T("Could not connect: {0}", Short(ex));
             if (ex is RpcException { StatusCode: StatusCode.PermissionDenied })
             {
@@ -780,8 +799,85 @@ public partial class MainWindow : Window
 
         ConnectBtn.Content = L.T("Connect");
         SetButtonKind(ConnectBtn, danger: false);
-        SetBadge(L.T("Disconnected"), Color.FromArgb(20, 255, 255, 255), Color.FromRgb(133, 131, 122));
+        SetBadge(L.T("Disconnected"), Color.FromArgb(20, 255, 255, 255), Color.FromRgb(110, 119, 148));
         StatusText.Text = L.T("Session closed. Click Connect to start a new session.");
+        ShowSessionTab(null, connected: false);
+        if (NavFleet is not null && NavFleet.IsChecked != true) NavFleet.IsChecked = true;
+    }
+
+    /// <summary>The header's session tab: name of the connected computer, or hidden when there is none.</summary>
+    private void ShowSessionTab(string? machineName, bool connected)
+    {
+        if (SessionTab is null) return;
+        SessionTabText.Text = machineName ?? L.T("Not connected");
+        SessionTabDot.Fill = connected
+            ? ThemeBrush("AccentTextBrush", Color.FromRgb(45, 212, 191))
+            : ThemeBrush("MutedBrush", Color.FromRgb(110, 119, 148));
+        SessionTab.IsVisible = connected || NavFleet.IsChecked != true;
+    }
+
+    private void OnSessionTabClick(object? sender, RoutedEventArgs e)
+    {
+        if (NavFleet.IsChecked == true) NavDesktop.IsChecked = true;
+    }
+
+    private void OnCloseSessionClick(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_conn is not null) Disconnect();
+        else NavFleet.IsChecked = true;
+    }
+
+    private async void OnHostBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        if (_conn is not null) Disconnect();
+        await ConnectToCurrentFieldsAsync();
+    }
+
+    /// <summary>Keeps a small copy of the last remote frame as the endpoint's "Recent sessions" thumbnail.</summary>
+    private void CaptureSessionThumbnail()
+    {
+        try
+        {
+            if (_connectedProfile is null || ScreenImage?.Source is not Bitmap frame) return;
+            var size = frame.PixelSize;
+            if (size.Width <= 0 || size.Height <= 0) return;
+            var w = 360;
+            var h = Math.Max(1, (int)(w * (double)size.Height / size.Width));
+            _connectedProfile.Thumbnail = frame.CreateScaledBitmap(new PixelSize(w, h));
+        }
+        catch { /* a thumbnail is cosmetic */ }
+    }
+
+    private static IEnumerable<MachineProfile> PreviewMachines() =>
+    [
+        new() { Name = "Office-PC", Host = "192.168.1.20", Port = 7443, IsOnline = true, StatusLabel = L.T("Online"), UserAndOs = "dor • 2560×1440" },
+        new() { Name = "Living Room", Host = "192.168.1.31", Port = 7443, IsOnline = true, StatusLabel = L.T("Online"), UserAndOs = "family • 1920×1080" },
+        new() { Name = "Mom's Laptop", Host = "192.168.1.44", Port = 7443, StatusLabel = L.T("Offline"), UserAndOs = "rachel • 1366×768" },
+        new() { Name = "Ubuntu Server", Host = "192.168.1.3", Port = 7443, IsOnline = true, StatusLabel = L.T("Online"), UserAndOs = "admin • 1280×800" },
+    ];
+
+    /// <summary>Preview only: show the window as if a session with <paramref name="machineName"/> were open.</summary>
+    public void PreviewSession(string machineName, int page)
+    {
+        var profile = _machines.FirstOrDefault();
+        if (profile is not null)
+        {
+            profile.IsConnected = true;
+            profile.StatusLabel = L.T("Connected");
+            MachinesList.SelectedItem = profile;
+        }
+        TargetTitleText.Text = $"{machineName} (192.168.1.20:7443)";
+        StatusText.Text = L.T("User: {0}  •  Display: {1}×{2}  •  Ping: {3} ms  •  OS: {4}", "dor", 2560, 1440, 4, "Windows 11 Pro");
+        SetBadge(L.T("Connected ({0}ms)", 4), Color.FromArgb(31, 45, 212, 191), Color.FromRgb(45, 212, 191));
+        ConnectBtn.Content = L.T("Disconnect");
+        SetButtonKind(ConnectBtn, danger: true);
+        ShowSessionTab(machineName, connected: true);
+        var tabs = new[] { NavFleet, NavDesktop, NavInventory, NavShell, NavDeploy, NavUpdates, NavSystem };
+        tabs[Math.Clamp(page, 0, tabs.Length - 1)].IsChecked = true;
+        SessionTab.IsVisible = true;
     }
 
     private void SetBadge(string text, Color bg, Color fg)
@@ -1108,6 +1204,7 @@ public partial class MainWindow : Window
 
     private void StopStream()
     {
+        if (_streamCts is not null) CaptureSessionThumbnail();
         _streamCts?.Cancel();
         _streamCts = null;
         StopInputStream();

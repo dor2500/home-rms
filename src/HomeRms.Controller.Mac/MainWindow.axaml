@@ -12,13 +12,26 @@
         KeyUp="OnWindowKeyUp"
         WindowStartupLocation="CenterScreen">
 
+    <Panel>
+    <!-- Aurora: teal glow top-left, violet glow bottom-right, behind everything -->
+    <Border Background="{DynamicResource AuroraTealBrush}" IsHitTestVisible="False"/>
+    <Border Background="{DynamicResource AuroraVioletBrush}" IsHitTestVisible="False"/>
+
     <Grid RowDefinitions="Auto,*">
 
-        <!-- ==================== HEADER ==================== -->
-        <Border x:Name="TopBarBorder" Grid.Row="0" Background="{DynamicResource CanvasBrush}"
-                BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,12,20,12">
+        <!-- ==================== HEADER: brand + session tabs ==================== -->
+        <Border x:Name="TopBarBorder" Grid.Row="0" Background="{DynamicResource ChromeBrush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,10,18,10">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                    <Border Classes="pill" Padding="11,6" ToolTip.Tip="Every session runs over mutual TLS">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="mTLS PKI" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Text2Brush}"/>
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="UpdateBtn" Content="↻ Updates" FontSize="12" Padding="12,7"
+                            Click="OnCheckOrApplyUpdateClick"/>
                     <ComboBox x:Name="LangCombo" Width="104" SelectionChanged="OnLangComboChanged"
                               ToolTip.Tip="Language / שפה">
                         <ComboBoxItem Content="Auto" Tag="auto"/>
@@ -28,243 +41,269 @@
                     <ComboBox x:Name="ThemeCombo" Width="118" SelectedIndex="1" SelectionChanged="OnThemeComboChanged"
                               ToolTip.Tip="Theme">
                         <ComboBoxItem Content="System" Tag="System"/>
-                        <ComboBoxItem Content="Obsidian" Tag="Dark"/>
+                        <ComboBoxItem Content="Aurora" Tag="Dark"/>
                         <ComboBoxItem Content="Light" Tag="Light"/>
                     </ComboBox>
-                    <Button x:Name="UpdateBtn" Content="↻ Updates" FontSize="12" Padding="12,7"
-                            Click="OnCheckOrApplyUpdateClick"/>
-                    <Border Classes="pill" Padding="11,6">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                            <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentFillBrush}" VerticalAlignment="Center"/>
-                            <TextBlock Text="mTLS PKI" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Text2Brush}"/>
-                        </StackPanel>
-                    </Border>
-                    <Button x:Name="ProbeBtn" Content="Scan LAN" Click="OnProbeMachinesClick"/>
-                    <Button x:Name="ConnectBtn" Classes="primary" Content="Connect" Width="124" HorizontalContentAlignment="Center"
-                            Click="OnConnectClick"/>
                 </StackPanel>
 
-                <Grid ColumnDefinitions="Auto,14,Auto,14,Auto,14,Auto,14,*" VerticalAlignment="Center" Margin="0,0,14,0">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Image Source="avares://HomeRmsController/Assets/controller.png" Width="32" Height="32"/>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Home RMS" Classes="display" FontSize="17"/>
-                            <TextBlock Text="FLEET COMMAND" Classes="label" FontSize="9.5"/>
-                        </StackPanel>
-                    </StackPanel>
-
-                    <Border Grid.Column="2" Width="1" Height="28" Background="{DynamicResource LineBrush}" VerticalAlignment="Center"/>
-
-                    <Border Grid.Column="4" Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                            CornerRadius="10" Padding="12,2,4,2" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
-                            <TextBlock Text="TARGET" Classes="label" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="MachineSwitcher" Width="200" Background="Transparent" BorderThickness="0"
-                                      SelectionChanged="OnMachineSwitcherChanged">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="models:MachineProfile">
-                                        <TextBlock Text="{Binding DisplayTitle}"/>
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </StackPanel>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0,0,22,0">
+                    <Border Width="36" Height="36" CornerRadius="11" Background="{DynamicResource AccentFillBrush}" Padding="1.5">
+                        <Border CornerRadius="10" Background="{DynamicResource ElevatedBrush}">
+                            <Image Source="avares://HomeRmsController/Assets/controller.png" Width="24" Height="24"/>
+                        </Border>
                     </Border>
+                    <TextBlock Text="Home RMS" Classes="display" FontSize="17" VerticalAlignment="Center"/>
+                </StackPanel>
 
-                    <Border x:Name="ConnBadgeBorder" Grid.Column="6" Background="#14FFFFFF" CornerRadius="999" Padding="11,4" VerticalAlignment="Center">
-                        <TextBlock x:Name="ConnBadgeText" Text="Disconnected" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>
-                    </Border>
-
-                    <StackPanel Grid.Column="8" VerticalAlignment="Center">
-                        <TextBlock x:Name="TargetTitleText" Text="No active session" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="StatusText" Text="Select a machine in Fleet or Scan LAN to connect."
-                                   FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                </Grid>
+                <!-- Tabs: Home (connect) + the open session -->
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Border Width="1" Height="26" Background="{DynamicResource LineBrush}" Margin="0,0,10,0"/>
+                    <RadioButton x:Name="NavFleet" Classes="tab" GroupName="Nav" IsChecked="True" IsCheckedChanged="OnNavTabChanged">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="M12,3 L21,10.5 V21 H14.5 V14.5 H9.5 V21 H3 V10.5 Z"/>
+                            <TextBlock Text="Home" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <Button x:Name="SessionTab" Classes="tab" IsVisible="False" Click="OnSessionTabClick">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Ellipse x:Name="SessionTabDot" Width="8" Height="8" Fill="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                            <PathIcon Data="F0 M2,4 H22 V17 H2 Z M4,6 V15 H20 V6 Z M8,19 H16 V21 H8 Z"/>
+                            <TextBlock x:Name="SessionTabText" Text="Not connected" MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <Button Classes="tabclose" Content="✕" Click="OnCloseSessionClick" ToolTip.Tip="Disconnect"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </DockPanel>
         </Border>
 
-        <!-- ==================== BODY: SLIM ICON RAIL + WORKSPACE ==================== -->
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+        <!-- ==================== BODY ==================== -->
+        <Grid x:Name="WorkspaceGrid" Grid.Row="1" RowDefinitions="Auto,*" Margin="24,18,24,20">
 
-            <Border x:Name="RailBorder" Grid.Column="0" Width="80" Background="{DynamicResource CanvasBrush}"
-                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0" Padding="0,14">
-                <StackPanel>
-                    <RadioButton x:Name="NavFleet" Classes="rail" GroupName="Nav" IsChecked="True" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel>
-                            <PathIcon Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z"/>
-                            <TextBlock Text="Fleet"/>
-                        </StackPanel>
-                    </RadioButton>
-                    <RadioButton x:Name="NavDesktop" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel>
+            <!-- Floating session toolbar: what to do with the open session -->
+            <Border x:Name="RailBorder" Grid.Row="0" Classes="float" IsVisible="False" HorizontalAlignment="Center"
+                    Padding="6" Margin="0,0,0,14">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="NavDesktop" Classes="tool" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="F0 M2,4 H22 V17 H2 Z M4,6 V15 H20 V6 Z M8,19 H16 V21 H8 Z"/>
                             <TextBlock Text="Desktop"/>
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="NavInventory" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel>
+                    <RadioButton x:Name="NavInventory" Classes="tool" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="M3,13 H7 V21 H3 Z M10,8 H14 V21 H10 Z M17,3 H21 V21 H17 Z"/>
                             <TextBlock Text="Monitor"/>
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="NavShell" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel>
+                    <RadioButton x:Name="NavShell" Classes="tool" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="F0 M2,4 H22 V20 H2 Z M4,6 V18 H20 V6 Z M6,9.4 L7.4,8 L12,12.5 L7.4,17 L6,15.6 L9.2,12.5 Z M12.5,15 H18 V17 H12.5 Z"/>
                             <TextBlock Text="Shell"/>
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="NavDeploy" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel>
+                    <RadioButton x:Name="NavDeploy" Classes="tool" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="M11,3 H13 V11.6 L16.3,8.3 L17.7,9.7 L12,15.4 L6.3,9.7 L7.7,8.3 L11,11.6 Z M4,18 H20 V21 H4 Z"/>
                             <TextBlock Text="Deploy"/>
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="NavUpdates" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel>
+                    <RadioButton x:Name="NavUpdates" Classes="tool" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="M12,4 A8,8 0 1 0 20,12 L18,12 A6,6 0 1 1 12,6 Z M12,1 L16,5 L12,9 Z"/>
                             <TextBlock Text="Updates"/>
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="NavSystem" Classes="rail" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
-                        <StackPanel>
+                    <RadioButton x:Name="NavSystem" Classes="tool" GroupName="Nav" IsCheckedChanged="OnNavTabChanged">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="M3,6 H21 V8 H3 Z M3,16 H21 V18 H3 Z M5,7 A3,3 0 1 0 11,7 A3,3 0 1 0 5,7 Z M13,17 A3,3 0 1 0 19,17 A3,3 0 1 0 13,17 Z"/>
                             <TextBlock Text="Settings"/>
                         </StackPanel>
                     </RadioButton>
+                    <Border Width="1" Height="24" Background="{DynamicResource LineBrush}" Margin="8,0" VerticalAlignment="Center"/>
+                    <Button Classes="danger" Content="Disconnect" Padding="14,7" Click="OnCloseSessionClick"/>
                 </StackPanel>
             </Border>
 
-            <Grid x:Name="WorkspaceGrid" Grid.Column="1" Background="{DynamicResource CanvasBrush}" Margin="24,20,24,20">
+            <!-- ==================== 1. HOME: connect first ==================== -->
+            <DockPanel x:Name="FleetPanel" Grid.Row="0" Grid.RowSpan="2" IsVisible="True">
+                <Border DockPanel.Dock="Top" Classes="hero" Padding="30,26" Margin="0,4,0,24">
+                    <StackPanel Spacing="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Connect to a computer" Classes="display" FontSize="28"/>
+                            <TextBlock Text="Enter the address of a Home RMS Agent. Its user must accept before you can see or control anything."
+                                       Classes="sub" FontSize="13" TextWrapping="Wrap"/>
+                        </StackPanel>
 
-                <!-- ==================== 1. FLEET OVERVIEW ==================== -->
-                <DockPanel x:Name="FleetPanel" IsVisible="True">
-                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
-                        <TextBlock Text="Fleet" Classes="display" FontSize="26"/>
-                        <TextBlock Text="Endpoints on your LAN. Every session needs consent on the target machine." Classes="sub" FontSize="12.5" Margin="0,2,0,0"/>
-                    </StackPanel>
-
-                    <Border DockPanel.Dock="Top" Classes="card" Padding="18,16" Margin="0,0,0,20">
-                        <Grid ColumnDefinitions="1.2*,12,1.2*,12,96,16,Auto">
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="DISPLAY NAME" Classes="label" Margin="0,0,0,6"/>
-                                <TextBox x:Name="NameBox" Text="Home Windows PC"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="HOST / LAN IP" Classes="label" Margin="0,0,0,6"/>
-                                <TextBox x:Name="HostBox" Classes="mono" Text="192.168.1.122"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="4">
-                                <TextBlock Text="PORT" Classes="label" Margin="0,0,0,6"/>
-                                <TextBox x:Name="PortBox" Classes="mono" Text="7443"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="8">
-                                <Button Content="Save endpoint" Classes="primary" Click="OnSaveMachineClick"/>
-                                <Button Content="Remove" Click="OnRemoveMachineClick"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <TextBlock DockPanel.Dock="Right" Text="Double-click a card to connect" Classes="muted" FontSize="11.5" VerticalAlignment="Center"/>
-                        <TextBlock Text="MANAGED LAN FLEET" Classes="label" VerticalAlignment="Center"/>
-                    </DockPanel>
-
-                    <ListBox x:Name="MachinesList" Classes="fleet" Background="Transparent" BorderThickness="0"
-                             SelectionChanged="OnMachineSelectionChanged"
-                             DoubleTapped="OnMachineDoubleTapped">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel/>
-                            </ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="models:MachineProfile">
-                                <Border Width="290" Margin="1" Classes="card" Padding="18,16">
-                                    <StackPanel>
-                                        <DockPanel Margin="0,0,0,14">
-                                            <Border DockPanel.Dock="Right" Background="{Binding BadgeBackground}" CornerRadius="999" Padding="10,3">
-                                                <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold"/>
-                                            </Border>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
-                                                <Ellipse Width="9" Height="9" Fill="{Binding DotBrush}"/>
-                                                <TextBlock Text="{Binding DisplayTitle}" Classes="display" FontSize="16" TextTrimming="CharacterEllipsis" MaxWidth="160"/>
-                                            </StackPanel>
-                                        </DockPanel>
-                                        <TextBlock Text="{Binding Address}" Classes="mono accent" FontSize="12" Margin="0,0,0,6"/>
-                                        <TextBlock Text="{Binding UserAndOs}" Classes="sub" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
+                        <Border Classes="addressbar">
+                            <!-- host:port always reads left to right, also in Hebrew -->
+                            <Grid ColumnDefinitions="Auto,*,Auto,96,Auto" FlowDirection="LeftToRight">
+                                <Border Grid.Column="0" Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoftBrush}" Margin="2,0,6,0">
+                                    <PathIcon Width="20" Height="20" Foreground="{DynamicResource AccentTextBrush}"
+                                              Data="F0 M2,4 H22 V17 H2 Z M4,6 V15 H20 V6 Z M8,19 H16 V21 H8 Z"/>
                                 </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </DockPanel>
+                                <TextBox x:Name="HostBox" Grid.Column="1" Classes="mono" FontSize="20" Text="192.168.1.122"
+                                         Watermark="Address or computer name" KeyDown="OnHostBoxKeyDown"/>
+                                <TextBlock Grid.Column="2" Text=":" Classes="mono muted" FontSize="20" VerticalAlignment="Center"/>
+                                <TextBox x:Name="PortBox" Grid.Column="3" Classes="mono" FontSize="16" Text="7443" ToolTip.Tip="Port"/>
+                                <Button x:Name="ConnectBtn" Grid.Column="4" Classes="primary" Content="Connect" MinWidth="150" Height="48"
+                                        FontSize="15" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                        Click="OnConnectClick"/>
+                            </Grid>
+                        </Border>
 
-                <!-- ==================== 2. REMOTE DESKTOP VIEW ==================== -->
-                <DockPanel x:Name="DesktopPanel" IsVisible="False">
-                    <Border x:Name="DesktopToolbarBorder" DockPanel.Dock="Top" Classes="card" Padding="14,10" Margin="0,0,0,14">
                         <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
-                                <Button Content="Paste" Click="OnSendClipboardClick"/>
-                                <Button Content="Copy" Click="OnGetClipboardClick"/>
-                                <Border Classes="pill" Padding="11,5">
-                                    <TextBlock x:Name="StreamStatus" Text="Idle" FontSize="11.5" Classes="sub"/>
-                                </Border>
-                                <Button Content="⛶ Full screen (F11)" Click="OnToggleFullScreenClick"/>
+                            <Border x:Name="ConnBadgeBorder" DockPanel.Dock="Left" Background="#14FFFFFF" CornerRadius="999" Padding="11,4"
+                                    VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="ConnBadgeText" Text="Disconnected" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="TargetTitleText" Text="No active session" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="StatusText" Text="Type an address, or pick a recent session below."
+                                           FontSize="11.5" Classes="muted" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
+                        </DockPanel>
 
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
-                                <Button x:Name="StreamBtn" Classes="primary" Content="▶  Start Stream" Width="140" HorizontalContentAlignment="Center"
-                                        Click="OnToggleStream"/>
-                                <CheckBox x:Name="ControlCheck" Content="Control + copy/paste" IsCheckedChanged="OnControlCheckChanged"/>
-                                <TextBlock Text="FPS" Classes="label" VerticalAlignment="Center"/>
-                                <TextBox x:Name="FpsBox" Classes="mono" Text="20" Width="52"/>
-                                <TextBlock Text="QUALITY" Classes="label" VerticalAlignment="Center"/>
-                                <TextBox x:Name="QualityBox" Classes="mono" Text="65" Width="52"/>
-                                <ComboBox x:Name="ScaleBox" Width="124" SelectedIndex="0">
-                                    <ComboBoxItem Content="1080p (Fast)" Tag="1920"/>
-                                    <ComboBoxItem Content="720p (Ultra)" Tag="1280"/>
-                                    <ComboBoxItem Content="Native (Full)" Tag="0"/>
+                        <Border Height="1" Background="{DynamicResource LineBrush}"/>
+
+                        <DockPanel>
+                            <Button x:Name="ProbeBtn" DockPanel.Dock="Right" Content="Scan LAN" Click="OnProbeMachinesClick"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="Save as" Classes="muted" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox x:Name="NameBox" Width="220" Text="Home Windows PC"/>
+                                <Button Content="Save endpoint" Click="OnSaveMachineClick"/>
+                                <Button Content="Remove" Classes="ghost" Click="OnRemoveMachineClick"/>
+                                <!-- kept for the code-behind's selection sync; the tiles below are the picker -->
+                                <ComboBox x:Name="MachineSwitcher" IsVisible="False" SelectionChanged="OnMachineSwitcherChanged">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:MachineProfile">
+                                            <TextBlock Text="{Binding DisplayTitle}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
                                 </ComboBox>
                             </StackPanel>
                         </DockPanel>
-                    </Border>
+                    </StackPanel>
+                </Border>
 
-                    <Border x:Name="ScreenCanvasBorder" Classes="console" ClipToBounds="True">
-                        <Grid>
-                            <Image x:Name="ScreenImage" Stretch="Uniform" Focusable="True"
-                                   PointerMoved="OnScreenPointerMoved" PointerPressed="OnScreenPointerPressed"
-                                   PointerReleased="OnScreenPointerReleased" PointerWheelChanged="OnScreenPointerWheelChanged"
-                                   KeyDown="OnScreenKeyDown" KeyUp="OnScreenKeyUp"/>
-                            <Canvas x:Name="CursorLayer" IsHitTestVisible="False">
-                                <Image x:Name="RemoteCursorImage" Stretch="None" IsVisible="False"/>
-                            </Canvas>
-
-                            <Border x:Name="FullscreenHud" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                    Margin="0,14,18,0" Background="#E61C1C19" BorderBrush="#3A3A33" BorderThickness="1" CornerRadius="14" Padding="12,8">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock x:Name="FullscreenHudText" Text="Full Screen" Foreground="#F2F1EA" FontSize="12" VerticalAlignment="Center"/>
-                                    <Button Content="Paste" Click="OnSendClipboardClick"/>
-                                    <Button Content="Copy" Click="OnGetClipboardClick"/>
-                                    <Button Content="Exit (Esc)" Click="OnToggleFullScreenClick"/>
-                                    <Button Content="⏹ Stop" Classes="danger" Click="OnToggleStream"/>
-                                </StackPanel>
-                            </Border>
-
-                            <StackPanel x:Name="DesktopOverlay" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-                                <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource AccentSoftBrush}" HorizontalAlignment="Center">
-                                    <PathIcon Width="24" Height="24" Foreground="{DynamicResource AccentTextBrush}"
-                                              Data="F0 M2,4 H22 V17 H2 Z M4,6 V15 H20 V6 Z M8,19 H16 V21 H8 Z"/>
-                                </Border>
-                                <TextBlock Text="Remote desktop" Classes="display" FontSize="20" HorizontalAlignment="Center" Foreground="{DynamicResource ConsoleTextBrush}"/>
-                                <TextBlock Text="Start Stream above, or press F11 for full screen. The target PC asks its user for consent first."
-                                           Classes="muted" FontSize="12.5" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
+                <DockPanel DockPanel.Dock="Top" Margin="2,0,0,12">
+                    <TextBlock DockPanel.Dock="Right" Text="Double-click a tile to connect" Classes="muted" FontSize="11.5" VerticalAlignment="Center"/>
+                    <TextBlock Text="Recent sessions" Classes="display" FontSize="18" VerticalAlignment="Center"/>
                 </DockPanel>
 
+                <ListBox x:Name="MachinesList" Classes="fleet" Background="Transparent" BorderThickness="0"
+                         SelectionChanged="OnMachineSelectionChanged"
+                         DoubleTapped="OnMachineDoubleTapped">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:MachineProfile">
+                            <Border Width="264" Classes="tile" ClipToBounds="True">
+                                <StackPanel>
+                                    <!-- thumbnail: last frame of the previous session, or a placeholder -->
+                                    <Panel Height="138">
+                                        <Border Background="{DynamicResource ThumbBrush}" CornerRadius="17,17,0,0"/>
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6"
+                                                    IsVisible="{Binding !HasThumbnail}">
+                                            <Border Width="52" Height="52" CornerRadius="26" Background="{DynamicResource AccentFillBrush}" Padding="2" HorizontalAlignment="Center">
+                                                <Border CornerRadius="24" Background="{DynamicResource ElevatedBrush}">
+                                                    <TextBlock Text="{Binding Initials}" Classes="display" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                            </Border>
+                                        </StackPanel>
+                                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" IsVisible="{Binding HasThumbnail}"/>
+                                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" Background="{Binding BadgeBackground}"
+                                                CornerRadius="999" Padding="9,3">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding DotBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Panel>
+                                    <StackPanel Margin="16,12,16,14" Spacing="3">
+                                        <TextBlock Text="{Binding DisplayTitle}" Classes="display" FontSize="15" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Address}" Classes="mono accent" FontSize="11.5"/>
+                                        <TextBlock Text="{Binding UserAndOs}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+
+            <!-- ==================== 2. REMOTE DESKTOP VIEW ==================== -->
+            <DockPanel x:Name="DesktopPanel" Grid.Row="1" IsVisible="False">
+                <Border x:Name="DesktopToolbarBorder" DockPanel.Dock="Top" Classes="card" Padding="12,8" Margin="0,0,0,12">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                            <Border Classes="pill" Padding="11,5">
+                                <TextBlock x:Name="StreamStatus" Text="Idle" FontSize="11.5" Classes="sub mono"/>
+                            </Border>
+                            <Button Classes="ghost" Content="Paste" Click="OnSendClipboardClick"/>
+                            <Button Classes="ghost" Content="Copy" Click="OnGetClipboardClick"/>
+                            <Button Content="⛶ Full screen (F11)" Click="OnToggleFullScreenClick"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
+                            <Button x:Name="StreamBtn" Classes="primary" Content="▶  Start Stream" Width="140" HorizontalContentAlignment="Center"
+                                    Click="OnToggleStream"/>
+                            <CheckBox x:Name="ControlCheck" Content="Control + copy/paste" IsCheckedChanged="OnControlCheckChanged"/>
+                            <TextBlock Text="FPS" Classes="label" VerticalAlignment="Center"/>
+                            <TextBox x:Name="FpsBox" Classes="mono" Text="20" Width="52"/>
+                            <TextBlock Text="QUALITY" Classes="label" VerticalAlignment="Center"/>
+                            <TextBox x:Name="QualityBox" Classes="mono" Text="65" Width="52"/>
+                            <ComboBox x:Name="ScaleBox" Width="124" SelectedIndex="0">
+                                <ComboBoxItem Content="1080p (Fast)" Tag="1920"/>
+                                <ComboBoxItem Content="720p (Ultra)" Tag="1280"/>
+                                <ComboBoxItem Content="Native (Full)" Tag="0"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Border x:Name="ScreenCanvasBorder" Classes="console" ClipToBounds="True">
+                    <Grid>
+                        <Image x:Name="ScreenImage" Stretch="Uniform" Focusable="True"
+                               PointerMoved="OnScreenPointerMoved" PointerPressed="OnScreenPointerPressed"
+                               PointerReleased="OnScreenPointerReleased" PointerWheelChanged="OnScreenPointerWheelChanged"
+                               KeyDown="OnScreenKeyDown" KeyUp="OnScreenKeyUp"/>
+                        <Canvas x:Name="CursorLayer" IsHitTestVisible="False">
+                            <Image x:Name="RemoteCursorImage" Stretch="None" IsVisible="False"/>
+                        </Canvas>
+
+                        <Border x:Name="FullscreenHud" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Margin="0,14,0,0" Background="#EB18203A" BorderBrush="#3A4570" BorderThickness="1" CornerRadius="16" Padding="12,8"
+                                BoxShadow="0 10 30 0 #66000000">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse Width="8" Height="8" Fill="#FB7185" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="FullscreenHudText" Text="Full Screen" Foreground="#E6E9F5" FontSize="12" VerticalAlignment="Center"/>
+                                <Button Content="Paste" Click="OnSendClipboardClick"/>
+                                <Button Content="Copy" Click="OnGetClipboardClick"/>
+                                <Button Content="Exit (Esc)" Click="OnToggleFullScreenClick"/>
+                                <Button Content="⏹ Stop" Classes="danger" Click="OnToggleStream"/>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel x:Name="DesktopOverlay" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                            <Border Width="64" Height="64" CornerRadius="20" Background="{DynamicResource AccentFillBrush}" Padding="2" HorizontalAlignment="Center">
+                                <Border CornerRadius="18" Background="{DynamicResource ElevatedBrush}">
+                                    <PathIcon Width="26" Height="26" Foreground="{DynamicResource AccentTextBrush}"
+                                              Data="F0 M2,4 H22 V17 H2 Z M4,6 V15 H20 V6 Z M8,19 H16 V21 H8 Z"/>
+                                </Border>
+                            </Border>
+                            <TextBlock Text="Remote desktop" Classes="display" FontSize="20" HorizontalAlignment="Center" Foreground="{DynamicResource ConsoleTextBrush}"/>
+                            <TextBlock Text="Start Stream above, or press F11 for full screen. The target PC asks its user for consent first."
+                                       Classes="muted" FontSize="12.5" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </DockPanel>
+
                 <!-- ==================== 3. MONITOR & INVENTORY VIEW ==================== -->
-                <DockPanel x:Name="InventoryPanel" IsVisible="False">
+                <DockPanel x:Name="InventoryPanel" Grid.Row="1" IsVisible="False">
                     <UniformGrid DockPanel.Dock="Top" Columns="4" Margin="0,0,0,16">
                         <Border Classes="card" Padding="18,16" Margin="0,0,8,0">
                             <StackPanel>
@@ -360,7 +399,7 @@
                 </DockPanel>
 
                 <!-- ==================== 4. REMOTE SHELL VIEW ==================== -->
-                <DockPanel x:Name="ShellPanel" IsVisible="False">
+                <DockPanel x:Name="ShellPanel" Grid.Row="1" IsVisible="False">
                     <Border DockPanel.Dock="Top" Classes="card" Padding="14,10" Margin="0,0,0,14">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Clear" Click="OnClearShellClick"/>
@@ -393,7 +432,7 @@
                 </DockPanel>
 
                 <!-- ==================== 5. SILENT DEPLOY VIEW ==================== -->
-                <DockPanel x:Name="DeployPanel" IsVisible="False">
+                <DockPanel x:Name="DeployPanel" Grid.Row="1" IsVisible="False">
                     <Border DockPanel.Dock="Top" Classes="card" Padding="20,18" Margin="0,0,0,14">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,14">
@@ -454,7 +493,7 @@
                 </DockPanel>
 
                 <!-- ==================== 6. WINDOWS SETTINGS & UPDATES VIEW ==================== -->
-                <Grid x:Name="SystemPanel" IsVisible="False" ColumnDefinitions="232,16,*">
+                <Grid x:Name="SystemPanel" Grid.Row="1" IsVisible="False" ColumnDefinitions="232,16,*">
                     <Border Grid.Column="0" Classes="card" Padding="12">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Top" Margin="0,2,0,12" Spacing="8">
@@ -514,7 +553,6 @@
                 </Grid>
 
             </Grid>
-        </Grid>
 
         <!-- ==================== 2FA PAIRING OVERLAY ==================== -->
         <Grid x:Name="AgentPair2FaOverlay" Grid.RowSpan="2" IsVisible="False" Background="{DynamicResource OverlayBrush}">
@@ -539,4 +577,5 @@
             </Border>
         </Grid>
     </Grid>
+    </Panel>
 </Window>
