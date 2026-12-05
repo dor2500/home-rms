@@ -21,7 +21,7 @@ internal static class LocalizationChecks
     {
         "Home RMS", "PowerShell", "Windows Update", "Home Assistant", "GitHub Releases", "English", "Batch",
         "Wake-on-LAN", "Home RMS — Wake-on-LAN", "Linux / SSH", "bash (Linux)", "AutomaticDelayed",
-        "Obsidian", "Bone", "Midnight", "Nordic", "Emerald",
+        "Windows", // OS name (Home address-book group)
     };
 
     public static void Run(Action<bool, string> check)
