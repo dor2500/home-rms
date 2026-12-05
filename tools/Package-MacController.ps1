@@ -86,7 +86,7 @@ $infoPlist = @"
     <key>CFBundleIconFile</key>
     <string>controller.icns</string>
     <key>LSMinimumSystemVersion</key>
-    <string>11.0</string>
+    <string>15.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>
