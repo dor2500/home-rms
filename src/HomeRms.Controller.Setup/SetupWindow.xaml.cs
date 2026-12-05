@@ -146,8 +146,8 @@ internal static class SetupEngine
 
     public static void Uninstall(bool silent)
     {
-        if (!silent && MessageBox.Show(L.T("Uninstall Home RMS Controller from this computer?"),
-                L.T("Home RMS — Uninstall"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.None, L.IsHebrew ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : MessageBoxOptions.None) != MessageBoxResult.Yes)
+        if (!silent && SetupDialog.Show(L.T("Uninstall Home RMS Controller from this computer?"),
+                L.T("Home RMS — Uninstall"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
         foreach (var p in Process.GetProcessesByName("HomeRmsController"))
@@ -170,7 +170,7 @@ internal static class SetupEngine
         TryDelete(exe);
 
         if (!silent)
-            MessageBox.Show(L.T("Home RMS Controller has been uninstalled."), L.T("Home RMS"), MessageBoxButton.OK, MessageBoxImage.Information, MessageBoxResult.None, L.IsHebrew ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : MessageBoxOptions.None);
+            SetupDialog.Show(L.T("Home RMS Controller has been uninstalled."), L.T("Home RMS"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private static void TryDelete(string path)
