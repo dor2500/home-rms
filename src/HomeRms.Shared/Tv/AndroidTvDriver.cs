@@ -358,25 +358,40 @@ public sealed class AndroidTvDriver : TvDriverBase
                 else if (msg.ContainsKey(31)) break;
             }
 
-            // The TV shows its code now. If it ends the pairing while we wait, fail the prompt
-            // (but not when it closes right after accepting the code).
+            // The TV shows its code now. If it ends the pairing while we wait, fail the prompt. A code being checked
+            // decides for itself: the TV closes right after accepting it, and the reader can finish before the
+            // answer has been read.
             var accepted = false;
+            var verifying = 0;
+            void EndedByTv()
+            {
+                if (!stop.IsCancellationRequested && !Volatile.Read(ref accepted))
+                    FailPendingCode(new TvException(TvErrorCode.PairingRejected, "The TV ended the pairing"));
+            }
             _ = Task.Run(async () =>
             {
                 try { await messages.Reader.Completion.ConfigureAwait(false); } catch { /* closed with an error */ }
-                if (!stop.IsCancellationRequested && !Volatile.Read(ref accepted)) FailPendingCode(new TvException(TvErrorCode.PairingRejected, "The TV ended the pairing"));
+                if (Volatile.Read(ref verifying) == 0) EndedByTv();
             }, CancellationToken.None);
 
             var client = _cert!;
             await AskForCodeAsync(TvPairingKind.Code, async raw =>
             {
-                var secret = SecretForCode(client, server, raw);
-                await WriteAsync(ssl, PairingSecretMessage(secret), ct).ConfigureAwait(false);
-                var answer = await NextAsync(messages, ct).ConfigureAwait(false);
-                CheckStatus(answer);
-                if (!answer.ContainsKey(41)) throw new TvException(TvErrorCode.PairingRejected, "The TV did not accept the code");
-                Volatile.Write(ref accepted, true);
-                return true;
+                Interlocked.Increment(ref verifying);
+                try
+                {
+                    var secret = SecretForCode(client, server, raw);
+                    await WriteAsync(ssl, PairingSecretMessage(secret), ct).ConfigureAwait(false);
+                    var answer = await NextAsync(messages, ct).ConfigureAwait(false);
+                    CheckStatus(answer);
+                    if (!answer.ContainsKey(41)) throw new TvException(TvErrorCode.PairingRejected, "The TV did not accept the code");
+                    Volatile.Write(ref accepted, true);
+                    return true;
+                }
+                finally
+                {
+                    if (Interlocked.Decrement(ref verifying) == 0 && messages.Reader.Completion.IsCompleted) EndedByTv();
+                }
             }, ct).ConfigureAwait(false);
         }
         finally
