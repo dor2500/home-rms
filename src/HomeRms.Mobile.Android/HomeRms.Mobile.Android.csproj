@@ -26,7 +26,7 @@
       follows the repo version in Directory.Build.props. versionCode = MAJOR*10000 + MINOR*100 + PATCH
       (3.0.0 -> 30000, up from 20900 for 2.9.0). tools/Build-Android.ps1 reads HomeRmsAndroidVersion.
     -->
-    <HomeRmsAndroidVersion>3.1.0</HomeRmsAndroidVersion>
+    <HomeRmsAndroidVersion>3.2.0</HomeRmsAndroidVersion>
     <ApplicationDisplayVersion>$(HomeRmsAndroidVersion)</ApplicationDisplayVersion>
     <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(HomeRmsAndroidVersion)').Major), 10000)), $([MSBuild]::Multiply($([System.Version]::Parse('$(HomeRmsAndroidVersion)').Minor), 100)))), $([System.Version]::Parse('$(HomeRmsAndroidVersion)').Build)))</ApplicationVersion>
   </PropertyGroup>
