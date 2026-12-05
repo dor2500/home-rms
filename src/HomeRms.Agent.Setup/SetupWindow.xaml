@@ -1,0 +1,97 @@
+<Window x:Class="HomeRms.Agent.Setup.SetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Home RMS Agent — Setup" Height="600" Width="660"
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        Icon="agent.ico" Background="{DynamicResource AuroraBackdropBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True">
+
+    <!-- Aurora Glass tokens and styles: ..\HomeRms.Setup.Common\AuroraSetup.xaml, merged in App.xaml.
+         Three steps in one window: Options -> Installing -> Finished. -->
+    <Grid Margin="32,28">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,22">
+            <Border Width="52" Height="52" CornerRadius="16" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource GlassBorderBrush}"
+                    BorderThickness="1" Margin="0,0,16,0" Effect="{StaticResource AccentGlow}">
+                <Image Source="agent.png" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Home RMS Agent" FontFamily="{StaticResource DisplayFont}" FontSize="26" FontWeight="Bold"/>
+                <TextBlock x:Name="VersionSubtitle" Text="Endpoint agent • Consent-first remote support" FontFamily="{StaticResource MonoFont}"
+                           FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
+            </StackPanel>
+        </StackPanel>
+
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                CornerRadius="20" Padding="24,20" Effect="{StaticResource CardShadow}">
+            <Grid>
+                <!-- Step 1: what it does + options -->
+                <StackPanel x:Name="OptionsPage">
+                    <TextBlock Text="What the agent does" FontSize="11" FontWeight="SemiBold" Typography.Capitals="AllSmallCaps"
+                               Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,8"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" LineHeight="19"
+                               Text="Lets the Home RMS Controller on your network see this computer's status and, after someone here clicks Allow, view or control its screen. Every remote action is written to the agent's activity log."/>
+                    <Border Background="#26FB7185" BorderBrush="#80FB7185" BorderThickness="1" CornerRadius="12" Padding="12,9" Margin="0,12,0,18">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" Width="10" Height="10" CornerRadius="5" Background="{DynamicResource DangerBrush}"
+                                    VerticalAlignment="Top" Margin="0,4,10,0"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Text="A red banner with a Stop button is always visible on this screen while a remote session is active."/>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Text="Install location" FontSize="11" FontWeight="SemiBold" Typography.Capitals="AllSmallCaps"
+                               Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,8"/>
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="InstallPathBox" Grid.Column="0" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
+                        <Button Grid.Column="2" Content="Browse…" Style="{StaticResource GhostButton}" Click="OnBrowseClick"/>
+                    </Grid>
+
+                    <CheckBox x:Name="AutoStartCheck" Content="Start with Windows" IsChecked="True" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="AutoStartHint" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="28,0,0,0"
+                               Text="Keeps this computer reachable after a restart. You can still quit the agent from its tray icon."/>
+                </StackPanel>
+
+                <!-- Step 2: progress -->
+                <StackPanel x:Name="ProgressPage" Visibility="Collapsed" VerticalAlignment="Center">
+                    <TextBlock Text="Installing Home RMS Agent…" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="Bold" Margin="0,0,0,16"/>
+                    <ProgressBar x:Name="Progress" Height="6" Minimum="0" Maximum="100" Value="0"
+                                 Background="{DynamicResource TrackBrush}" Foreground="{DynamicResource AccentGradientBrush}" BorderThickness="0" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="StatusLabel" Text="Preparing…" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- Step 3: finished -->
+                <StackPanel x:Name="FinishPage" Visibility="Collapsed" VerticalAlignment="Center">
+                    <TextBlock Text="Home RMS Agent is installed" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="Bold"
+                               Foreground="{DynamicResource SuccessBrush}" Margin="0,0,0,12"/>
+                    <TextBlock x:Name="FinishDetails" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" LineHeight="19" Margin="0,0,0,12"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" LineHeight="19" Margin="0,0,0,20"
+                               Text="To pair: in the Controller, click Connect on this computer, then click Allow here within 60 seconds."/>
+                    <CheckBox x:Name="LaunchCheck" Content="Launch agent now" IsChecked="True"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <DockPanel Grid.Row="2" Margin="0,22,0,0">
+            <Button x:Name="UninstallBtn" DockPanel.Dock="Left" Content="Uninstall existing" Style="{StaticResource GhostButton}"
+                    Foreground="{DynamicResource DangerBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" Click="OnUninstallClick"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelBtn" Content="Cancel" Style="{StaticResource GhostButton}" Margin="0,0,10,0" Click="OnCancelClick"/>
+                <Button x:Name="InstallBtn" Content="Install now" Style="{StaticResource PrimaryButton}" Padding="22,9" Click="OnInstallClick"/>
+                <Button x:Name="FinishBtn" Content="Finish" Style="{StaticResource PrimaryButton}" Padding="22,9" Click="OnFinishClick" Visibility="Collapsed"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>HomeRms.Agent.Setup</RootNamespace>
+    <AssemblyName>HomeRmsAgent-Setup</AssemblyName>
+    <AssemblyTitle>Home RMS Agent Setup</AssemblyTitle>
+    <Description>Installer for the Home RMS Endpoint Agent</Description>
+    <ApplicationIcon>..\HomeRms.Agent\Assets\agent.ico</ApplicationIcon>
+    <!-- Elevated like HomeRmsAgent.exe itself (it requires administrator), so the agent's own install logic picks
+         the same folder and startup method as a manual install: %ProgramFiles%\HomeRMS\Agent + elevated logon task. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- WPF needs it: DirectWriteForwarder.dll is mixed-mode and cannot load from inside the bundle. -->
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <PublishSingleFile Condition="'$(RuntimeIdentifier)' != ''">true</PublishSingleFile>
+    <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <EnableCompressionInSingleFile Condition="'$(RuntimeIdentifier)' != ''">true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\HomeRms.Agent\Assets\agent.png" Link="agent.png" />
+    <Resource Include="..\HomeRms.Agent\Assets\agent.ico" Link="agent.ico" />
+    <!-- Aurora styles, dialog, localizer and file/process helpers shared with HomeRms.Controller.Setup -->
+    <Compile Include="..\HomeRms.Setup.Common\*.cs" Link="Common\%(Filename)%(Extension)" />
+    <Page Include="..\HomeRms.Setup.Common\AuroraSetup.xaml" Link="AuroraSetup.xaml" />
+    <!-- Shared string catalog, linked (not referenced) so the installer stays free of the gRPC stack. -->
+    <Compile Include="..\HomeRms.Shared\Localization\L.cs" Link="Localization\L.cs" />
+    <EmbeddedResource Include="..\HomeRms.Shared\Localization\common.he.json;..\HomeRms.Shared\Localization\setup.he.json" WithCulture="false" LogicalName="HomeRms.Shared.Localization.%(Filename)%(Extension)" />
+    <!-- Payload: publish dist\HomeRmsAgent.exe first (tools\Build-Installers.ps1 does both). -->
+    <EmbeddedResource Include="..\..\dist\HomeRmsAgent.exe" LogicalName="HomeRmsAgent.exe" Condition="Exists('..\..\dist\HomeRmsAgent.exe')" />
+  </ItemGroup>
+
+</Project>
