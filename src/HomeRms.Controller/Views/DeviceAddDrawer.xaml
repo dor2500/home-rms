@@ -1,0 +1,138 @@
+<UserControl x:Class="HomeRms.Controller.Views.DeviceAddDrawer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Add / edit a network device with a web admin page: scan the LAN (read-only), or type its address and pick a category. -->
+    <Border Width="500" Style="{StaticResource DrawerPanel}">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+                <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Width="30" Padding="0" VerticalAlignment="Top" ToolTip="Close" Click="OnCancelClick">
+                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoClose}" Width="12" Height="12"/>
+                </Button>
+                <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="14" Background="{DynamicResource AccentGradientBrush}" Effect="{DynamicResource AccentGlow}"
+                        Margin="0,0,14,0" VerticalAlignment="Top">
+                    <Path Data="{StaticResource GeoSmartHome}" Stroke="{DynamicResource TextOnAccentBrush}" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel>
+                    <TextBlock Text="Smart home &amp; devices" Style="{StaticResource MetaText}" Margin="0,0,0,2"/>
+                    <TextBlock x:Name="TitleText" Text="Add a device" Style="{StaticResource PageTitle}" FontSize="{StaticResource FontSizeTitle}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                <TextBlock x:Name="ErrorText" Foreground="{DynamicResource DangerBrush}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,0,0,10"
+                           Visibility="Collapsed"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="SubmitBtn" Grid.Column="0" Style="{StaticResource PrimaryButton}" Height="40" Click="OnSubmitClick">
+                        <StackPanel Orientation="Horizontal">
+                            <ProgressBar x:Name="SubmitBusy" Style="{StaticResource ThinProgressBar}" IsIndeterminate="True" Width="18" Margin="0,0,8,0" Visibility="Collapsed"/>
+                            <TextBlock x:Name="SubmitText" Text="Add &amp; open" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Content="Cancel" Style="{StaticResource GhostButton}" Height="40" Click="OnCancelClick"/>
+                </Grid>
+            </StackPanel>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,6,0">
+                    <!-- Scan -->
+                    <Border Style="{StaticResource WellStyle}" Padding="12,10" Margin="0,0,0,18">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button x:Name="ScanBtn" DockPanel.Dock="Right" Style="{StaticResource SmallPillButton}" Click="OnScanClick" VerticalAlignment="Top"
+                                        ToolTip="Look for routers, NAS, cameras, printers and smart-home hubs on this network (read-only: web ports, SSDP and mDNS)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoRadar}" Width="11" Height="11" Margin="0,0,6,0"/>
+                                        <TextBlock x:Name="ScanText" Text="Scan network" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <TextBlock Text="Devices on this network" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="ScanStatusText" Style="{StaticResource MetaText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                               Text="Finds devices with a web admin page. Pick a result to fill in the form."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <ProgressBar x:Name="ScanBusy" Style="{StaticResource ThinProgressBar}" Margin="0,10,0,0" Visibility="Collapsed" Maximum="1"/>
+                            <ListBox x:Name="ResultsList" Margin="0,10,0,0" MaxHeight="300" Visibility="Collapsed" Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource FeedItem}" SelectionChanged="OnResultSelected">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="2,4">
+                                            <Border DockPanel.Dock="Left" Width="40" Height="36" CornerRadius="10" Background="{Binding Brush}" Margin="0,0,12,0">
+                                                <Path Data="{Binding Icon}" Stroke="White" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                      Width="17" Height="17" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                <TextBlock Text="{Binding Host}" Style="{StaticResource MonoMeta}" HorizontalAlignment="Right" FlowDirection="LeftToRight"/>
+                                                <Border Style="{StaticResource Pill}" Background="{DynamicResource AccentSoftBrush}" Padding="7,0" Margin="0,3,0,0" HorizontalAlignment="Right"
+                                                        Visibility="{Binding GatewayVisibility}">
+                                                    <TextBlock Text="{Binding GatewayLabel}" Style="{StaticResource PillText}" FontSize="10"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center" MinWidth="0">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource MetaText}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Address (URL or IP address)" Style="{StaticResource FieldLabel}"/>
+                    <DockPanel Margin="0,0,0,6">
+                        <Button x:Name="IdentifyBtn" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Height="36" Padding="12,0" Margin="8,0,0,0" Click="OnIdentifyClick"
+                                ToolTip="Read the device's landing page to fill in the category, maker and name (read-only)">
+                            <TextBlock x:Name="IdentifyText" Text="Identify"/>
+                        </Button>
+                        <TextBox x:Name="UrlInput" Style="{StaticResource HintBox}" Tag="e.g. 192.168.1.1 or https://nas.local:5001" FontFamily="{StaticResource MonoFont}"
+                                 FlowDirection="LeftToRight"/>
+                    </DockPanel>
+                    <TextBlock x:Name="IdentifyHint" Style="{StaticResource MetaText}" TextWrapping="Wrap" Margin="2,0,0,16"
+                               Text="Without http:// or a port, Home RMS tries the usual web ports."/>
+
+                    <TextBlock Text="Name" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="NameInput" Style="{StaticResource HintBox}" Tag="e.g. Home router" Margin="0,0,0,16"/>
+
+                    <TextBlock Text="Category and icon" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="CategoryCombo" Margin="0,0,0,16"/>
+
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Maker" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="BrandInput" Style="{StaticResource HintBox}" Tag="e.g. TP-Link"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Model" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="ModelInput" Style="{StaticResource HintBox}" Tag="e.g. Archer AX55"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="MAC address (optional, for Wake-on-LAN)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="MacInput" Style="{StaticResource HintBox}" Tag="Filled in by the scan when the device is on this subnet" FontFamily="{StaticResource MonoFont}"
+                             FlowDirection="LeftToRight" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource WellStyle}" Padding="12,10">
+                        <DockPanel>
+                            <Path DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShield}" Stroke="{DynamicResource OkBrush}" Width="15" Height="15"
+                                  Margin="0,1,10,0" VerticalAlignment="Top"/>
+                            <TextBlock Style="{StaticResource MetaText}" TextWrapping="Wrap"
+                                       Text="Home RMS never stores the device's own password. You sign in on the device's page, and the built-in browser keeps that sign-in in its own profile for your Windows account."/>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</UserControl>

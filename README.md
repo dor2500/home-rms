@@ -77,6 +77,20 @@ Screenshots use sample TVs and a generated TV picture.
 
 <img src="docs/screenshots/aurora/tv/tv-android-remote-en.png" width="440" alt="Android TV / Google TV: remote only"> <img src="docs/screenshots/aurora/tv/tv-add-en.png" width="440" alt="Add TV drawer with scan results">
 
+### 9. Smart home & network devices (routers, NAS, cameras, printers, Home Assistant)
+Devices with a web admin page get tiles on Home, an **Add device** drawer (read-only network scan, or a typed address)
+and a device tab with the device's own page in a built-in browser. Self-signed certificates stop at a
+trust-on-first-use card; Home Assistant also gets a native dashboard. Screenshots use sample devices and a local
+sample page (no real device).
+
+<img src="docs/screenshots/aurora/devices/devices-home-en.png" width="900" alt="Home with Smart home &amp; devices tiles">
+
+<img src="docs/screenshots/aurora/devices/devices-session-en.png" width="900" alt="Device tab: a router's web admin page in the built-in browser">
+
+<img src="docs/screenshots/aurora/devices/devices-add-en.png" width="440" alt="Add device drawer with scan results"> <img src="docs/screenshots/aurora/devices/devices-certificate-en.png" width="440" alt="Self-signed certificate: trust on first use">
+
+<img src="docs/screenshots/aurora/devices/devices-ha-dashboard-en.png" width="900" alt="Home Assistant: native dashboard">
+
 ---
 
 ## Supported platforms
@@ -95,6 +109,7 @@ code requires. **Tested** = exercised end to end for this release; everything el
 | **Controller** (Avalonia) | Linux | same distributions as the Linux agent, desktop with X11 (or XWayland) | x64, arm64 | Builds, untested. |
 | **Android app** (WebView shell for the web console) | Android | Android 7.0 (API 24) or later; targets API 37 (.NET 11 supports Android 14 – 17) | arm64, arm32, x64 | Builds, untested on devices. Same features as the web console. |
 | **Smart TVs** (controlled from the Windows Controller) | LG webOS, Android TV / Google TV, Samsung Tizen, Roku, Sony BRAVIA, Vizio SmartCast | see [Smart TVs](#smart-tvs) | — | **Not yet tested on a real TV from this app.** Drivers are checked against local fake TVs (webOS, Android TV, Roku) and message-format tests. Same LAN as the Controller. |
+| **Network devices with a web admin page** (Windows Controller) | Routers / gateways, access points and mesh, NAS, cameras / NVRs, printers, smart-home hubs, Pi-hole / AdGuard, Proxmox, UPS, anything with a web page | see [Smart home & network devices](#smart-home--network-devices) | — | **Discovery and classification tested read-only on a real home LAN** (router, Home Assistant, Pi-hole, a TP-Link access point). The built-in browser, certificate pinning and the Home Assistant dashboard are checked against local fakes and sample data only: not yet used to sign in to or control a real device. Needs the Microsoft Edge WebView2 runtime (included in Windows 11); without it the device opens in the default browser. |
 | **Web console** (served by the Windows Controller on port 7480) | Any OS | Current Chrome / Edge / Firefox / Safari, desktop and mobile | — | Builds, untested across browsers. Fleet, telemetry, shell, files, services, deploy; **remote screen is view only** (snapshots, no input). |
 
 ---
@@ -123,6 +138,54 @@ the network (SSDP and mDNS, read-only) or type the TV's IP address, pick the bra
   reference remote and pass checks against local fake TVs (LG webOS WebSocket, Android TV TLS pairing and remote, Roku
   HTTP) plus message-format tests for Samsung, Sony and Vizio (`dotnet run --project tests/HomeRms.ControllerChecks -c Release -- --tv`).
   Smart TVs are not available in the Avalonia (macOS / Linux) Controller yet.
+
+---
+
+## Smart home & network devices
+
+Routers, access points, NAS boxes, cameras, printers and smart-home hubs all have a web admin page. The Windows
+Controller keeps them next to your computers: **Home › Smart home & devices › Add device**.
+
+- **Find them.** *Scan network* looks at every IPv4 subnet of your adapters (the default gateway first, marked
+  *Gateway*; virtual adapters skipped; at most a /22) for the usual web ports (80, 443, 8080, 8443, 8000, 8123, 5000,
+  5001, 8006, 9000, 81, 8081, 8008, 8888, 9443) with short time-outs, plus SSDP / UPnP and mDNS (`_http`, `_https`,
+  `_hap`, `_home-assistant`, `_printer` / `_ipp`, `_smb`, `_afpovertcp`, `_googlecast`). It is **read-only**: TCP
+  connects, multicast queries, the ARP table and one HTTP GET of each landing page (title, `Server` header, auth realm).
+  Nothing is logged in to and no default password is tried. You can also type an IP address, `host:port` or a full
+  URL and press **Identify**.
+- **Know what they are.** Each device is classified (router / gateway, access point / mesh, switch, NAS, camera / NVR,
+  printer, smart-home hub, DNS filter, server / hypervisor, UPS, media) with its maker and model where the page,
+  UPnP description, mDNS TXT records or the MAC vendor (a built-in subset of the IEEE OUI list) tell. The suggested
+  URL follows the product (Home Assistant `:8123`, Proxmox `:8006`, Synology DSM `:5001`, Pi-hole `/admin/`).
+- **Tiles.** Category icon and colour, name, maker / model, address, and an online dot (a TCP connect to the web port
+  every minute while Home is open). Right-click: **Open**, **Open in external browser**, **Copy URL**, **Wake-on-LAN**
+  (when the MAC is known), **Edit device**, **Forget this device**. Typing a saved device's name or address in the Home
+  address bar opens it; an `http(s)://` address you have not saved opens the Add device drawer.
+- **Device tab.** The device's page in Microsoft Edge WebView2 with its own profile in `%LocalAppData%\HomeRMS\WebView`:
+  back / forward / reload / home, the address with its security state, zoom, open in the default browser, full screen
+  (F11, Esc leaves) and close. Pop-ups of the device stay in the tab; links to other sites open in your browser.
+  If WebView2 is missing, the tab offers the default browser instead.
+- **Certificates (trust on first use).** Most devices use a self-signed certificate. The first time, the tab shows its
+  subject, issuer, expiry and **SHA-256 fingerprint**; **Trust** pins exactly that certificate for that device. Later
+  visits with it open silently, a *different* certificate shows a red "certificate has changed" warning, revoked or
+  broken certificates are refused, and every other site keeps the browser's normal checks. TLS checking is never
+  switched off globally.
+- **Passwords.** Home RMS never stores a device's password. You sign in on the device's page; the built-in browser may
+  offer to remember it in its own profile, like any browser.
+- **Home Assistant.** Its tab has **Dashboard** and **Web UI**. The dashboard uses the REST API with a long-lived access
+  token (profile › Security › Long-lived access tokens): rooms (areas) as chips, lights (on / off, brightness),
+  switches and plugs, fans, covers (open / stop / close), climate (target temperature and mode), scenes and scripts,
+  media players (play / pause, volume), locks, and read-only sensors. It refreshes every 5 seconds while visible.
+- **Storage.** `%AppData%\HomeRMS\devices.json`: devices, pinned certificate fingerprints and the Home Assistant token
+  **encrypted with DPAPI** for your Windows account (never as plain text).
+- An appliance endpoint's **Web UI** page also has **Open in a device tab**, which saves it as a device and opens its own
+  page in the built-in browser.
+- **Testing status:** discovery and classification were run read-only against a real home network (a router, Home
+  Assistant, a Pi-hole and a TP-Link access point were found and classified correctly); the scanner and the Home
+  Assistant client are covered by checks against local fakes (`dotnet run --project tests/HomeRms.ControllerChecks -c Release -- --devices`).
+  The built-in browser, certificate pinning and the dashboard have **not** yet been used to sign in to or control a
+  real device. Not done yet: Philips Hue, live updates over the Home Assistant WebSocket (it polls), favicon
+  fingerprinting, more than one device tab at a time, and the Avalonia (macOS / Linux) Controller.
 
 ---
 
@@ -422,6 +485,7 @@ Example output:
 | **Controller** (Avalonia) | Linux | כמו ה-Agent ל-Linux, שולחן עבודה X11 (או XWayland) | x64, arm64 | נבנה, לא נבדק. |
 | **אפליקציית Android** | Android | Android 7.0 (API 24) ומעלה; מטרה API 37 | arm64, arm32, x64 | נבנה, לא נבדק במכשירים. |
 | **טלוויזיות חכמות** (שליטה מה-Controller ל-Windows) | LG webOS, Android TV / Google TV, Samsung Tizen, Roku, Sony BRAVIA, Vizio SmartCast | ראו "טלוויזיות חכמות" למטה | — | **עדיין לא נבדק מול טלוויזיה אמיתית מהאפליקציה.** הדרייברים נבדקו מול טלוויזיות מדומות מקומיות ובבדיקות פורמט הודעות. באותה רשת של ה-Controller. |
+| **התקני רשת עם ממשק ניהול אינטרנטי** (Controller ל-Windows) | נתבים, נקודות גישה ו-Mesh, NAS, מצלמות / NVR, מדפסות, רכזות בית חכם, Pi-hole / AdGuard, Proxmox, אל-פסק | ראו "בית חכם והתקני רשת" למטה | — | **הגילוי והסיווג נבדקו בקריאה בלבד ברשת ביתית אמיתית** (נתב, Home Assistant, Pi-hole, נקודת גישה של TP-Link). הדפדפן המובנה, הצמדת האישורים ולוח הבקרה של Home Assistant נבדקו רק מול שרתים מדומים ונתוני דוגמה, עדיין לא בהתחברות או בשליטה בהתקן אמיתי. דורש את רכיב Microsoft Edge WebView2 (כלול ב-Windows 11); בלעדיו ההתקן נפתח בדפדפן ברירת המחדל. |
 | **קונסולת Web** (פורט 7480 ב-Controller) | כל מערכת | Chrome / Edge / Firefox / Safari עדכניים, מחשב ונייד | — | נבנה, לא נבדק בכל הדפדפנים. **מסך מרוחק לצפייה בלבד** (תמונות, בלי שליטה). |
 
 ---
@@ -536,6 +600,34 @@ Example output:
 - קיצורי מקלדת: חצים, Enter (אישור), Backspace או Esc (חזרה), + ו-− (עוצמה), M (השתקה), H (בית). כיווני החצים נשארים פיזיים גם בעברית.
 - מפתחות הצימוד נשמרים ב-`%AppData%\HomeRMS\tvs.json` **מוצפנים ב-DPAPI** עבור חשבון ה-Windows שלך, אף פעם לא כטקסט גלוי.
 - **מצב בדיקות:** עדיין לא נבדק מול טלוויזיה אמיתית מהאפליקציה; הדרייברים עוברים בדיקות מול טלוויזיות מדומות מקומיות.
+
+### 6. בית חכם והתקני רשת (נתבים, NAS, מצלמות, מדפסות, Home Assistant)
+לנתבים, נקודות גישה, NAS, מצלמות, מדפסות ורכזות בית חכם יש דף ניהול אינטרנטי. ה-Controller ל-Windows מציג אותם לצד
+המחשבים: **בית › בית חכם והתקנים › הוסף התקן**.
+
+<img src="docs/screenshots/aurora/devices/devices-home-he.png" width="900" alt="בית עם אריחי בית חכם והתקנים">
+
+<img src="docs/screenshots/aurora/devices/devices-certificate-he.png" width="440" alt="אישור בחתימה עצמית: אמון בשימוש ראשון"> <img src="docs/screenshots/aurora/devices/devices-ha-dashboard-he.png" width="440" alt="לוח הבקרה של Home Assistant">
+
+- **סריקה (קריאה בלבד):** "סרוק רשת" בודק את רשתות ה-IPv4 של המתאמים (השער קודם, מסומן "שער") בפורטי האינטרנט הנפוצים,
+  וגם SSDP / UPnP ו-mDNS, טבלת ה-ARP ובקשת GET אחת לדף הפתיחה של כל התקן. לא מתחברים לשום התקן ולא מנסים סיסמאות ברירת מחדל.
+  אפשר גם להקליד כתובת IP, ‏`host:port` או כתובת מלאה וללחוץ **זהה**.
+- **סיווג:** נתב / שער, נקודת גישה / Mesh, מתג, NAS, מצלמה / NVR, מדפסת, רכזת בית חכם, מסנן DNS, שרת / וירטואליזציה,
+  אל-פסק ומדיה, כולל יצרן ודגם כשהדף, תיאור ה-UPnP, רשומות mDNS או יצרן כתובת ה-MAC מגלים אותם.
+- **אריחים:** סמל וצבע לפי קטגוריה, שם, יצרן / דגם, כתובת ונקודת "מקוון". לחיצה ימנית: פתח, פתח בדפדפן חיצוני, העתק כתובת,
+  Wake-on-LAN (כשה-MAC ידוע), עריכת התקן, שכח את ההתקן.
+- **לשונית התקן:** דף ההתקן בדפדפן מובנה (Microsoft Edge WebView2, פרופיל נפרד ב-`%LocalAppData%\HomeRMS\WebView`):
+  אחורה / קדימה / רענון / דף הבית, הכתובת ומצב האבטחה, זום, פתיחה בדפדפן ברירת המחדל, מסך מלא (F11, ‏Esc ליציאה) וסגירה.
+  בלי WebView2 ההתקן נפתח בדפדפן ברירת המחדל.
+- **אישורים (אמון בשימוש ראשון):** בפעם הראשונה מוצגים פרטי האישור וטביעת האצבע SHA-256; **סמוך** מצמיד בדיוק את האישור
+  הזה להתקן הזה. אישור אחר בהמשך מציג אזהרה אדומה, אישור שבוטל נחסם, וכל אתר אחר נשאר עם הבדיקות הרגילות של הדפדפן.
+- **סיסמאות:** Home RMS אף פעם לא שומר את סיסמת ההתקן. ההתחברות נעשית בדף ההתקן עצמו.
+- **Home Assistant:** בלשונית יש **לוח בקרה** ו-**ממשק אינטרנט**. לוח הבקרה עובד עם אסימון גישה ארוך-טווח: חדרים, תאורה
+  (הדלקה / כיבוי, בהירות), מתגים ושקעים, תריסים, מיזוג (טמפרטורת יעד ומצב), סצנות וסקריפטים, נגני מדיה וחיישנים לקריאה בלבד.
+- **אחסון:** `%AppData%\HomeRMS\devices.json`, כשאסימון ה-Home Assistant **מוצפן ב-DPAPI** עבור חשבון ה-Windows שלך.
+- **מצב בדיקות:** הגילוי והסיווג הורצו בקריאה בלבד ברשת ביתית אמיתית; הדפדפן המובנה, הצמדת האישורים ולוח הבקרה עדיין לא
+  שימשו להתחברות או לשליטה בהתקן אמיתי. עדיין לא קיים: Philips Hue, עדכונים חיים דרך WebSocket (יש רענון כל 5 שניות),
+  יותר מלשונית התקן אחת, וה-Controller ל-macOS / Linux.
 
 ---
 

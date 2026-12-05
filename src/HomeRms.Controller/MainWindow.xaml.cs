@@ -148,6 +148,17 @@ public partial class MainWindow : Window
                     Environment.Exit(0);
                     return;
                 }
+                // --screenshot-set devices: only the Smart home & devices pages (sample devices and a local sample page, no network).
+                if (string.Equals(GetArg(args, "--screenshot-set"), "devices", StringComparison.OrdinalIgnoreCase))
+                {
+                    Directory.CreateDirectory(shotDir);
+                    LockOverlay.Visibility = Visibility.Collapsed;
+                    AgentPair2FaOverlay.Visibility = Visibility.Collapsed;
+                    await CaptureDeviceScreenshotsAsync(shotDir);
+                    Application.Current.Shutdown(0);
+                    Environment.Exit(0);
+                    return;
+                }
                 await RunAutomatedScreenshotsAsync(shotDir, port);
                 return;
             }
@@ -279,12 +290,15 @@ public partial class MainWindow : Window
 
         if (_isFullScreen && NavDesktop.IsChecked != true)
             SetFullScreen(false);
+        if (_deviceFullScreen && NavDevice.IsChecked != true)
+            SetDeviceFullScreen(false); // MainWindow.Devices.cs
 
         OverviewPanel.Visibility = NavOverview.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         FleetPanel.Visibility = NavFleet.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         InventoryPanel.Visibility = NavInventory.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         DesktopPanel.Visibility = NavDesktop.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         TvPanel.Visibility = NavTv.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        DevicePanel.Visibility = NavDevice.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         ShellPanel.Visibility = NavShell.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         DeployPanel.Visibility = NavDeploy.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         WebUiPanel.Visibility = NavWebUi.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -740,6 +754,14 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             SetConsoleOpen(ConsoleDrawer.Visibility != Visibility.Visible, persist: true);
+            return;
+        }
+        // Device tab: F11 / Esc toggle its own full screen (every other key belongs to the device's page)
+        if (NavDevice.IsChecked == true && DeviceAddOverlay.Visibility != Visibility.Visible &&
+            (e.Key == Key.F11 || (e.Key == Key.Escape && _deviceFullScreen)))
+        {
+            e.Handled = true;
+            SetDeviceFullScreen(e.Key == Key.F11 && !_deviceFullScreen);
             return;
         }
         if (e.Key == Key.F11 || IsCtrlAltBreak(e))

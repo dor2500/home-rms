@@ -42,6 +42,30 @@ if (args.Contains("--tv"))
     return failures.Count == 0 ? 0 : 1;
 }
 
+// --devices: only the smart home & network device checks.
+if (args.Contains("--devices"))
+{
+    Console.WriteLine("[checks] Network devices: fingerprints, SSDP / mDNS, subnets, OUI / ARP, certificate pinning, Home Assistant, storage");
+    DeviceChecks.Run(Check);
+    Console.WriteLine("[checks] Network devices: local fakes (Home Assistant REST, loopback web device)");
+    await DeviceChecks.RunAsync(Check);
+    Console.WriteLine(failures.Count == 0 ? "==== DEVICE CHECKS PASSED ====" : "==== DEVICE CHECKS FAILED ====");
+    return failures.Count == 0 ? 0 : 1;
+}
+
+// --scan-lan: read-only discovery of this computer's LAN (port probes, SSDP / mDNS, the ARP cache, one GET of each
+// landing page) that prints what it finds. Not part of the checks; nothing is logged in to or changed.
+if (args.Contains("--scan-lan"))
+{
+    var found = await HomeRms.Shared.Devices.NetworkDeviceDiscovery.DiscoverAsync(new HomeRms.Shared.Devices.DiscoveryOptions
+    {
+        MacResolver = ip => ArpLookup.TryGetMac(ip, EndpointLocator.GetLocalSubnets()),
+    });
+    foreach (var d in found)
+        Console.WriteLine($"{d.Host,-16}{(d.IsGateway ? "gateway " : "        ")}{d.Category,-13}{d.Classification.Brand} | {d.Classification.Product} | {d.Classification.Model} | {d.Classification.Name} | {d.Url} | {d.Evidence.Vendor}");
+    return 0;
+}
+
 var work = Path.Combine(Path.GetTempPath(), $"homerms-ctrlchecks-{Guid.NewGuid():N}");
 Directory.CreateDirectory(work);
 
@@ -295,6 +319,12 @@ try
     TvChecks.Run(Check);
     Console.WriteLine("[checks] Smart TVs: local fake TVs (webOS WebSocket, Android TV TLS, Roku HTTP)");
     await TvChecks.RunAsync(Check);
+
+    // ---------------- 9d. Smart home & network devices ----------------
+    Console.WriteLine("[checks] Network devices: fingerprints, SSDP / mDNS, subnets, OUI / ARP, certificate pinning, Home Assistant, storage");
+    DeviceChecks.Run(Check);
+    Console.WriteLine("[checks] Network devices: local fakes (Home Assistant REST, loopback web device)");
+    await DeviceChecks.RunAsync(Check);
 
     // ---------------- 10. Hosts file editor & website blocker ----------------
     Console.WriteLine("[checks] Hosts file editor & website blocker");

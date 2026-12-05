@@ -15,39 +15,15 @@ namespace HomeRms.Shared.Tv;
 /// </summary>
 public static class TvSecretProtector
 {
-    private const string DpapiPrefix = "dpapi:";
-    private const string LocalPrefix = "local:";
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("HomeRMS.SmartTV.v1");
 
     /// <summary>True when secrets are encrypted (Windows DPAPI) rather than only file-permission protected.</summary>
-    public static bool Encrypts => OperatingSystem.IsWindows();
+    public static bool Encrypts => Security.UserSecretProtector.Encrypts;
 
-    public static string Protect(string? secret)
-    {
-        if (string.IsNullOrEmpty(secret)) return "";
-        var bytes = Encoding.UTF8.GetBytes(secret);
-        if (OperatingSystem.IsWindows())
-            return DpapiPrefix + Convert.ToBase64String(ProtectedData.Protect(bytes, Entropy, DataProtectionScope.CurrentUser));
-        return LocalPrefix + Convert.ToBase64String(bytes);
-    }
+    public static string Protect(string? secret) => Security.UserSecretProtector.Protect(secret, Entropy);
 
     /// <summary>The secret, or null when it is missing or cannot be decrypted (another user / another PC).</summary>
-    public static string? Unprotect(string? stored)
-    {
-        if (string.IsNullOrEmpty(stored)) return null;
-        try
-        {
-            if (stored.StartsWith(DpapiPrefix, StringComparison.Ordinal))
-            {
-                if (!OperatingSystem.IsWindows()) return null;
-                return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored[DpapiPrefix.Length..]), Entropy, DataProtectionScope.CurrentUser));
-            }
-            if (stored.StartsWith(LocalPrefix, StringComparison.Ordinal))
-                return Encoding.UTF8.GetString(Convert.FromBase64String(stored[LocalPrefix.Length..]));
-        }
-        catch (Exception ex) when (ex is CryptographicException or FormatException) { }
-        return null;
-    }
+    public static string? Unprotect(string? stored) => Security.UserSecretProtector.Unprotect(stored, Entropy);
 }
 
 /// <summary>A saved TV (tvs.json). The secret is stored protected; see <see cref="TvSecretProtector"/>.</summary>
