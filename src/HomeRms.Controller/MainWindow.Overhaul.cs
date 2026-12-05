@@ -116,7 +116,6 @@ public partial class MainWindow
     {
         if (m is null)
         {
-            NavDesktop.Visibility = Visibility.Visible;
             NavInventory.Visibility = Visibility.Visible;
             NavShell.Visibility = Visibility.Visible;
             NavDeploy.Visibility = Visibility.Visible;
@@ -124,12 +123,12 @@ public partial class MainWindow
             NavSystem.Visibility = Visibility.Visible;
             NavWebUi.Visibility = Visibility.Collapsed;
             LaunchRdpBtn.Visibility = Visibility.Collapsed;
+            UpdateSessionTab(); // MainWindow.Home.cs: the session tab follows the connection, not the selection
             return;
         }
 
         if (m.IsAppliance)
         {
-            NavDesktop.Visibility = Visibility.Collapsed;
             NavInventory.Visibility = Visibility.Collapsed;
             NavDeploy.Visibility = Visibility.Collapsed;
             NavUpdates.Visibility = Visibility.Collapsed;
@@ -144,7 +143,6 @@ public partial class MainWindow
         }
         else
         {
-            NavDesktop.Visibility = Visibility.Visible;
             NavInventory.Visibility = Visibility.Visible;
             NavShell.Visibility = Visibility.Visible;
             NavLabelShell.Text = "PowerShell";
@@ -154,6 +152,7 @@ public partial class MainWindow
             NavWebUi.Visibility = string.IsNullOrWhiteSpace(m.WebUrl) ? Visibility.Collapsed : Visibility.Visible;
             LaunchRdpBtn.Visibility = m.IsAgentless ? Visibility.Visible : Visibility.Collapsed;
         }
+        UpdateSessionTab(); // MainWindow.Home.cs
     }
 
     // ---------------- Mobile Hub & Alert Center ----------------

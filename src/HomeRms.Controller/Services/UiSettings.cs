@@ -30,6 +30,11 @@ public sealed class UiSettings
     /// <summary>Remote-desktop quality preset chosen per endpoint (key: StreamPresets.EndpointKey, value: StreamPreset name).</summary>
     public Dictionary<string, string> StreamPresetByEndpoint { get; set; } = new();
 
+    /// <summary>Home: most recent sessions first (key: StreamPresets.EndpointKey).</summary>
+    public List<string> RecentEndpoints { get; set; } = new();
+    /// <summary>Home: favourite endpoints (key: StreamPresets.EndpointKey).</summary>
+    public List<string> FavoriteEndpoints { get; set; } = new();
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HomeRMS", "ui-settings.json");
 

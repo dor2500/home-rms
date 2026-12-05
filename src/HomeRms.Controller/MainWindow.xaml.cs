@@ -73,7 +73,8 @@ public partial class MainWindow : Window
 
         // Screenshot runs decorate the list with sample data: never write it back to machines.json.
         if (IsScreenshotRun) { MachineStore.ReadOnly = true; UiSettings.ReadOnly = true; }
-        foreach (var m in MachineStore.Load())
+        // Screenshot runs show sample endpoints only: never the real address book.
+        foreach (var m in IsScreenshotRun ? new List<MachineProfile>() : MachineStore.Load())
             _machines.Add(m);
 
         // Endpoint cards get their own view so the fleet filter never touches the Overview list.
@@ -94,6 +95,7 @@ public partial class MainWindow : Window
         InitializeEndpointLocator(); // MainWindow.Locator.cs: follow endpoints whose IP changes
         InitializeShell(); // MainWindow.Shell.cs: live console, sidebar state, nav badges, transitions
         InitializeAurora(); // MainWindow.Aurora.cs: command palette, theme toggle, rail hover, fleet sections
+        InitializeHome();   // MainWindow.Home.cs: Home tab, session tab, Manage rail, floating session toolbar
         InitializeRemoteInput(); // MainWindow.RemoteInput.cs: release held keys on focus loss, "Keys" menu
         UpdateDynamicTabVisibility(SelectedMachine);
 
@@ -262,6 +264,7 @@ public partial class MainWindow : Window
     private void OnNavTabChanged(object sender, RoutedEventArgs e)
     {
         if (OverviewPanel is null || FleetPanel is null || InventoryPanel is null || DesktopPanel is null || ShellPanel is null || DeployPanel is null || SystemPanel is null) return;
+        EnforceSingleNav(sender as RadioButton); // MainWindow.Home.cs: tabs (header) and rail items form one group
 
         if (_isFullScreen && NavDesktop.IsChecked != true)
             SetFullScreen(false);
@@ -287,6 +290,7 @@ public partial class MainWindow : Window
         }
 
         UpdateFeatureViewVisibility();
+        UpdateShellMode();    // MainWindow.Home.cs: Home / Manage / session tab states and the rail
         AnimateActivePanel(); // MainWindow.Shell.cs
     }
 
@@ -774,7 +778,9 @@ public partial class MainWindow : Window
             RailColumn.Width = new GridLength(0);
             RailBorder.Visibility = Visibility.Collapsed;
             TopBarBorder.Visibility = Visibility.Collapsed;
+            StatusBarBorder.Visibility = Visibility.Collapsed;
             DesktopToolbarBorder.Visibility = Visibility.Collapsed;
+            SessionToolbarHandle.Visibility = Visibility.Collapsed;
             SetConsoleChromeHidden(true); // MainWindow.Shell.cs
             WorkspaceGrid.Margin = new Thickness(0);
             ScreenCanvasBorder.CornerRadius = new CornerRadius(0);
@@ -790,12 +796,15 @@ public partial class MainWindow : Window
             RailColumn.Width = GridLength.Auto;
             RailBorder.Visibility = Visibility.Visible;
             TopBarBorder.Visibility = Visibility.Visible;
+            StatusBarBorder.Visibility = Visibility.Visible;
             DesktopToolbarBorder.Visibility = Visibility.Visible;
+            SessionToolbarHandle.Visibility = Visibility.Visible;
             SetConsoleChromeHidden(false);
             WorkspaceGrid.Margin = (Thickness)FindResource("PageMargin");
             ScreenCanvasBorder.CornerRadius = (CornerRadius)FindResource("RadiusCard");
             ScreenCanvasBorder.BorderThickness = new Thickness(1);
             FullscreenHud.Visibility = Visibility.Collapsed;
+            UpdateShellMode(); // MainWindow.Home.cs: the rail and margins follow the active tab
         }
     }
 
@@ -1309,6 +1318,7 @@ public partial class MainWindow : Window
             MonitorCombo.SelectedIndex = 0;
             ApplyStreamPresetForConnection();
 
+            OnSessionOpened(profile); // MainWindow.Home.cs: recent sessions + session tab
             await RefreshInventoryCoreAsync();
             UpdateOverviewMetrics();
             return true;
@@ -1341,6 +1351,7 @@ public partial class MainWindow : Window
     private void Disconnect()
     {
         var prevName = _agentInfo?.MachineName ?? _connectedProfile?.DisplayTitle ?? "endpoint";
+        OnSessionClosing(); // MainWindow.Home.cs: keep the last frame as the tile thumbnail
         StopStream();
         CloseDetachedMonitor(); // its stream runs on the connection disposed below
         try { _shellCall?.Dispose(); } catch { }
@@ -1362,6 +1373,7 @@ public partial class MainWindow : Window
         StatusText.Text = L.T("Session closed. Select an endpoint in Fleet to connect.");
         AddActivity("DISCONNECT", $"Closed mTLS session with {prevName}.");
         UpdateOverviewMetrics();
+        OnSessionClosed(); // MainWindow.Home.cs
     }
 
     private void AddActivity(string category, string message)
@@ -2436,153 +2448,126 @@ public partial class MainWindow : Window
     }
 
     // ---------------- Automated Screenshot Generation ----------------
+    /// <summary>
+    /// Captures every page with sample endpoints only: the real address book, computer name, fingerprint and
+    /// screen never appear (no agent connection is made; the session tab shows a generated sample desktop).
+    /// </summary>
     private async Task RunAutomatedScreenshotsAsync(string outDir, int port)
     {
         Directory.CreateDirectory(outDir);
         PortBox.Text = port.ToString();
         HostBox.Text = "localhost";
-        if (_machines.Count > 0)
+        MachineProfile Sample(string name, string host, bool online, string userOs, string os = "Windows 11 Pro", EndpointKind kind = EndpointKind.WindowsAgent,
+            string computerName = "") => new()
         {
-            _machines[0].Port = port;
-            _machines[0].Name = $"{Environment.MachineName} (Primary Workstation)";
-        }
-        if (_machines.Count < 2)
-        {
-            _machines.Add(new MachineProfile
-            {
-                Name = "Living-Room-MediaPC",
-                Host = "192.168.1.42",
-                Port = 7443,
-                IsOnline = true,
-                StatusLabel = "Online",
-                UserAndOs = "Family • 3840×2160"
-            });
-            _machines.Add(new MachineProfile
-            {
-                Name = "Home-Lab-NAS",
-                Host = "192.168.1.15",
-                Port = 7443,
-                IsOnline = false,
-                StatusLabel = "Offline",
-                UserAndOs = "Server • Headless"
-            });
-        }
-        // Connect-by-computer-name samples (never saved: MachineStore is read-only in screenshot runs).
-        _machines.Insert(Math.Min(1, _machines.Count), new MachineProfile
-        {
-            Name = "Kitchen-Laptop",
-            Host = "kitchen-laptop",
-            Port = 7443,
-            ComputerName = "KITCHEN-LAPTOP",
-            LastKnownIp = "192.168.1.140",
-            LastSeenUtc = DateTime.UtcNow.AddHours(-20),
-            StatusLabel = "Offline",
-        });
-        _machines.Insert(Math.Min(2, _machines.Count), new MachineProfile
-        {
-            Name = "Study-PC",
-            Host = "192.168.1.57",
-            Port = 7443,
-            ComputerName = "STUDY-PC",
-            LastKnownIp = "192.168.1.57",
-            IsOnline = true,
-            StatusLabel = "Online",
-            UserAndOs = "Kids • 1920×1080",
-            LastSeenUtc = DateTime.UtcNow,
-        });
+            Name = name, Host = host, Port = 7443, IsOnline = online, StatusLabel = online ? "Online" : "Offline",
+            UserAndOs = userOs, OsName = os, Kind = kind, ComputerName = computerName,
+            LastSeenUtc = online ? DateTime.UtcNow : DateTime.UtcNow.AddHours(-20),
+            CpuPercent = online ? 14 : 0, RamPercent = online ? 46 : 0, LatencyMs = online ? 4 : 0,
+        };
+        var office = Sample("Office-Workstation", "192.168.1.20", true, "Dana • 2560×1440", computerName: "OFFICE-WS");
+        var study = Sample("Study-PC", "192.168.1.57", true, "Kids • 1920×1080", computerName: "STUDY-PC");
+        study.LastKnownIp = "192.168.1.57";
+        var media = Sample("Living-Room-MediaPC", "192.168.1.42", true, "Family • 3840×2160", "Windows 10 Pro");
+        var kitchen = Sample("Kitchen-Laptop", "kitchen-laptop", false, "", computerName: "KITCHEN-LAPTOP");
+        kitchen.LastKnownIp = "192.168.1.140";
+        var lab = Sample("Home-Lab-Server", "192.168.1.15", true, "root • headless", "Ubuntu 24.04 LTS (Linux)");
+        var nas = Sample("Home-Lab-NAS", "192.168.1.16", false, "Server • Headless", "NAS", EndpointKind.Nas);
+        var ha = Sample("Home Assistant", "192.168.1.30", true, "", "Home Assistant OS", EndpointKind.HomeAssistant);
+        foreach (var m in new[] { office, study, media, kitchen, lab, nas, ha }) _machines.Add(m);
 
-        try { await ConnectToCurrentFieldsAsync().WaitAsync(TimeSpan.FromSeconds(5)); } catch { }
+        // Recent sessions with "last frame" thumbnails, and a few favourites (kept in memory only: UiSettings is read-only)
+        office.Thumbnail = RenderSampleDesktop(480, 270, Color.FromRgb(30, 58, 138), Color.FromRgb(124, 58, 237));
+        study.Thumbnail = RenderSampleDesktop(480, 270, Color.FromRgb(15, 118, 110), Color.FromRgb(56, 189, 248));
+        media.Thumbnail = RenderSampleDesktop(480, 270, Color.FromRgb(136, 19, 55), Color.FromRgb(251, 191, 36));
+        _ui.RecentEndpoints = new List<string> { HomeKey(office), HomeKey(study), HomeKey(media), HomeKey(lab) };
+        _ui.FavoriteEndpoints = new List<string> { HomeKey(office), HomeKey(lab), HomeKey(ha) };
+        foreach (var m in _machines) ApplyHomeFlags(m);
+        MachinesList.SelectedItem = office;
+
         AgentPair2FaOverlay.Visibility = Visibility.Collapsed;
         LockOverlay.Visibility = Visibility.Collapsed;
-        await Task.Delay(400);
-        NavOverview.IsChecked = true;
-        await Task.Delay(350);
-        SaveWindowPng(Path.Combine(outDir, "controller-overview.png"));
+        StatusText.Text = L.T("Central Relay ready. Scan LAN or select an endpoint in Fleet to open a tunnel.");
+        async Task Shot(string name, int delay = 400)
+        {
+            await Task.Delay(delay);
+            SaveWindowPng(Path.Combine(outDir, $"controller-{name}.png"));
+        }
 
-        NavFleet.IsChecked = true;
-        await Task.Delay(350);
-        SaveWindowPng(Path.Combine(outDir, "controller-fleet.png"));
+        // ---- Home (connect-first) ----
+        NavHome.IsChecked = true;
+        RefreshHome();
+        await Shot("home", 600);
+        HomeViewListBtn.IsChecked = true;
+        await Shot("home-list");
+        HomeViewGridBtn.IsChecked = true;
+        HomeAddressBox.Text = "study-pc";
+        HomeConnectMenuBtn.ContextMenu!.PlacementTarget = HomeConnectMenuBtn;
+        HomeConnectMenuBtn.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        HomeConnectMenuBtn.ContextMenu.IsOpen = true;
+        await Shot("home-connect-menu");
+        HomeConnectMenuBtn.ContextMenu.IsOpen = false;
+        HomeAddressBox.Text = "";
 
-        NavInventory.IsChecked = true;
-        await Task.Delay(350);
-        SaveWindowPng(Path.Combine(outDir, "controller-inventory.png"));
-
-        // Switch to Shell tab, run a real PowerShell command, capture screenshot
-        NavShell.IsChecked = true;
-        ShellInputBox.Text = "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 Id, ProcessName, @{N='RAM_MB';E={[math]::Round($_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize";
-        try { await SendShellLineAsync().WaitAsync(TimeSpan.FromSeconds(3)); } catch { }
-        await Task.Delay(1200);
-        SaveWindowPng(Path.Combine(outDir, "controller-shell.png"));
-
-        // Switch to Remote Desktop tab, capture live frame, capture screenshot
-        NavDesktop.IsChecked = true;
-        ControlCheck.IsChecked = true;
-        _ = StartStreamCoreAsync();
-        await Task.Delay(1200);
-        SaveWindowPng(Path.Combine(outDir, "controller-desktop.png"));
-        StopStream();
-        // Custom preset: the FPS / JPEG / resolution fields appear in the toolbar (not persisted in screenshot runs)
+        // ---- Session tab (sample desktop) ----
+        office.IsConnected = true;
+        office.StatusLabel = "Connected";
+        TargetTitleText.Text = office.DisplayTitle;
+        SetBadge(L.T("Connected · {0} ms", 4), Tone.Success);
+        ShowDemoSession(office);
+        await Shot("session", 700);
         var shownPreset = _streamPreset;
         SelectPreset(StreamPreset.Custom);
-        await Task.Delay(300);
-        SaveWindowPng(Path.Combine(outDir, "controller-desktop-custom.png"));
+        await Shot("session-custom", 300);
         SelectPreset(shownPreset);
+        HideSessionToolbar();
+        await Shot("session-toolbar-hidden", 500);
+        ShowSessionToolbar();
 
-        // Switch to Deploy (winstall-style catalog) and capture its sub-views
-        NavDeploy.IsChecked = true;
-        await Task.Delay(450);
-        SaveWindowPng(Path.Combine(outDir, "controller-deploy.png"));
-        await CaptureDeployScreenshotsAsync(outDir);
-
-        // Switch to Settings (Windows 11 Settings UI)
-        NavSystem.IsChecked = true;
-        await Task.Delay(400);
-        SaveWindowPng(Path.Combine(outDir, "controller-settings.png"));
-
-        // Remaining views, drawers and overlays (redesign coverage; nothing here is persisted)
-        foreach (var (nav, name) in new[] { (NavUpdates, "updates"), (NavFiles, "files"), (NavServices, "services"), (NavScripts, "scripts") })
+        // ---- Manage pages ----
+        foreach (var (nav, name) in new[] { (NavOverview, "overview"), (NavFleet, "fleet"), (NavInventory, "inventory"), (NavShell, "shell") })
         {
             nav.IsChecked = true;
-            await Task.Delay(450);
-            SaveWindowPng(Path.Combine(outDir, $"controller-{name}.png"));
+            await Shot(name, 450);
+        }
+        NavDeploy.IsChecked = true;
+        await Shot("deploy", 450);
+        await CaptureDeployScreenshotsAsync(outDir);
+        NavSystem.IsChecked = true;
+        await Shot("settings");
+        foreach (var (nav, name) in new[] { (NavUpdates, "updates"), (NavFiles, "files"), (NavServices, "services"), (NavScripts, "scripts"), (NavAiAgent, "ai") })
+        {
+            nav.IsChecked = true;
+            await Shot(name, 450);
         }
 
         NavOverview.IsChecked = true;
         AddActivity("FLEET", "Screenshot run: sample activity line for the live console.");
         SetConsoleOpen(true, persist: false);
-        await Task.Delay(450);
-        SaveWindowPng(Path.Combine(outDir, "controller-console.png"));
+        await Shot("console", 450);
         SetConsoleOpen(false, persist: false);
 
-        _sidebarCollapsed = true;
+        _sidebarCollapsed = false;
         ApplySidebarState(animate: false);
         NavFleet.IsChecked = true;
-        await Task.Delay(450);
-        SaveWindowPng(Path.Combine(outDir, "controller-sidebar-collapsed.png"));
-        _sidebarCollapsed = false;
+        await Shot("sidebar-expanded", 450);
+        _sidebarCollapsed = true;
         ApplySidebarState(animate: false);
 
         EndpointDrawerOverlay.Visibility = Visibility.Visible;
-        await Task.Delay(350);
-        SaveWindowPng(Path.Combine(outDir, "controller-endpoint-drawer.png"));
+        await Shot("endpoint-drawer", 350);
         EndpointDrawerOverlay.Visibility = Visibility.Collapsed;
 
         // Edit an endpoint whose computer name is known: "Connect using" choice, then an invalid host.
-        if (_machines.FirstOrDefault(m => m.ComputerName == "STUDY-PC") is { } editSample)
-        {
-            OnCardEditClick(new Button { Tag = editSample }, new RoutedEventArgs());
-            await Task.Delay(350);
-            SaveWindowPng(Path.Combine(outDir, "controller-endpoint-edit.png"));
-            HostBox.Text = "study pc";
-            ValidateDrawerAddress(BuildProfileFromDrawer());
-            await Task.Delay(250);
-            SaveWindowPng(Path.Combine(outDir, "controller-endpoint-edit-invalid.png"));
-            EndpointDrawerOverlay.Visibility = Visibility.Collapsed;
-        }
+        OnCardEditClick(new Button { Tag = study }, new RoutedEventArgs());
+        await Shot("endpoint-edit", 350);
+        HostBox.Text = "study pc";
+        ValidateDrawerAddress(BuildProfileFromDrawer());
+        await Shot("endpoint-edit-invalid", 250);
+        EndpointDrawerOverlay.Visibility = Visibility.Collapsed;
 
         AlertDrawerOverlay.Visibility = Visibility.Visible;
-        await Task.Delay(350);
-        SaveWindowPng(Path.Combine(outDir, "controller-alerts.png"));
+        await Shot("alerts", 350);
         AlertDrawerOverlay.Visibility = Visibility.Collapsed;
 
         try { OnOpenAboutClick(this, new RoutedEventArgs()); } catch { AboutOverlay.Visibility = Visibility.Visible; }
@@ -2594,27 +2579,53 @@ public partial class MainWindow : Window
         AboutHubKeyBox.Text = "•••• redacted ••••";
         AboutQrImage.Source = null;
         SecurityDiagText.Text = L.T("(redacted for screenshot)");
-        SaveWindowPng(Path.Combine(outDir, "controller-about.png"));
+        await Shot("about", 50);
         AboutOverlay.Visibility = Visibility.Collapsed;
 
-        LockOverlay.Visibility = Visibility.Visible;
-        await Task.Delay(350);
-        SaveWindowPng(Path.Combine(outDir, "controller-lock.png"));
+        // Themed in-app dialog (replaces the native message box)
+        NavHome.IsChecked = true;
+        var dialogShot = Dispatcher.InvokeAsync(async () =>
+        {
+            await Task.Delay(700);
+            SaveWindowPngWithPopups(Path.Combine(outDir, "controller-dialog.png"));
+            foreach (Window w in Application.Current.Windows)
+                if (w is Views.AuroraDialog d) d.Close();
+        });
+        RtlMessageBox.Show(this, L.T("Restart remote endpoint '{0}' ({1})?", study.DisplayTitle, study.Address),
+            L.T("Home RMS — Confirm Restart"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        await dialogShot.Task.Unwrap();
 
+        LockOverlay.Visibility = Visibility.Visible;
+        await Shot("lock", 350);
 
         Application.Current.Shutdown(0);
         Environment.Exit(0);
+    }
+
+    /// <summary>Screenshot of the screen area under this window (includes owned dialogs on top of it).</summary>
+    private void SaveWindowPngWithPopups(string filePath)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var origin = RootGrid.PointToScreen(new Point(0, 0));
+        var w = (int)(RootGrid.ActualWidth * dpi.DpiScaleX);
+        var h = (int)(RootGrid.ActualHeight * dpi.DpiScaleY);
+        using var bmp = new System.Drawing.Bitmap(w, h);
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+            g.CopyFromScreen((int)origin.X, (int)origin.Y, 0, 0, new System.Drawing.Size(w, h));
+        bmp.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
     }
 
     private void SaveWindowPng(string filePath)
     {
         UpdateLayout();
         var dpi = VisualTreeHelper.GetDpi(this);
-        var w = (int)(ActualWidth * dpi.DpiScaleX);
-        var h = (int)(ActualHeight * dpi.DpiScaleY);
+        var w = (int)(RootGrid.ActualWidth * dpi.DpiScaleX);
+        var h = (int)(RootGrid.ActualHeight * dpi.DpiScaleY);
         if (w <= 0 || h <= 0) return;
 
         var rtb = new RenderTargetBitmap(w, h, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        // Bitmap sized to the client area (the Window's own size includes the frame: black strip on the right / bottom);
+        // the Window is rendered, not RootGrid, so the right-to-left mirror transform of Hebrew is kept.
         rtb.Render(this);
 
         var encoder = new PngBitmapEncoder();

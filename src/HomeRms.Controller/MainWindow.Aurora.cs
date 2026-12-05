@@ -163,6 +163,7 @@ public partial class MainWindow
         PaletteItem Page(string title, string detail, string icon, ToggleButton nav) =>
             new(L.T(title), L.T(detail), L.T("Page"), G(icon), () => nav.IsChecked = true);
 
+        yield return Page("Home", "Connect to a computer, recent sessions and favourites", "GeoHome", NavHome);
         yield return Page("Overview", "Relay metrics, fleet health and the audit trail of the central hub", "GeoOverview", NavOverview);
         yield return Page("Endpoints", "Endpoint tiles, power actions and PowerShell broadcast", "GeoFleet", NavFleet);
         yield return Page("Inventory & procs", "Hardware, installed applications and running processes of the connected endpoint", "GeoMonitor", NavInventory);

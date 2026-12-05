@@ -210,7 +210,8 @@ public partial class MainWindow
     private void ApplySidebarState(bool animate)
     {
         _railHoverExpanded = false;
-        var reserved = (_sidebarCollapsed ? SidebarCollapsedWidth : SidebarExpandedWidth) + RailOuterMargin;
+        // Home and the session tab hide the Manage rail entirely (MainWindow.Home.cs)
+        var reserved = _railHidden ? 0 : (_sidebarCollapsed ? SidebarCollapsedWidth : SidebarExpandedWidth) + RailOuterMargin;
         if (animate && SystemParameters.ClientAreaAnimation)
         {
             RailSpacer.BeginAnimation(WidthProperty, new DoubleAnimation(reserved, TimeSpan.FromMilliseconds(200))
@@ -254,7 +255,6 @@ public partial class MainWindow
         NavLabelOverview.Visibility = labelVis;
         NavLabelFleet.Visibility = labelVis;
         NavLabelMonitor.Visibility = labelVis;
-        NavLabelDesktop.Visibility = labelVis;
         NavLabelShell.Visibility = labelVis;
         NavLabelSettings.Visibility = labelVis;
         NavLabelWebUi.Visibility = labelVis;
