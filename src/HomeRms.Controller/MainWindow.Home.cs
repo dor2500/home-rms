@@ -55,6 +55,7 @@ public partial class MainWindow
     private void InitializeHome()
     {
         InitializeTvs(); // MainWindow.Tv.cs: saved Smart TVs, the TV session tab and the Add TV drawer
+        InitializeDevices(); // MainWindow.Devices.cs: routers, NAS, cameras, smart-home hubs with a web admin page
         HomeRecentList.ItemsSource = _homeRecent;
         HomeFavList.ItemsSource = _homeFavourites;
         HomeBookList.ItemsSource = _homeBook;
@@ -146,12 +147,16 @@ public partial class MainWindow
 
         var all = _homeGroup == "all";
         var tvsOnly = _homeGroup == "tvs";
+        var devicesOnly = _homeGroup == "devices";
         HomeRecentSection.Visibility = all && recent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         HomeFavSection.Visibility = all ? Visibility.Visible : Visibility.Collapsed;
         HomeTvSection.Visibility = all || tvsOnly ? Visibility.Visible : Visibility.Collapsed;
-        HomeBookSection.Visibility = tvsOnly ? Visibility.Collapsed : Visibility.Visible;
+        HomeDeviceSection.Visibility = all || devicesOnly ? Visibility.Visible : Visibility.Collapsed;
+        HomeBookSection.Visibility = tvsOnly || devicesOnly ? Visibility.Collapsed : Visibility.Visible;
         HomeTvList.Visibility = _tvs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         HomeTvEmptyText.Visibility = _tvs.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        HomeDeviceList.Visibility = _devices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HomeDeviceEmptyText.Visibility = _devices.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         HomeFavList.Visibility = favourites.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         HomeFavEmptyText.Visibility = favourites.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         HomeBookEmptyText.Visibility = _homeBook.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -165,6 +170,7 @@ public partial class MainWindow
             new("windows", L.T("Windows"), Geo("GeoWindows"), _machines.Count(m => m.IsWindows && !m.IsLinuxAgent)),
             new("other", L.T("Linux & appliances"), Geo("GeoServer"), _machines.Count(m => !m.IsWindows || m.IsLinuxAgent)),
             new("tvs", L.T("Smart TVs"), Geo("GeoTv"), _tvs.Count),
+            new("devices", L.T("Smart home & devices"), Geo("GeoSmartHome"), _devices.Count),
         };
         _homeGroupsUpdating = true;
         HomeGroupList.ItemsSource = groups;
@@ -175,6 +181,8 @@ public partial class MainWindow
         var online = _machines.Count(m => m.IsOnline || m.IsConnected);
         HomeSummaryText.Text = tvsOnly
             ? L.T("{0} TVs · double-click a TV to open its remote", _tvs.Count)
+            : devicesOnly
+            ? L.T("{0} devices · {1} online · double-click a device to open its page", _devices.Count, _devices.Count(d => d.IsOnline))
             : L.T("{0} computers · {1} online · double-click to connect", _machines.Count, online);
     }
 
@@ -299,6 +307,12 @@ public partial class MainWindow
             await OpenTvAsync(tv); // MainWindow.Tv.cs: a saved Smart TV opens its remote
             return;
         }
+        if (m is null && FindDevice(address) is { } device)
+        {
+            OpenDevice(device); // MainWindow.Devices.cs: a saved router / NAS / hub opens its page
+            return;
+        }
+        if (m is null && TryOfferDeviceForUrl(address)) return; // an http(s):// address: add it as a device
         if (m is null && string.IsNullOrWhiteSpace(address))
         {
             HomeAddressBox.Focus();
@@ -421,7 +435,8 @@ public partial class MainWindow
         var home = NavHome.IsChecked == true;
         var session = NavDesktop.IsChecked == true;
         var tvSession = NavTv?.IsChecked == true;
-        var manage = !home && !session && !tvSession;
+        var deviceSession = NavDevice?.IsChecked == true;
+        var manage = !home && !session && !tvSession && !deviceSession;
         if (manage) _lastManageNav = RailNavs().FirstOrDefault(r => r.IsChecked == true) ?? _lastManageNav;
 
         HomePanel.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
@@ -435,7 +450,8 @@ public partial class MainWindow
                 _railHidden = !manage;
                 ApplySidebarState(animate: false);
             }
-            WorkspaceGrid.Margin = session || tvSession ? new Thickness(16, 12, 16, 12) : (Thickness)FindResource("PageMargin");
+            WorkspaceGrid.Margin = _deviceFullScreen ? new Thickness(0)
+                : session || tvSession || deviceSession ? new Thickness(16, 12, 16, 12) : (Thickness)FindResource("PageMargin");
         }
 
         UpdateSessionTab();
@@ -457,7 +473,7 @@ public partial class MainWindow
     private void EnforceSingleNav(RadioButton? active)
     {
         if (active is null || active.IsChecked != true) return;
-        foreach (var r in RailNavs().Append(NavHome).Append(NavDesktop).Append(NavTv))
+        foreach (var r in RailNavs().Append(NavHome).Append(NavDesktop).Append(NavTv).Append(NavDevice))
             if (!ReferenceEquals(r, active) && r.IsChecked == true) r.IsChecked = false;
     }
 

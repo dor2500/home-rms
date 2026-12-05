@@ -211,7 +211,8 @@ public static partial class NetworkDeviceDiscovery
         }
     }
 
-    private static async Task<bool> PortOpenAsync(string host, int port, TimeSpan timeout, CancellationToken ct)
+    /// <summary>TCP connect test to a host name or address (read-only: the connection is closed at once).</summary>
+    public static async Task<bool> PortOpenAsync(string host, int port, TimeSpan timeout, CancellationToken ct)
     {
         if (IPAddress.TryParse(host, out var ip)) return await PortOpenAsync(ip, port, timeout, ct).ConfigureAwait(false);
         try

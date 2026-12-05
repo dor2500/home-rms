@@ -45,7 +45,7 @@ public sealed record HaEntity(string EntityId, string State, JsonObject Attribut
     public string? Attr(string key) => Attributes[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : Attributes[key]?.ToJsonString();
 
     public double? Num(string key) => Attributes[key] is JsonValue v
-        ? v.TryGetValue<double>(out var d) ? d : v.TryGetValue<string>(out var s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var p) ? p : null
+        ? v.TryGetValue<double>(out var d) ? d : v.TryGetValue<long>(out var l) ? l : v.TryGetValue<int>(out var n) ? n : v.TryGetValue<string>(out var s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var p) ? p : null
         : null;
 }
 

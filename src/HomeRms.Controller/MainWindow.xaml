@@ -165,6 +165,109 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
+        <!-- Network device tile (router, NAS, camera, printer, smart-home hub…): category gradient and glyph; double-click opens its page -->
+        <views:DeviceCategoryBrushConverter x:Key="DeviceCategoryBrush"/>
+        <views:DeviceCategoryIconConverter x:Key="DeviceCategoryIcon"/>
+        <ContextMenu x:Key="DeviceTileMenu" x:Shared="False">
+            <MenuItem Header="Open" FontWeight="Bold" Click="OnDeviceTileOpenClick"/>
+            <MenuItem Header="Open in external browser" Click="OnDeviceTileExternalClick"/>
+            <MenuItem Header="Copy URL" Click="OnDeviceTileCopyClick"/>
+            <MenuItem Header="Wake-on-LAN" Click="OnDeviceTileWakeClick"/>
+            <Separator/>
+            <MenuItem Header="Edit device" Click="OnDeviceTileEditClick"/>
+            <MenuItem Header="Forget this device" Click="OnDeviceTileForgetClick"/>
+        </ContextMenu>
+        <DataTemplate x:Key="DeviceTileTemplate">
+            <Border x:Name="Tile" Width="236" Margin="0,0,16,16" Padding="8" CornerRadius="{StaticResource RadiusCard}"
+                    Background="{DynamicResource GlassBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                    Effect="{DynamicResource ShadowCard}" Cursor="Hand" ContextMenu="{StaticResource DeviceTileMenu}"
+                    ToolTip="{Binding Url}" MouseLeftButtonDown="OnDeviceTileMouseDown" RenderTransformOrigin="0.5,0.5">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="Lift" Y="0"/>
+                </Border.RenderTransform>
+                <StackPanel>
+                    <Grid Height="112">
+                        <Border CornerRadius="14" Background="{Binding Category, Converter={StaticResource DeviceCategoryBrush}}">
+                            <Grid>
+                                <Border CornerRadius="14" Opacity="0.35">
+                                    <Border.Background>
+                                        <RadialGradientBrush GradientOrigin="0.2,0.1" Center="0.2,0.1" RadiusX="0.9" RadiusY="0.9">
+                                            <GradientStop Color="#80FFFFFF" Offset="0"/>
+                                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                        </RadialGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <Path Data="{Binding Category, Converter={StaticResource DeviceCategoryIcon}}" Stroke="#E6FFFFFF" StrokeThickness="1.6" StrokeLineJoin="Round"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="36" Height="36" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Padding="8,2,10,2" CornerRadius="{StaticResource RadiusPill}" Background="#B30B1020">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="Dot" Width="7" Height="7" Fill="#FF94A3B8" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding StatusLabel}" Foreground="#FFE6E9F5" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Padding="7,1" CornerRadius="{StaticResource RadiusPill}" Background="#B30B1020">
+                            <TextBlock Text="{Binding CategoryName}" Foreground="#FFE6E9F5" FontSize="10" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border x:Name="MakerBadge" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8" Padding="7,1" CornerRadius="{StaticResource RadiusPill}" Background="#B30B1020"
+                                MaxWidth="200">
+                            <TextBlock Text="{Binding MakerLine}" Foreground="#FFE6E9F5" FontSize="10" VerticalAlignment="Center" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis"/>
+                        </Border>
+                    </Grid>
+                    <DockPanel Margin="6,10,6,4">
+                        <Button x:Name="QuickOpen" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="30" Height="30" Opacity="0"
+                                Background="{DynamicResource AccentGradientBrush}" BorderBrush="Transparent" ToolTip="Open" Click="OnDeviceTileOpenClick">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronRight}" Stroke="{DynamicResource TextOnAccentBrush}" StrokeThickness="2.2" Width="10" Height="10"/>
+                        </Button>
+                        <StackPanel MinWidth="0">
+                            <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource MonoMeta}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight"
+                                       HorizontalAlignment="Left"/>
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding MakerLine}" Value="">
+                    <Setter TargetName="MakerBadge" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsOnline}" Value="True">
+                    <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource OkBrush}"/>
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding OnlineKnown}" Value="True"/>
+                        <Condition Binding="{Binding IsOnline}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource DangerBrush}"/>
+                </MultiDataTrigger>
+                <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                    <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentGradientLineBrush}"/>
+                </DataTrigger>
+                <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
+                    <Trigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="-3" Duration="{StaticResource MotionFast}"/>
+                                <DoubleAnimation Storyboard.TargetName="QuickOpen" Storyboard.TargetProperty="Opacity" To="1" Duration="{StaticResource MotionFast}"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="0" Duration="{StaticResource MotionBase}"/>
+                                <DoubleAnimation Storyboard.TargetName="QuickOpen" Storyboard.TargetProperty="Opacity" To="0" Duration="{StaticResource MotionBase}"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.ExitActions>
+                    <Setter TargetName="Tile" Property="Background" Value="{DynamicResource GlassHoverBrush}"/>
+                    <Setter TargetName="Tile" Property="Effect" Value="{DynamicResource ShadowCardHover}"/>
+                </Trigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
         <!-- Thumbnail (last received frame, or an OS-coloured placeholder with the OS glyph) -->
         <DataTemplate x:Key="HomeThumb">
             <Grid>
@@ -406,6 +509,18 @@
                             </Button>
                             <Path DockPanel.Dock="Left" x:Name="TvTabIcon" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoTv}" Width="15" Height="15" Margin="0,0,8,0"/>
                             <TextBlock x:Name="NavLabelTv" Text="TV remote" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </RadioButton>
+                    <!-- Network device session tab (web admin page / Home Assistant dashboard). Shown while a device is open. -->
+                    <RadioButton x:Name="NavDevice" GroupName="MainNav" Style="{StaticResource TopTab}" Checked="OnNavTabChanged" Visibility="Collapsed"
+                                 MaxWidth="260" Padding="12,0,6,0" ToolTip="Device">
+                        <DockPanel>
+                            <Button x:Name="DeviceTabCloseBtn" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="24" Height="24" Margin="10,0,0,0"
+                                    Background="Transparent" BorderBrush="Transparent" ToolTip="Close this device tab" Click="OnDeviceTabCloseClick">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoClose}" Width="9" Height="9"/>
+                            </Button>
+                            <Path DockPanel.Dock="Left" x:Name="DeviceTabIcon" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSmartHome}" Width="15" Height="15" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="NavLabelDevice" Text="Device" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
                     </RadioButton>
                 </StackPanel>
@@ -883,6 +998,21 @@
                                     <TextBlock x:Name="HomeTvEmptyText" Style="{StaticResource MetaText}" Margin="4,0,0,16" TextWrapping="Wrap"
                                                Text="No TVs yet. Choose Add TV to scan the network or type a TV's address."/>
                                 </StackPanel>
+                                <StackPanel x:Name="HomeDeviceSection" Margin="0,8,0,0">
+                                    <DockPanel Margin="4,0,0,12">
+                                        <Button x:Name="HomeAddDeviceBtn" DockPanel.Dock="Right" Style="{StaticResource SmallPillButton}" Click="OnAddDeviceClick"
+                                                ToolTip="Add a router, NAS, camera, printer or smart-home hub with a web admin page" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlus}" StrokeThickness="2.4" Width="9" Height="9" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Add device" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <TextBlock Text="Smart home &amp; devices" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ItemsControl x:Name="HomeDeviceList" ItemTemplate="{StaticResource DeviceTileTemplate}" ItemsPanel="{StaticResource HomeWrapPanel}" Focusable="False"/>
+                                    <TextBlock x:Name="HomeDeviceEmptyText" Style="{StaticResource MetaText}" Margin="4,0,0,16" TextWrapping="Wrap"
+                                               Text="No devices yet. Choose Add device to find your router, NAS, cameras, printers and smart-home hub."/>
+                                </StackPanel>
                                 <StackPanel x:Name="HomeBookSection" Margin="0,8,0,0">
                                     <TextBlock x:Name="HomeBookTitle" Text="All endpoints" Style="{StaticResource SectionTitle}" Margin="4,0,0,12"/>
                                     <ItemsControl x:Name="HomeBookList" ItemTemplate="{StaticResource HomeTileTemplate}" ItemsPanel="{StaticResource HomeWrapPanel}" Focusable="False"/>
@@ -897,6 +1027,11 @@
                 <!-- ==================== SMART TV SESSION ==================== -->
                 <Grid x:Name="TvPanel" Visibility="Collapsed">
                     <views:TvRemoteView x:Name="TvView"/>
+                </Grid>
+
+                <!-- ==================== NETWORK DEVICE SESSION ==================== -->
+                <Grid x:Name="DevicePanel" Visibility="Collapsed">
+                    <views:DeviceSessionView x:Name="DeviceView"/>
                 </Grid>
 
                 <!-- ==================== 0. OVERVIEW ==================== -->
@@ -1743,6 +1878,8 @@
                     <DockPanel DockPanel.Dock="Top" Style="{StaticResource PageHeader}">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="Open in browser (proxied)" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnOpenProxiedWebUiClick"/>
+                            <Button Content="Open in a device tab" Style="{StaticResource GhostButton}" Margin="0,0,8,0" Click="OnOpenApplianceInDeviceTabClick"
+                                    ToolTip="Open the appliance's own web page in the built-in browser (Smart home &amp; devices)"/>
                             <Button Content="Refresh health" Style="{StaticResource GhostButton}" Click="OnRefreshApplianceHealthClick"/>
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center">
@@ -1869,6 +2006,11 @@
         <!-- ==================== ADD / EDIT SMART TV DRAWER ==================== -->
         <Grid x:Name="TvAddOverlay" Grid.RowSpan="3" Visibility="Collapsed" Background="{DynamicResource ScrimBrush}" MouseLeftButtonDown="OnTvAddScrimClick">
             <views:TvAddDrawer x:Name="TvAddView" HorizontalAlignment="Right"/>
+        </Grid>
+
+        <!-- ==================== ADD / EDIT NETWORK DEVICE DRAWER ==================== -->
+        <Grid x:Name="DeviceAddOverlay" Grid.RowSpan="3" Visibility="Collapsed" Background="{DynamicResource ScrimBrush}" MouseLeftButtonDown="OnDeviceAddScrimClick">
+            <views:DeviceAddDrawer x:Name="DeviceAddView" HorizontalAlignment="Right"/>
         </Grid>
 
         <!-- ==================== ADD / EDIT ENDPOINT DRAWER ==================== -->

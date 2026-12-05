@@ -1,0 +1,203 @@
+<UserControl x:Class="HomeRms.Controller.Views.DeviceSessionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:HomeRms.Controller.Views"
+             Focusable="True" FocusVisualStyle="{x:Null}" PreviewKeyDown="OnPreviewKeyDown">
+    <!--
+        Device session: the device's web admin page in an embedded WebView2 (own per-user profile under
+        %LocalAppData%\HomeRMS\WebView) under a glass toolbar (back / forward / reload / home, the address, zoom,
+        external browser, full screen, close). Self-signed certificates stop at a trust-on-first-use card; a missing
+        WebView2 runtime offers the default browser. Home Assistant adds a native Dashboard next to the Web UI.
+        WebView2 is a native window that WPF cannot draw over, so every card hides it while shown.
+    -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ==================== Toolbar ==================== -->
+        <Border x:Name="ToolbarBorder" Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="10,8" Margin="0,0,0,12" Background="{DynamicResource GlassHeaderBrush}">
+            <DockPanel>
+                <Border x:Name="CategoryTile" DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="14" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <Path x:Name="CategoryIcon" Stroke="White" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Home Assistant: native dashboard / web page -->
+                    <StackPanel x:Name="ModeChips" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                        <RadioButton x:Name="DashboardModeBtn" GroupName="DeviceMode" Style="{StaticResource ChipRadio}" Checked="OnModeChanged"
+                                     ToolTip="Native controls for lights, switches, covers, climate, scenes and media">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSmartHome}" Width="11" Height="11" Margin="0,0,6,0"/>
+                                <TextBlock Text="Dashboard" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="WebModeBtn" GroupName="DeviceMode" Style="{StaticResource ChipRadio}" Margin="0" Checked="OnModeChanged"
+                                     ToolTip="The device's own web page">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoGlobe}" Width="11" Height="11" Margin="0,0,6,0"/>
+                                <TextBlock Text="Web UI" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <Border Style="{StaticResource VDivider}" Margin="10,0,10,0" Height="22"/>
+                    </StackPanel>
+                    <StackPanel x:Name="ZoomPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource IconButton}" Width="32" Height="32" ToolTip="Zoom out (Ctrl+−)" Click="OnZoomOutClick">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoZoomOut}" Width="13" Height="13"/>
+                        </Button>
+                        <Button x:Name="ZoomResetBtn" Style="{StaticResource SubtleButton}" Height="32" MinWidth="52" Padding="6,0" Margin="2,0" ToolTip="Reset zoom" Click="OnZoomResetClick">
+                            <TextBlock x:Name="ZoomText" Text="100%" FlowDirection="LeftToRight" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeSmall}"/>
+                        </Button>
+                        <Button Style="{StaticResource IconButton}" Width="32" Height="32" ToolTip="Zoom in (Ctrl++)" Click="OnZoomInClick">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoZoomIn}" Width="13" Height="13"/>
+                        </Button>
+                        <Border Style="{StaticResource VDivider}" Margin="10,0,10,0" Height="22"/>
+                    </StackPanel>
+                    <Button Style="{StaticResource IconButton}" Width="34" Height="34" ToolTip="Open in the default browser" Click="OnExternalClick">
+                        <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoExternal}" Width="14" Height="14"/>
+                    </Button>
+                    <ToggleButton x:Name="FullScreenToggle" Height="34" Width="34" Padding="0" Margin="6,0,0,0" ToolTip="Full screen (F11)" Click="OnFullScreenClick">
+                        <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoFullScreen}" Width="14" Height="14"/>
+                    </ToggleButton>
+                    <Button Style="{StaticResource DangerButton}" Height="34" MinHeight="34" Padding="12,0" Margin="10,0,0,0" ToolTip="Close this device tab" Click="OnCloseClick">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoClose}" Width="10" Height="10" Margin="0,0,7,0"/>
+                            <TextBlock Text="Close" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel VerticalAlignment="Center" MinWidth="0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="TitleText" Text="Device" FontWeight="Bold" FontSize="15" TextTrimming="CharacterEllipsis" MaxWidth="300"/>
+                        <Border x:Name="StatePill" Style="{StaticResource Pill}" Margin="10,0,0,0" Padding="9,1" VerticalAlignment="Center" Background="{DynamicResource NeutralSoftBrush}">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="StateDot" Width="7" Height="7" Fill="{DynamicResource NeutralBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="StateText" Text="Not checked" Style="{StaticResource PillText}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="MakerText" Style="{StaticResource MetaText}" FlowDirection="LeftToRight" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                    </StackPanel>
+                    <DockPanel x:Name="NavRow" Margin="0,6,0,0">
+                        <!-- Browser keys stay left to right in Hebrew: Back always points left -->
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" FlowDirection="LeftToRight">
+                            <Button x:Name="BackBtn" Style="{StaticResource IconButton}" Width="28" Height="28" ToolTip="Back (Alt+←)" Click="OnBackClick" IsEnabled="False">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoArrowLeft}" Width="12" Height="12"/>
+                            </Button>
+                            <Button x:Name="ForwardBtn" Style="{StaticResource IconButton}" Width="28" Height="28" Margin="4,0,0,0" ToolTip="Forward (Alt+→)" Click="OnForwardClick" IsEnabled="False">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoArrowRight}" Width="12" Height="12"/>
+                            </Button>
+                            <Button x:Name="ReloadBtn" Style="{StaticResource IconButton}" Width="28" Height="28" Margin="4,0,0,0" ToolTip="Reload (F5)" Click="OnReloadClick">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoUpdates}" Width="12" Height="12"/>
+                            </Button>
+                            <Button Style="{StaticResource IconButton}" Width="28" Height="28" Margin="4,0,10,0" ToolTip="The device's home page" Click="OnHomeClick">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoHome}" Width="12" Height="12"/>
+                            </Button>
+                        </StackPanel>
+                        <Border x:Name="AddressBorder" CornerRadius="10" Background="{DynamicResource SunkenBrush}" BorderBrush="{DynamicResource GlassBorderBrush}"
+                                BorderThickness="1" Padding="10,3" MinWidth="0" HorizontalAlignment="Stretch">
+                            <DockPanel FlowDirection="LeftToRight">
+                                <Path x:Name="SecurityIcon" DockPanel.Dock="Left" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoLock}" Width="11" Height="11" Margin="0,0,7,0"
+                                      Stroke="{DynamicResource TextMutedBrush}"/>
+                                <TextBlock x:Name="SecurityText" DockPanel.Dock="Left" FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0"
+                                           VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <TextBlock x:Name="AddressText" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeSmall}" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </DockPanel>
+                        </Border>
+                    </DockPanel>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ==================== Page ==================== -->
+        <Border x:Name="PageBorder" Grid.Row="1" Background="{DynamicResource StreamCanvasBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                CornerRadius="{StaticResource RadiusCard}" ClipToBounds="True">
+            <Grid>
+                <Grid x:Name="WebHost" FlowDirection="LeftToRight"/>
+                <Image x:Name="PreviewImage" Stretch="Fill" Visibility="Collapsed" FlowDirection="LeftToRight"/>
+                <ProgressBar x:Name="LoadingBar" Style="{StaticResource ThinProgressBar}" IsIndeterminate="True" VerticalAlignment="Top" Visibility="Collapsed"/>
+
+                <!-- Home Assistant native dashboard -->
+                <Border x:Name="DashboardHost" Padding="18,16" Visibility="Collapsed" Background="Transparent">
+                    <views:HaDashboardView x:Name="Dashboard"/>
+                </Border>
+
+                <!-- Self-signed certificate: trust on first use / certificate changed -->
+                <Grid x:Name="CertPanel" Visibility="Collapsed" Background="Transparent">
+                    <Border Style="{StaticResource GlassPanel}" Padding="28,24" MaxWidth="640" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,14">
+                                <Border x:Name="CertIconTile" DockPanel.Dock="Left" Width="46" Height="46" CornerRadius="14" Margin="0,0,14,0" Background="{DynamicResource WarningSoftBrush}">
+                                    <Path x:Name="CertIcon" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoShield}" Width="22" Height="22" Stroke="{DynamicResource WarnBrush}"/>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="CertTitle" Text="This device uses a self-signed certificate" Style="{StaticResource SectionTitle}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="CertOrigin" Style="{StaticResource MonoMeta}" Margin="0,3,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock x:Name="CertBody" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14"/>
+                            <Border Style="{StaticResource WellStyle}" Padding="14,10" Margin="0,0,0,16">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="14"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="Issued to" Style="{StaticResource MetaText}" Margin="0,0,0,6"/>
+                                    <TextBlock x:Name="CertSubject" Grid.Row="0" Grid.Column="2" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" FlowDirection="LeftToRight" Margin="0,0,0,6"/>
+                                    <TextBlock Grid.Row="1" Text="Issued by" Style="{StaticResource MetaText}" Margin="0,0,0,6"/>
+                                    <TextBlock x:Name="CertIssuer" Grid.Row="1" Grid.Column="2" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" FlowDirection="LeftToRight" Margin="0,0,0,6"/>
+                                    <TextBlock Grid.Row="2" Text="Valid until" Style="{StaticResource MetaText}" Margin="0,0,0,6"/>
+                                    <TextBlock x:Name="CertValid" Grid.Row="2" Grid.Column="2" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,0,6"/>
+                                    <TextBlock x:Name="CertPinnedLabel" Grid.Row="3" Text="Trusted before" Style="{StaticResource MetaText}" Margin="0,0,0,6" Visibility="Collapsed"/>
+                                    <TextBlock x:Name="CertPinned" Grid.Row="3" Grid.Column="2" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}" TextWrapping="Wrap"
+                                               FlowDirection="LeftToRight" Margin="0,0,0,6" Visibility="Collapsed" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock Grid.Row="4" Text="SHA-256" Style="{StaticResource MetaText}"/>
+                                    <TextBlock x:Name="CertFingerprint" Grid.Row="4" Grid.Column="2" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSizeCaption}" TextWrapping="Wrap"
+                                               FlowDirection="LeftToRight"/>
+                                </Grid>
+                            </Border>
+                            <WrapPanel>
+                                <Button x:Name="TrustBtn" Style="{StaticResource PrimaryButton}" Height="38" Padding="18,0" Margin="0,0,8,8" Click="OnTrustClick">
+                                    <TextBlock x:Name="TrustText" Text="Trust this certificate and continue"/>
+                                </Button>
+                                <Button Content="Open in the default browser" Style="{StaticResource GhostButton}" Height="38" Padding="16,0" Margin="0,0,8,8" Click="OnExternalClick"/>
+                                <Button Content="Cancel" Style="{StaticResource GhostButton}" Height="38" Padding="16,0" Margin="0,0,0,8" Click="OnCertCancelClick"/>
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource MetaText}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Text="Only this exact certificate is accepted, and only for this device. Every other site keeps the browser's normal certificate checks."/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- WebView2 runtime missing / page cannot be reached -->
+                <Grid x:Name="MessagePanel" Visibility="Collapsed" Background="Transparent">
+                    <Border Style="{StaticResource GlassPanel}" Padding="28,24" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
+                        <StackPanel>
+                            <Border Width="46" Height="46" CornerRadius="14" HorizontalAlignment="Left" Margin="0,0,0,14" Background="{DynamicResource NeutralSoftBrush}">
+                                <Path x:Name="MessageIcon" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoGlobe}" Width="22" Height="22"
+                                      Stroke="{DynamicResource TextSecondaryBrush}"/>
+                            </Border>
+                            <TextBlock x:Name="MessageTitle" Style="{StaticResource SectionTitle}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="MessageBody" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,16"/>
+                            <WrapPanel>
+                                <Button x:Name="MessagePrimaryBtn" Style="{StaticResource PrimaryButton}" Height="38" Padding="18,0" Margin="0,0,8,8" Click="OnMessagePrimaryClick"/>
+                                <Button x:Name="MessageSecondaryBtn" Style="{StaticResource GhostButton}" Height="38" Padding="16,0" Margin="0,0,8,8" Click="OnMessageSecondaryClick"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
