@@ -18,18 +18,29 @@ public sealed class InputDialog : Window
     {
         _validate = validate;
         Title = title;
-        Width = 420;
+        // Aurora Glass: borderless, transparent window holding a glass card (same look as AuroraDialog)
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = System.Windows.Media.Brushes.Transparent;
+        Width = 468;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
+        FlowDirection = L.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+        SetResourceReference(FontFamilyProperty, "UiFont");
+        MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
 
-        var root = new StackPanel { Margin = new Thickness(18, 16, 18, 16) };
-        root.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        var root = new StackPanel();
+        var heading = new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+        heading.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
+        root.Children.Add(heading);
+        var labelText = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+        labelText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        root.Children.Add(labelText);
 
-        _box = new TextBox { Text = initial, Padding = new Thickness(6, 4, 6, 4) };
+        _box = new TextBox { Text = initial, FlowDirection = FlowDirection.LeftToRight };
         _box.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter) Accept();
@@ -41,17 +52,25 @@ public sealed class InputDialog : Window
         _error.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
         root.Children.Add(_error);
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
-        var ok = new Button { Content = "OK", MinWidth = 80, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
+        var ok = new Button { Content = L.T("OK"), MinWidth = 96, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
         ok.Click += (_, _) => Accept();
-        var cancel = new Button { Content = L.T("Cancel"), MinWidth = 80, IsCancel = true };
+        var cancel = new Button { Content = L.T("Cancel"), MinWidth = 96, IsCancel = true };
         cancel.SetResourceReference(StyleProperty, "GhostButton");
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);
         root.Children.Add(buttons);
 
-        Content = root;
+        var card = new Border
+        {
+            Margin = new Thickness(24), Padding = new Thickness(24, 22, 24, 20), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(20), Child = root,
+        };
+        card.SetResourceReference(Border.BackgroundProperty, "OverlayBrush");
+        card.SetResourceReference(Border.BorderBrushProperty, "GlassBorderBrush");
+        card.SetResourceReference(EffectProperty, "ShadowPopup");
+        Content = card;
         SourceInitialized += (_, _) => ApplyDarkTitleBar();
         Loaded += (_, _) =>
         {

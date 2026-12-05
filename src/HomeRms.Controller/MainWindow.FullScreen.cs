@@ -229,16 +229,30 @@ public partial class MainWindow
         _ui.Save();
     }
 
+    /// <summary>1:1: the picture at its own size (not remembered; Fit / Fill are).</summary>
+    private void ApplyActualSize()
+    {
+        if (ScreenImage is null) return;
+        ScreenImage.Stretch = Stretch.None;
+        _fsBar?.SetScaleLabel("1:1");
+        UpdateRemoteCursor();
+        ApplyUpscaling();
+    }
+
     /// <summary>Scaling + resolution options (toolbar "Display" button and the full-screen bar).</summary>
     private ContextMenu CreateDisplayMenu()
     {
         var menu = new ContextMenu();
-        var fit = new MenuItem { Header = L.T("Fit (keep aspect ratio)"), IsCheckable = true, IsChecked = CurrentScaleMode == RemoteScaleMode.Fit };
+        var fit = new MenuItem { Header = L.T("Fit (keep aspect ratio)"), IsCheckable = true, IsChecked = ScreenImage.Stretch == Stretch.Uniform };
         var fill = new MenuItem { Header = L.T("Fill (stretch to the window)"), IsCheckable = true, IsChecked = CurrentScaleMode == RemoteScaleMode.Fill };
         fit.Click += (_, _) => ApplyScaleMode(RemoteScaleMode.Fit);
         fill.Click += (_, _) => ApplyScaleMode(RemoteScaleMode.Fill);
+        var actual = new MenuItem { Header = L.T("Actual size (1:1)"), IsCheckable = true, IsChecked = ScreenImage.Stretch == Stretch.None,
+            ToolTip = L.T("One remote pixel per screen unit, centred; larger screens are cropped") };
+        actual.Click += (_, _) => ApplyActualSize();
         menu.Items.Add(fit);
         menu.Items.Add(fill);
+        menu.Items.Add(actual);
         menu.Items.Add(new Separator());
 
         var matchFull = new MenuItem

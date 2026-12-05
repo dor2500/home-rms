@@ -271,6 +271,7 @@ public partial class MainWindow
         {
             _canvas.Unlock();
         }
+        MaybeCaptureSessionThumbnail(); // MainWindow.Home.cs: Home tile thumbnail (every few seconds)
     }
 
     private void ApplyCursorShape(ScreenUpdate u)

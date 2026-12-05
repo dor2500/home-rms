@@ -6,33 +6,25 @@ using Microsoft.Win32;
 namespace HomeRms.Controller.Themes;
 
 /// <summary>
-/// Switches the application between System (follows Windows Light/Dark), Dark, Light,
-/// Midnight OLED, Nordic Frost, and Emerald Ops theme dictionaries at runtime.
+/// Switches the application between the "Aurora Glass" themes at runtime: System (follows Windows
+/// Light/Dark), Dark ("Aurora", the default) and Light ("Aurora Light"). Settings saved by older
+/// versions (Midnight, Nordic, Emerald) fall back to Dark.
 /// </summary>
 public static class ThemeManager
 {
     public const string System = "System";
     public const string Dark = "Dark";
     public const string Light = "Light";
-    public const string Midnight = "Midnight";
-    public const string Nordic = "Nordic";
-    public const string Emerald = "Emerald";
 
     public static readonly IReadOnlyList<(string Id, string Label)> Presets =
     [
         (System, "System"),
-        (Dark, "Dark"),
-        (Light, "Light"),
-        (Midnight, "Midnight"),
-        (Nordic, "Nordic"),
-        (Emerald, "Emerald"),
+        (Dark, "Aurora"),
+        (Light, "Aurora Light"),
     ];
 
     private static readonly Uri DarkTokensUri = new("/HomeRmsController;component/Themes/Tokens.xaml", UriKind.Relative);
     private static readonly Uri LightTokensUri = new("/HomeRmsController;component/Themes/Tokens.Light.xaml", UriKind.Relative);
-    private static readonly Uri MidnightTokensUri = new("/HomeRmsController;component/Themes/Tokens.Midnight.xaml", UriKind.Relative);
-    private static readonly Uri NordicTokensUri = new("/HomeRmsController;component/Themes/Tokens.Nordic.xaml", UriKind.Relative);
-    private static readonly Uri EmeraldTokensUri = new("/HomeRmsController;component/Themes/Tokens.Emerald.xaml", UriKind.Relative);
 
     private static ResourceDictionary? _activeOverride;
     private static bool _listeningSystemTheme;
@@ -44,9 +36,6 @@ public static class ThemeManager
     {
         "system" => System,
         "light" => Light,
-        "midnight" => Midnight,
-        "nordic" => Nordic,
-        "emerald" => Emerald,
         _ => Dark,
     };
 
@@ -91,14 +80,7 @@ public static class ThemeManager
                 merged.Remove(_activeOverride);
                 _activeOverride = null;
             }
-            var uri = effective switch
-            {
-                Light => LightTokensUri,
-                Midnight => MidnightTokensUri,
-                Nordic => NordicTokensUri,
-                Emerald => EmeraldTokensUri,
-                _ => DarkTokensUri,
-            };
+            var uri = effective == Light ? LightTokensUri : DarkTokensUri;
             var dict = new ResourceDictionary { Source = uri };
             merged.Add(dict);
             _activeOverride = dict;
@@ -119,19 +101,45 @@ public static class ThemeManager
             Application.Current?.Dispatcher.BeginInvoke(() => Apply(System));
     }
 
+    /// <summary>True when the Windows 11 system backdrop (Mica) could be applied to the window frame.</summary>
+    public static bool BackdropActive { get; private set; }
+
+    /// <summary>
+    /// Dark title bar, Windows 11 Mica system backdrop for the caption area (DWMWA_SYSTEMBACKDROP_TYPE)
+    /// and themed caption / border colours. Every call is best effort: older Windows builds ignore the
+    /// attributes they do not know, and the client area always paints its own aurora canvas.
+    /// </summary>
     public static void ApplyWindowChrome(Window window)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
         if (hwnd == IntPtr.Zero) return;
         int dark = IsLight ? 0 : 1;
-        DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
-        var caption = Palette.ColorRef("SurfaceLayerBrush");
+        DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
+
+        // Windows 11 22H2+: Mica behind the title bar. Falls back to a solid caption colour elsewhere.
+        BackdropActive = false;
+        if (Environment.OSVersion.Version.Build >= 22621)
+        {
+            int backdrop = DwmsbtMainWindow;
+            BackdropActive = DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref backdrop, sizeof(int)) == 0;
+        }
+
+        var caption = Palette.ColorRef("CanvasBrush");
         var text = Palette.ColorRef("TextPrimaryBrush");
-        var border = Palette.ColorRef("BorderSubtleBrush");
-        DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));
-        DwmSetWindowAttribute(hwnd, 36, ref text, sizeof(int));
-        DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));
+        var border = IsLight ? 0x00E6E0DA : 0x00342A21; // COLORREF (BGR): soft hairline around the window
+        // With Mica active the caption keeps the translucent system material; otherwise it matches the canvas.
+        if (!BackdropActive)
+            DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref caption, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DwmwaTextColor, ref text, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref border, sizeof(int));
     }
+
+    private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaBorderColor = 34;
+    private const int DwmwaCaptionColor = 35;
+    private const int DwmwaTextColor = 36;
+    private const int DwmwaSystemBackdropType = 38;
+    private const int DwmsbtMainWindow = 2; // Mica
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);

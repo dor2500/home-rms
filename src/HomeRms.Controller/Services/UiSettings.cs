@@ -10,7 +10,7 @@ public sealed class UiSettings
     public bool ConsoleOpen { get; set; }
     public double ConsoleHeight { get; set; } = 220;
     public string ConsoleFilter { get; set; } = "All";
-    public bool SidebarCollapsed { get; set; }
+    public bool SidebarCollapsed { get; set; } = true;
     /// <summary>Active UI theme: "Dark" (default) or "Light".</summary>
     public string Theme { get; set; } = "Dark";
     /// <summary>UI language: "auto" (follow Windows, default), "en" or "he".</summary>
@@ -30,6 +30,11 @@ public sealed class UiSettings
     /// <summary>Remote-desktop quality preset chosen per endpoint (key: StreamPresets.EndpointKey, value: StreamPreset name).</summary>
     public Dictionary<string, string> StreamPresetByEndpoint { get; set; } = new();
 
+    /// <summary>Home: most recent sessions first (key: StreamPresets.EndpointKey).</summary>
+    public List<string> RecentEndpoints { get; set; } = new();
+    /// <summary>Home: favourite endpoints (key: StreamPresets.EndpointKey).</summary>
+    public List<string> FavoriteEndpoints { get; set; } = new();
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HomeRMS", "ui-settings.json");
 
@@ -48,8 +53,12 @@ public sealed class UiSettings
         return new UiSettings();
     }
 
+    /// <summary>Screenshot runs: never write overrides (--lang / --theme) back to disk.</summary>
+    public static bool ReadOnly { get; set; }
+
     public void Save()
     {
+        if (ReadOnly) return;
         try
         {
             AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));

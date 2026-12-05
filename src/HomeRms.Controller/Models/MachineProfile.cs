@@ -535,6 +535,28 @@ public sealed class MachineProfile : INotifyPropertyChanged
     [JsonIgnore]
     public string LatencyLabel => IsOnline || IsConnected ? $"{_latencyMs} ms" : L.T("offline");
 
+    private ImageSource? _thumbnail;
+    private bool _isFavorite;
+
+    /// <summary>Last received remote frame (scaled down) for the Home tiles; null = OS-coloured placeholder.</summary>
+    [JsonIgnore]
+    public ImageSource? Thumbnail
+    {
+        get => _thumbnail;
+        set { _thumbnail = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasThumbnail)); }
+    }
+
+    [JsonIgnore]
+    public bool HasThumbnail => _thumbnail is not null;
+
+    /// <summary>Pinned to Home's Favourites (stored in ui-settings.json, not machines.json).</summary>
+    [JsonIgnore]
+    public bool IsFavorite
+    {
+        get => _isFavorite;
+        set { _isFavorite = value; OnPropertyChanged(); }
+    }
+
     /// <summary>Re-reads every translated property after the UI language changes.</summary>
     public void RefreshLocalized() => OnPropertyChanged(string.Empty);
 

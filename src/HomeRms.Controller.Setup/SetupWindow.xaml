@@ -3,37 +3,83 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Home RMS Controller — Setup" Height="500" Width="640"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
-        Icon="controller.ico" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+        Icon="controller.ico" Background="{DynamicResource AuroraBackdropBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True">
 
-    <!-- "Obsidian & Lime" — same tokens as the Controller (Themes\Tokens.xaml) -->
+    <!-- "Aurora Glass" — same tokens as the Controller (Themes\Tokens.xaml): navy canvas with an aurora mesh,
+         frosted glass, teal -> violet accent -->
     <Window.Resources>
-        <SolidColorBrush x:Key="CanvasBrush" Color="#0F0F0D"/>
-        <SolidColorBrush x:Key="SurfaceBrush" Color="#161614"/>
-        <SolidColorBrush x:Key="ElevatedBrush" Color="#1C1C19"/>
-        <SolidColorBrush x:Key="HoverBrush" Color="#23231F"/>
-        <SolidColorBrush x:Key="FieldBrush" Color="#121210"/>
-        <SolidColorBrush x:Key="BorderSubtleBrush" Color="#2A2A25"/>
-        <SolidColorBrush x:Key="BorderStrongBrush" Color="#3A3A33"/>
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F2F1EA"/>
-        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B9B7AC"/>
-        <SolidColorBrush x:Key="TextMutedBrush" Color="#85837A"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#C6F432"/>
-        <SolidColorBrush x:Key="AccentHoverBrush" Color="#D3FA55"/>
-        <SolidColorBrush x:Key="AccentSoftBrush" Color="#24C6F432"/>
-        <SolidColorBrush x:Key="AccentLineBrush" Color="#4DC6F432"/>
-        <SolidColorBrush x:Key="TextOnAccentBrush" Color="#0F0F0D"/>
-        <SolidColorBrush x:Key="SuccessBrush" Color="#4ADE80"/>
-        <SolidColorBrush x:Key="DangerBrush" Color="#FF5A5F"/>
-        <SolidColorBrush x:Key="TrackBrush" Color="#2A2A25"/>
+        <SolidColorBrush x:Key="CanvasBrush" Color="#0B1020"/>
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#14FFFFFF"/>
+        <SolidColorBrush x:Key="ElevatedBrush" Color="#1AFFFFFF"/>
+        <SolidColorBrush x:Key="HoverBrush" Color="#1FFFFFFF"/>
+        <SolidColorBrush x:Key="FieldBrush" Color="#66060A18"/>
+        <SolidColorBrush x:Key="BorderSubtleBrush" Color="#1FFFFFFF"/>
+        <SolidColorBrush x:Key="BorderStrongBrush" Color="#33FFFFFF"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E6E9F5"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A7AFCB"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#6E7794"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#2DD4BF"/>
+        <LinearGradientBrush x:Key="AccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#2DD4BF" Offset="0"/>
+            <GradientStop Color="#8B5CF6" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="AccentHoverBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#5EEAD4" Offset="0"/>
+            <GradientStop Color="#A78BFA" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GlassBorderBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#40FFFFFF" Offset="0"/>
+            <GradientStop Color="#10FFFFFF" Offset="0.6"/>
+            <GradientStop Color="#268B5CF6" Offset="1"/>
+        </LinearGradientBrush>
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#242DD4BF"/>
+        <SolidColorBrush x:Key="AccentLineBrush" Color="#802DD4BF"/>
+        <SolidColorBrush x:Key="TextOnAccentBrush" Color="#06101F"/>
+        <SolidColorBrush x:Key="SuccessBrush" Color="#2DD4BF"/>
+        <SolidColorBrush x:Key="DangerBrush" Color="#FB7185"/>
+        <SolidColorBrush x:Key="TrackBrush" Color="#1FFFFFFF"/>
+        <!-- Aurora mesh: teal top-left, violet bottom-right, faint blue in the centre -->
+        <DrawingBrush x:Key="AuroraBackdropBrush" Stretch="Fill">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#0B1020" Geometry="M0,0 H100 V100 H0 Z"/>
+                    <GeometryDrawing Geometry="M0,0 H100 V100 H0 Z">
+                        <GeometryDrawing.Brush>
+                            <RadialGradientBrush Center="0.1,0.05" GradientOrigin="0.1,0.05" RadiusX="0.7" RadiusY="0.7">
+                                <GradientStop Color="#552DD4BF" Offset="0"/>
+                                <GradientStop Color="#002DD4BF" Offset="1"/>
+                            </RadialGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M0,0 H100 V100 H0 Z">
+                        <GeometryDrawing.Brush>
+                            <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+                                <GradientStop Color="#223B82F6" Offset="0"/>
+                                <GradientStop Color="#003B82F6" Offset="1"/>
+                            </RadialGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M0,0 H100 V100 H0 Z">
+                        <GeometryDrawing.Brush>
+                            <RadialGradientBrush Center="0.95,1" GradientOrigin="0.95,1" RadiusX="0.75" RadiusY="0.75">
+                                <GradientStop Color="#668B5CF6" Offset="0"/>
+                                <GradientStop Color="#008B5CF6" Offset="1"/>
+                            </RadialGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
         <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
         <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
-        <DropShadowEffect x:Key="AccentGlow" BlurRadius="14" ShadowDepth="0" Opacity="0.45" Color="#C6F432"/>
+        <DropShadowEffect x:Key="AccentGlow" BlurRadius="18" ShadowDepth="0" Opacity="0.55" Color="#2DD4BF"/>
+        <DropShadowEffect x:Key="CardShadow" BlurRadius="30" ShadowDepth="8" Direction="270" Opacity="0.35" Color="#05070F"/>
 
-        <!-- Secondary: transparent, 1px border, 10px radius -->
+        <!-- Secondary: glass, 1px border, 12px radius -->
         <Style x:Key="GhostButton" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="16,9"/>
@@ -43,7 +89,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12">
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -59,16 +105,16 @@
             </Setter>
         </Style>
 
-        <!-- Primary: lime fill, black text, faint glow on hover -->
+        <!-- Primary: teal -> violet gradient, dark bold text, glow on hover -->
         <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
             <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="12">
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -97,7 +143,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12">
                             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -129,7 +175,7 @@
                                 <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentGradientBrush}"/>
                                 <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                 <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
                             </Trigger>
@@ -144,8 +190,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ProgressBar">
                         <Grid>
-                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3"/>
-                            <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="3" HorizontalAlignment="Left"/>
+                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="999"/>
+                            <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="999" HorizontalAlignment="Left"/>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
@@ -162,19 +208,19 @@
 
         <!-- Header -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,24">
-            <Border Width="52" Height="52" CornerRadius="16" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="1" Margin="0,0,16,0">
+            <Border Width="52" Height="52" CornerRadius="16" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource GlassBorderBrush}"
+                    BorderThickness="1" Margin="0,0,16,0" Effect="{StaticResource AccentGlow}">
                 <Image Source="controller.png" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality"/>
             </Border>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="Home RMS Controller" FontFamily="{StaticResource DisplayFont}" FontSize="26" FontWeight="SemiBold"/>
+                <TextBlock Text="Home RMS Controller" FontFamily="{StaticResource DisplayFont}" FontSize="26" FontWeight="Bold"/>
                 <TextBlock x:Name="VersionSubtitle" Text="Fleet Command Center • GitHub Auto-Update Ready" FontFamily="{StaticResource MonoFont}"
                            FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
             </StackPanel>
         </StackPanel>
 
         <!-- Body Card -->
-        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="16" Padding="22,20">
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="20" Padding="24,20" Effect="{StaticResource CardShadow}">
             <StackPanel>
                 <TextBlock Text="Install location" FontSize="11" FontWeight="SemiBold" Typography.Capitals="AllSmallCaps"
                            Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,8"/>
@@ -193,7 +239,7 @@
                 <CheckBox x:Name="LaunchAfterCheck" Content="Launch Home RMS Controller after installation" IsChecked="True" Margin="0,0,0,20"/>
 
                 <ProgressBar x:Name="Progress" Height="6" Minimum="0" Maximum="100" Value="0"
-                             Background="{DynamicResource TrackBrush}" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,0,10"/>
+                             Background="{DynamicResource TrackBrush}" Foreground="{DynamicResource AccentGradientBrush}" BorderThickness="0" Margin="0,0,0,10"/>
                 <TextBlock x:Name="StatusLabel" Text="Ready to install Home RMS Controller on this computer."
                            FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
             </StackPanel>
@@ -202,7 +248,7 @@
         <!-- Footer Buttons -->
         <DockPanel Grid.Row="2" Margin="0,22,0,0">
             <Button DockPanel.Dock="Left" Content="Uninstall existing" Style="{StaticResource GhostButton}"
-                    Foreground="{DynamicResource TextSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" Click="OnUninstallClick"/>
+                    Foreground="{DynamicResource DangerBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" Click="OnUninstallClick"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Cancel" Style="{StaticResource GhostButton}" Margin="0,0,10,0" Click="OnCancelClick"/>
                 <Button x:Name="InstallBtn" Content="Install now" Style="{StaticResource PrimaryButton}" Padding="22,9" Click="OnInstallClick"/>

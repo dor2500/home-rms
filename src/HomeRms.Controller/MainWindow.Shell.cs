@@ -18,9 +18,11 @@ namespace HomeRms.Controller;
 /// </summary>
 public partial class MainWindow
 {
-    // Obsidian & Lime shell: the navigation is a fixed, icon-only floating rail.
-    private const double SidebarExpandedWidth = 212;
-    private const double SidebarCollapsedWidth = 58;
+    // Aurora Glass shell: a slim floating glass rail (icons) that expands on hover or when pinned open.
+    private const double SidebarExpandedWidth = 224;
+    private const double SidebarCollapsedWidth = 68;
+    private const double RailOuterMargin = 16;
+    private bool _railVisualExpanded = true;
     private const double MinConsoleHeight = 120;
     private const double MaxConsoleHeight = 520;
 
@@ -35,6 +37,15 @@ public partial class MainWindow
     private void InitializeShell()
     {
         _ui = UiSettings.Load();
+        // Screenshot runs may force a language / theme (--lang he, --theme light) without touching the saved settings.
+        if (IsScreenshotRun)
+        {
+            var shotArgs = Environment.GetCommandLineArgs();
+            if (GetArg(shotArgs, "--lang") is { Length: > 0 } shotLang) _ui.Language = shotLang;
+            if (GetArg(shotArgs, "--theme") is { Length: > 0 } shotTheme) _ui.Theme = shotTheme;
+            _ui.SidebarCollapsed = true;
+            _ui.ConsoleOpen = false;
+        }
         var theme = ThemeManager.Normalize(_ui.Theme);
         ThemeManager.Apply(theme, this);
         SelectThemeCombo(theme);
@@ -195,10 +206,33 @@ public partial class MainWindow
         ConsoleCountText.Text = count == 1 ? L.T("1 line") : L.T("{0} lines", count);
     }
 
+    /// <summary>Applies the pinned state: the spacer reserves the slim or the full rail width.</summary>
     private void ApplySidebarState(bool animate)
     {
-        var targetWidth = _sidebarCollapsed ? SidebarCollapsedWidth : SidebarExpandedWidth;
-        if (animate)
+        _railHoverExpanded = false;
+        // Home and the session tab hide the Manage rail entirely (MainWindow.Home.cs)
+        var reserved = _railHidden ? 0 : (_sidebarCollapsed ? SidebarCollapsedWidth : SidebarExpandedWidth) + RailOuterMargin;
+        if (animate && SystemParameters.ClientAreaAnimation)
+        {
+            RailSpacer.BeginAnimation(WidthProperty, new DoubleAnimation(reserved, TimeSpan.FromMilliseconds(200))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            });
+        }
+        else
+        {
+            RailSpacer.BeginAnimation(WidthProperty, null);
+            RailSpacer.Width = reserved;
+        }
+        SetRailVisual(!_sidebarCollapsed, animate);
+    }
+
+    /// <summary>Rail width and label visibility. While slim, hovering expands it over the workspace.</summary>
+    private void SetRailVisual(bool expanded, bool animate)
+    {
+        _railVisualExpanded = expanded;
+        var targetWidth = expanded ? SidebarExpandedWidth : SidebarCollapsedWidth;
+        if (animate && SystemParameters.ClientAreaAnimation)
         {
             var anim = new DoubleAnimation(targetWidth, TimeSpan.FromMilliseconds(180))
             {
@@ -212,8 +246,8 @@ public partial class MainWindow
             RailBorder.Width = targetWidth;
         }
 
-        var labelVis = _sidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        var sepVis = _sidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
+        var labelVis = expanded ? Visibility.Visible : Visibility.Collapsed;
+        var sepVis = expanded ? Visibility.Collapsed : Visibility.Visible;
 
         NavLabelAbout.Visibility = labelVis;
         if (NavLabelLock is not null) NavLabelLock.Visibility = labelVis;
@@ -221,7 +255,6 @@ public partial class MainWindow
         NavLabelOverview.Visibility = labelVis;
         NavLabelFleet.Visibility = labelVis;
         NavLabelMonitor.Visibility = labelVis;
-        NavLabelDesktop.Visibility = labelVis;
         NavLabelShell.Visibility = labelVis;
         NavLabelSettings.Visibility = labelVis;
         NavLabelWebUi.Visibility = labelVis;
@@ -240,6 +273,8 @@ public partial class MainWindow
         NavSepAutomate.Visibility = sepVis;
 
         SidebarFooterBorder.Visibility = labelVis;
+        // Elevated while floating over the workspace (hover-expanded), flush otherwise
+        Panel.SetZIndex(RailBorder, 20);
         UpdateNavBadges();
     }
 
@@ -249,12 +284,13 @@ public partial class MainWindow
 
         var unread = _alerts.UnreadCount;
         NavBadgeOverviewText.Text = unread.ToString();
-        NavBadgeOverview.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // Badges only fit next to the labels; the slim rail shows the counts in the tooltips / page instead.
+        NavBadgeOverview.Visibility = unread > 0 && _railVisualExpanded ? Visibility.Visible : Visibility.Collapsed;
 
         var total = _machines.Count;
         var online = _machines.Count(m => m.IsOnline || m.IsConnected);
         NavBadgeFleetText.Text = $"{online}/{total}";
-        NavBadgeFleet.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NavBadgeFleet.Visibility = total > 0 && _railVisualExpanded ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void AnimateActivePanel()
@@ -271,11 +307,13 @@ public partial class MainWindow
                 child.RenderTransform = translate;
             }
 
-            var fade = new DoubleAnimation(0.4, 1.0, TimeSpan.FromMilliseconds(140))
+            if (!SystemParameters.ClientAreaAnimation) return; // Windows "Animation effects" off: no page motion
+
+            var fade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(180))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
-            var slide = new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(160))
+            var slide = new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(200))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };

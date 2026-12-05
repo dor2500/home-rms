@@ -4,21 +4,21 @@
     <DockPanel>
         <TextBlock x:Name="CaptionText" DockPanel.Dock="Left" Text="Power" Style="{StaticResource Caption}"
                    VerticalAlignment="Center" Margin="0,0,10,0"/>
-        <StackPanel x:Name="ButtonsPanel" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-            <Button Content="Wake" Tag="wake" Style="{StaticResource SmallPillButton}" Margin="0,0,5,0" Click="OnActionClick"
+        <WrapPanel x:Name="ButtonsPanel" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" MaxWidth="720">
+            <Button Content="Wake" Tag="wake" Style="{StaticResource SmallPillButton}" Margin="0,2,6,2" Click="OnActionClick"
                     ToolTip="Send a Wake-on-LAN magic packet (asks for the MAC address if it is missing)"/>
-            <Button Content="Restart" Tag="restart" Style="{StaticResource SmallPillButton}" Margin="0,0,5,0" Click="OnActionClick"/>
-            <Button Content="Shut down" Tag="shutdown" Style="{StaticResource SmallPillButton}" Margin="0,0,5,0" Click="OnActionClick"/>
-            <Button Content="Sleep" Tag="sleep" Style="{StaticResource SmallPillButton}" Margin="0,0,5,0" Click="OnActionClick"/>
-            <Button Content="Lock" Tag="lock" Style="{StaticResource SmallPillButton}" Margin="0,0,5,0" Click="OnActionClick"/>
-            <Button Content="Log off" Tag="logoff" Style="{StaticResource SmallPillButton}" Margin="0,0,5,0" Click="OnActionClick"/>
-            <Button Content="Cancel shutdown" Tag="cancel" Style="{StaticResource SmallPillButton}" Margin="0,0,5,0" Click="OnActionClick"
+            <Button Content="Restart" Tag="restart" Style="{StaticResource SmallPillButton}" Margin="0,2,6,2" Click="OnActionClick"/>
+            <Button Content="Shut down" Tag="shutdown" Style="{StaticResource SmallPillButton}" Foreground="{DynamicResource DangerBrush}" Margin="0,2,6,2" Click="OnActionClick"/>
+            <Button Content="Sleep" Tag="sleep" Style="{StaticResource SmallPillButton}" Margin="0,2,6,2" Click="OnActionClick"/>
+            <Button Content="Lock" Tag="lock" Style="{StaticResource SmallPillButton}" Margin="0,2,6,2" Click="OnActionClick"/>
+            <Button Content="Log off" Tag="logoff" Style="{StaticResource SmallPillButton}" Margin="0,2,6,2" Click="OnActionClick"/>
+            <Button Content="Cancel shutdown" Tag="cancel" Style="{StaticResource SmallPillButton}" Margin="0,2,6,2" Click="OnActionClick"
                     ToolTip="Abort a pending restart / shutdown (shutdown /a)"/>
-            <Button Content="Edit MAC" Style="{StaticResource SmallPillButton}" Margin="0,0,5,0" Click="OnEditMacClick"
+            <Button Content="Edit MAC" Style="{StaticResource SmallPillButton}" Margin="0,2,6,2" Click="OnEditMacClick"
                     ToolTip="Set the Wake-on-LAN MAC address of the selected endpoint"/>
-            <Button Content="AI Diagnose" Style="{StaticResource SmallPillButton}" Margin="0,0,5,0" Click="OnAiDiagnoseClick"
+            <Button Content="AI Diagnose" Style="{StaticResource SmallPillButton}" Margin="0,2,6,2" Click="OnAiDiagnoseClick"
                     ToolTip="Run local AI diagnostics on the selected endpoint"/>
-        </StackPanel>
+        </WrapPanel>
         <TextBlock x:Name="ResultText" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource MutedBrush}"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0,0,0"/>
     </DockPanel>

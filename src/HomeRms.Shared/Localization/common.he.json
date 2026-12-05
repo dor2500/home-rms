@@ -126,5 +126,8 @@
   "Primary display: {0}×{1}": "מסך ראשי: {0}×{1}",
   "Deploy Failed": "ההתקנה נכשלה",
   "Home RMS — Warning": "Home RMS — אזהרה",
-  "Language / שפה": "Language / שפה"
+  "Language / שפה": "Language / שפה",
+  "Yes": "כן",
+  "No": "לא",
+  "OK": "אישור"
 }
