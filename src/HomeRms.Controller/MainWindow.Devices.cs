@@ -249,11 +249,12 @@ public partial class MainWindow
     {
         if (DeviceTile(sender) is not { } device) return;
         var answer = RtlMessageBox.Show(this,
-            L.T("Forget {0}? Its trusted certificates and Home Assistant token are deleted too. Sign-ins kept by the built-in browser stay until you clear them.", device.DisplayTitle),
+            L.T("Forget {0}? Its trusted certificates, saved tokens and passwords, and custom commands are deleted too. Sign-ins kept by the built-in browser stay until you clear them.", device.DisplayTitle),
             L.T("Forget this device"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
         if (ReferenceEquals(DeviceView.Profile, device)) CloseDeviceTab();
         _devices.Remove(device);
+        _printerAlerts.Forget(device.Id);
         SaveDevices();
         StatusText.Text = L.T("Forgot {0}", device.DisplayTitle);
     }
@@ -330,6 +331,8 @@ public partial class MainWindow
                 if (device.Model.Length > 0) same.Model = device.Model;
                 if (device.Product.Length > 0) same.Product = device.Product;
                 if (device.Mac.Length > 0) same.Mac = device.Mac;
+                if (device.HasToken) same.ProtectedToken = device.ProtectedToken;
+                if (device.SwitchId.Length > 0) same.SwitchId = device.SwitchId;
                 device = same;
             }
             else _devices.Add(device);

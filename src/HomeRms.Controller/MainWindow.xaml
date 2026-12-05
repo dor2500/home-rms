@@ -82,6 +82,11 @@
         <ContextMenu x:Key="TvTileMenu" x:Shared="False">
             <MenuItem Header="Open remote" FontWeight="Bold" Click="OnTvTileOpenClick"/>
             <MenuItem Header="Wake-on-LAN" Click="OnTvTileWakeClick"/>
+            <MenuItem Header="Quick actions">
+                <MenuItem Header="Status" Click="OnTvTileStatusClick"/>
+                <MenuItem Header="Screen off…" Click="OnTvTileScreenOffClick"/>
+                <MenuItem Header="Power off…" Click="OnTvTilePowerOffClick"/>
+            </MenuItem>
             <Separator/>
             <MenuItem Header="Edit TV" Click="OnTvTileEditClick"/>
             <MenuItem Header="Forget this TV" Click="OnTvTileForgetClick"/>
@@ -173,6 +178,9 @@
             <MenuItem Header="Open in external browser" Click="OnDeviceTileExternalClick"/>
             <MenuItem Header="Copy URL" Click="OnDeviceTileCopyClick"/>
             <MenuItem Header="Wake-on-LAN" Click="OnDeviceTileWakeClick"/>
+            <MenuItem Header="Quick actions" SubmenuOpened="OnDeviceTileQuickOpened">
+                <MenuItem Header="…" IsEnabled="False"/>
+            </MenuItem>
             <Separator/>
             <MenuItem Header="Edit device" Click="OnDeviceTileEditClick"/>
             <MenuItem Header="Forget this device" Click="OnDeviceTileForgetClick"/>
@@ -2212,6 +2220,7 @@
                                 <CheckBox x:Name="AlertTempCheck" Content="Thermal" Margin="0,2,12,2"/>
                                 <CheckBox x:Name="AlertAgentWarnCheck" Content="Agent warnings" Margin="0,2,12,2"/>
                                 <CheckBox x:Name="AlertControllerUpdateCheck" Content="Console updates" Margin="0,2,0,2"/>
+                                <CheckBox x:Name="AlertPrinterCheck" Content="Printers (ink, paper, errors)" Margin="0,2,0,2"/>
                             </WrapPanel>
 
                             <TextBlock Text="Notifications &amp; background LAN discovery" Style="{StaticResource Caption}" Margin="0,8,0,4"/>

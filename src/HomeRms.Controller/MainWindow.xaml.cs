@@ -159,6 +159,17 @@ public partial class MainWindow : Window
                     Environment.Exit(0);
                     return;
                 }
+                // --screenshot-set printers: the printer tab, Print dialog and Quick actions (sample data, no network).
+                if (string.Equals(GetArg(args, "--screenshot-set"), "printers", StringComparison.OrdinalIgnoreCase))
+                {
+                    Directory.CreateDirectory(shotDir);
+                    LockOverlay.Visibility = Visibility.Collapsed;
+                    AgentPair2FaOverlay.Visibility = Visibility.Collapsed;
+                    await CapturePrinterScreenshotsAsync(shotDir);
+                    Application.Current.Shutdown(0);
+                    Environment.Exit(0);
+                    return;
+                }
                 await RunAutomatedScreenshotsAsync(shotDir, port);
                 return;
             }

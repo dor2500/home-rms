@@ -53,6 +53,7 @@ public partial class MainWindow
         AlertTempCheck.IsChecked = t.AlertOnThermal;
         AlertAgentWarnCheck.IsChecked = t.AlertOnAgentWarning;
         AlertControllerUpdateCheck.IsChecked = t.AlertOnControllerUpdate;
+        AlertPrinterCheck.IsChecked = t.AlertOnPrinter;
 
         AlertToastCheck.IsChecked = t.DesktopToastEnabled;
         AlertSoundCheck.IsChecked = t.SoundEnabled;
@@ -193,6 +194,7 @@ public partial class MainWindow
         t.AlertOnThermal = AlertTempCheck.IsChecked == true;
         t.AlertOnAgentWarning = AlertAgentWarnCheck.IsChecked == true;
         t.AlertOnControllerUpdate = AlertControllerUpdateCheck.IsChecked == true;
+        t.AlertOnPrinter = AlertPrinterCheck.IsChecked == true;
 
         t.DesktopToastEnabled = AlertToastCheck.IsChecked == true;
         t.SoundEnabled = AlertSoundCheck.IsChecked == true;
