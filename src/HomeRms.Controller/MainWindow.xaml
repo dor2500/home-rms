@@ -1,6 +1,7 @@
 <Window x:Class="HomeRms.Controller.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:deploy="clr-namespace:HomeRms.Controller.Views.Deploy"
+        xmlns:views="clr-namespace:HomeRms.Controller.Views"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Home RMS — Central Operations Console" Height="840" Width="1360"
         MinHeight="680" MinWidth="1020"
@@ -75,6 +76,94 @@
             <MenuItem Header="Add to favourites" Click="OnHomeTileFavouriteClick"/>
             <MenuItem Header="Remove from recent sessions" Click="OnHomeTileForgetRecentClick"/>
         </ContextMenu>
+
+        <!-- Smart TV tile: brand gradient, TV glyph and brand mark; double-click opens the remote -->
+        <views:TvBrandBrushConverter x:Key="TvBrandBrush"/>
+        <ContextMenu x:Key="TvTileMenu" x:Shared="False">
+            <MenuItem Header="Open remote" FontWeight="Bold" Click="OnTvTileOpenClick"/>
+            <MenuItem Header="Wake-on-LAN" Click="OnTvTileWakeClick"/>
+            <Separator/>
+            <MenuItem Header="Edit TV" Click="OnTvTileEditClick"/>
+            <MenuItem Header="Forget this TV" Click="OnTvTileForgetClick"/>
+        </ContextMenu>
+        <DataTemplate x:Key="TvTileTemplate">
+            <Border x:Name="Tile" Width="236" Margin="0,0,16,16" Padding="8" CornerRadius="{StaticResource RadiusCard}"
+                    Background="{DynamicResource GlassBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                    Effect="{DynamicResource ShadowCard}" Cursor="Hand" ContextMenu="{StaticResource TvTileMenu}"
+                    ToolTip="{Binding Subtitle}" MouseLeftButtonDown="OnTvTileMouseDown" RenderTransformOrigin="0.5,0.5">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="Lift" Y="0"/>
+                </Border.RenderTransform>
+                <StackPanel>
+                    <Grid Height="132">
+                        <Border CornerRadius="14" Background="{Binding Brand, Converter={StaticResource TvBrandBrush}}">
+                            <Grid>
+                                <Border CornerRadius="14" Opacity="0.35">
+                                    <Border.Background>
+                                        <RadialGradientBrush GradientOrigin="0.2,0.1" Center="0.2,0.1" RadiusX="0.9" RadiusY="0.9">
+                                            <GradientStop Color="#80FFFFFF" Offset="0"/>
+                                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                        </RadialGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource GeoTv}" Stroke="#E6FFFFFF" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Width="34" Height="34" Stretch="Uniform" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding BrandShort}" Foreground="White" FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="Bold"
+                                               HorizontalAlignment="Center" Margin="0,8,0,0" FlowDirection="LeftToRight"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Padding="8,2,10,2" CornerRadius="{StaticResource RadiusPill}" Background="#B30B1020">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="Dot" Width="7" Height="7" Fill="#FF94A3B8" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding StatusLabel}" Foreground="#FFE6E9F5" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8" Padding="7,1" CornerRadius="{StaticResource RadiusPill}" Background="#B30B1020">
+                            <TextBlock Text="{Binding BrandName}" Foreground="#FFE6E9F5" FontSize="10" VerticalAlignment="Center" FlowDirection="LeftToRight"/>
+                        </Border>
+                    </Grid>
+                    <DockPanel Margin="6,10,6,4">
+                        <Button x:Name="QuickOpen" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="30" Height="30" Opacity="0"
+                                Background="{DynamicResource AccentGradientBrush}" BorderBrush="Transparent" ToolTip="Open remote" Click="OnTvTileOpenClick">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronRight}" Stroke="{DynamicResource TextOnAccentBrush}" StrokeThickness="2.2" Width="10" Height="10"/>
+                        </Button>
+                        <StackPanel MinWidth="0">
+                            <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource MonoMeta}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight"
+                                       HorizontalAlignment="Left"/>
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                    <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource OkBrush}"/>
+                    <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentGradientLineBrush}"/>
+                </DataTrigger>
+                <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
+                    <Trigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="-3" Duration="{StaticResource MotionFast}"/>
+                                <DoubleAnimation Storyboard.TargetName="QuickOpen" Storyboard.TargetProperty="Opacity" To="1" Duration="{StaticResource MotionFast}"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="0" Duration="{StaticResource MotionBase}"/>
+                                <DoubleAnimation Storyboard.TargetName="QuickOpen" Storyboard.TargetProperty="Opacity" To="0" Duration="{StaticResource MotionBase}"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.ExitActions>
+                    <Setter TargetName="Tile" Property="Background" Value="{DynamicResource GlassHoverBrush}"/>
+                    <Setter TargetName="Tile" Property="Effect" Value="{DynamicResource ShadowCardHover}"/>
+                </Trigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
 
         <!-- Thumbnail (last received frame, or an OS-coloured placeholder with the OS glyph) -->
         <DataTemplate x:Key="HomeThumb">
@@ -305,6 +394,18 @@
                                 <Ellipse x:Name="SessionTabDot" Width="8" Height="8" Fill="{DynamicResource OkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Grid>
                             <TextBlock x:Name="NavLabelDesktop" Text="Remote desktop" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </RadioButton>
+                    <!-- Smart TV session tab. Shown while a TV remote is open. -->
+                    <RadioButton x:Name="NavTv" GroupName="MainNav" Style="{StaticResource TopTab}" Checked="OnNavTabChanged" Visibility="Collapsed"
+                                 MaxWidth="260" Padding="12,0,6,0" ToolTip="TV remote">
+                        <DockPanel>
+                            <Button x:Name="TvTabCloseBtn" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="24" Height="24" Margin="10,0,0,0"
+                                    Background="Transparent" BorderBrush="Transparent" ToolTip="Disconnect and close the TV remote" Click="OnTvTabCloseClick">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoClose}" Width="9" Height="9"/>
+                            </Button>
+                            <Path DockPanel.Dock="Left" x:Name="TvTabIcon" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoTv}" Width="15" Height="15" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="NavLabelTv" Text="TV remote" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
                     </RadioButton>
                 </StackPanel>
@@ -767,6 +868,21 @@
                                     <TextBlock x:Name="HomeFavEmptyText" Style="{StaticResource MetaText}" Margin="4,0,0,16"
                                                Text="No favourites yet. Right-click a computer and choose Add to favourites."/>
                                 </StackPanel>
+                                <StackPanel x:Name="HomeTvSection" Margin="0,8,0,0">
+                                    <DockPanel Margin="4,0,0,12">
+                                        <Button x:Name="HomeAddTvBtn" DockPanel.Dock="Right" Style="{StaticResource SmallPillButton}" Click="OnAddTvClick"
+                                                ToolTip="Add a Smart TV (LG, Android TV / Google TV, Samsung, Roku, Sony, Vizio)" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPlus}" StrokeThickness="2.4" Width="9" Height="9" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Add TV" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <TextBlock Text="Smart TVs" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ItemsControl x:Name="HomeTvList" ItemTemplate="{StaticResource TvTileTemplate}" ItemsPanel="{StaticResource HomeWrapPanel}" Focusable="False"/>
+                                    <TextBlock x:Name="HomeTvEmptyText" Style="{StaticResource MetaText}" Margin="4,0,0,16" TextWrapping="Wrap"
+                                               Text="No TVs yet. Choose Add TV to scan the network or type a TV's address."/>
+                                </StackPanel>
                                 <StackPanel x:Name="HomeBookSection" Margin="0,8,0,0">
                                     <TextBlock x:Name="HomeBookTitle" Text="All endpoints" Style="{StaticResource SectionTitle}" Margin="4,0,0,12"/>
                                     <ItemsControl x:Name="HomeBookList" ItemTemplate="{StaticResource HomeTileTemplate}" ItemsPanel="{StaticResource HomeWrapPanel}" Focusable="False"/>
@@ -776,6 +892,11 @@
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
+                </Grid>
+
+                <!-- ==================== SMART TV SESSION ==================== -->
+                <Grid x:Name="TvPanel" Visibility="Collapsed">
+                    <views:TvRemoteView x:Name="TvView"/>
                 </Grid>
 
                 <!-- ==================== 0. OVERVIEW ==================== -->
@@ -1744,6 +1865,11 @@
                            VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             </DockPanel>
         </Border>
+
+        <!-- ==================== ADD / EDIT SMART TV DRAWER ==================== -->
+        <Grid x:Name="TvAddOverlay" Grid.RowSpan="3" Visibility="Collapsed" Background="{DynamicResource ScrimBrush}" MouseLeftButtonDown="OnTvAddScrimClick">
+            <views:TvAddDrawer x:Name="TvAddView" HorizontalAlignment="Right"/>
+        </Grid>
 
         <!-- ==================== ADD / EDIT ENDPOINT DRAWER ==================== -->
         <Grid x:Name="EndpointDrawerOverlay" Grid.RowSpan="3" Visibility="Collapsed" Background="{DynamicResource ScrimBrush}">

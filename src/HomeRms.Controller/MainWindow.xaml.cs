@@ -137,6 +137,17 @@ public partial class MainWindow : Window
                     Environment.Exit(0);
                     return;
                 }
+                // --screenshot-set tv: only the Smart TV pages (sample TVs, nothing sent on the network).
+                if (string.Equals(GetArg(args, "--screenshot-set"), "tv", StringComparison.OrdinalIgnoreCase))
+                {
+                    Directory.CreateDirectory(shotDir);
+                    LockOverlay.Visibility = Visibility.Collapsed;
+                    AgentPair2FaOverlay.Visibility = Visibility.Collapsed;
+                    await CaptureTvScreenshotsAsync(shotDir);
+                    Application.Current.Shutdown(0);
+                    Environment.Exit(0);
+                    return;
+                }
                 await RunAutomatedScreenshotsAsync(shotDir, port);
                 return;
             }
@@ -273,6 +284,7 @@ public partial class MainWindow : Window
         FleetPanel.Visibility = NavFleet.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         InventoryPanel.Visibility = NavInventory.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         DesktopPanel.Visibility = NavDesktop.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        TvPanel.Visibility = NavTv.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         ShellPanel.Visibility = NavShell.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         DeployPanel.Visibility = NavDeploy.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         WebUiPanel.Visibility = NavWebUi.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -744,6 +756,14 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             SetFullScreen(false);
+            return;
+        }
+
+        // Smart TV remote: arrows, Enter, Backspace / Esc (Back), + / - (volume), M (mute), H (Home), digits
+        if (NavTv.IsChecked == true && TvAddOverlay.Visibility != Visibility.Visible &&
+            Keyboard.FocusedElement is not (TextBox or PasswordBox or ComboBox or ComboBoxItem) && TvView.HandleKey(e))
+        {
+            e.Handled = true;
             return;
         }
 

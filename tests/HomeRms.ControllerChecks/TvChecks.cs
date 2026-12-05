@@ -205,6 +205,27 @@ internal static class TvChecks
 
         check(TvBrands.FromId("androidtv") == TvBrand.AndroidTv && TvBrands.FromId("nope") is null && TvDrivers.ProbeOrder[0] == TvBrand.Roku && TvDrivers.ProbeOrder[^1] == TvBrand.Sony,
             "brand ids and the auto-detect probe order (Roku, Samsung, LG, Vizio, Android TV, Sony)");
+
+        // ---- Controller UX helpers (no window needed) ----
+        check(HomeRms.Controller.Views.TvVisuals.Monogram("Netflix") == "N" && HomeRms.Controller.Views.TvVisuals.Monogram("Prime Video") == "PV"
+              && HomeRms.Controller.Views.TvVisuals.Monogram("Disney+") == "D" && HomeRms.Controller.Views.TvVisuals.Monogram("") == "?",
+            "TV apps strip: monograms for apps without an icon (Netflix → N, Prime Video → PV)");
+        check(TvBrands.All.All(b => HomeRms.Controller.Views.TvVisuals.BrandBrush(b).IsFrozen)
+              && TvBrands.All.Select(b => HomeRms.Controller.Views.TvVisuals.BrandBrush(b)).Distinct().Count() == TvBrands.All.Count,
+            "TV tiles: one frozen gradient per brand");
+        check(HomeRms.Controller.Views.TvVisuals.Decode([1, 2, 3]) is null && HomeRms.Controller.Views.TvVisuals.Decode(null) is null,
+            "TV icons / screenshots: undecodable bytes give no image instead of an exception");
+        var described = Enum.GetValues<TvErrorCode>().Where(c => c != TvErrorCode.RequestFailed)
+            .Select(c => HomeRms.Controller.Views.TvRemoteView.Describe(new TvException(c, "detail")))
+            .All(t => t.Length > 0 && !t.StartsWith("The TV reported an error", StringComparison.Ordinal));
+        check(described, "TV session: every specific driver error code has its own user-facing message");
+        string[] uxStrings =
+        [
+            "Accept on the TV", "Enter the code shown on the TV", "Add a TV", "Smart TVs", "Live screen", "Pointer",
+            "The TV did not answer. Check that it is on and on the same network.", "Connected to {0}", "TV remote: {0}",
+        ];
+        check(uxStrings.All(s => HomeRms.Shared.Localization.L.TryGetHebrew(s, out _)),
+            "TV UX strings (pairing instructions, Add TV, session) have Hebrew translations");
     }
 
     private static bool Throws(Action a, TvErrorCode code)
