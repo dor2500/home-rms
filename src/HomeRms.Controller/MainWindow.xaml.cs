@@ -677,8 +677,11 @@ public partial class MainWindow : Window
         _inactivityTimer.Tick += (_, _) =>
         {
             var minutes = _autoLockMinutes;
-            if (minutes > 0 && !IsConsoleLocked &&
-                DateTime.UtcNow - _lastActivityUtc >= TimeSpan.FromMinutes(minutes))
+            // Idle = no input anywhere on this PC: activity in other apps, on the remote screen or in full screen
+            // (keyboard hook) also counts, so the console never locks while the user is actively at the computer.
+            var appIdle = DateTime.UtcNow - _lastActivityUtc;
+            var idle = Util.SystemIdle.GetIdleTime() is { } systemIdle && systemIdle < appIdle ? systemIdle : appIdle;
+            if (minutes > 0 && !IsConsoleLocked && idle >= TimeSpan.FromMinutes(minutes))
             {
                 ShowLockOverlay(L.T("Locked after {0} of inactivity.", Util.AutoLockSetting.Label(minutes)));
             }

@@ -1413,5 +1413,6 @@
   "Add device": "הוסף התקן",
   "No devices yet. Choose Add device to find your router, NAS, cameras, printers and smart-home hub.": "אין עדיין התקנים. בחר הוסף התקן כדי למצוא את הנתב, ה-NAS, המצלמות, המדפסות ורכזת הבית החכם.",
   "Open in a device tab": "פתח בלשונית התקן",
-  "Open the appliance's own web page in the built-in browser (Smart home & devices)": "פתח את דף האינטרנט של המכשיר עצמו בדפדפן המובנה (בית חכם והתקנים)"
+  "Open the appliance's own web page in the built-in browser (Smart home & devices)": "פתח את דף האינטרנט של המכשיר עצמו בדפדפן המובנה (בית חכם והתקנים)",
+  "{0} hours": "{0} שעות"
 }

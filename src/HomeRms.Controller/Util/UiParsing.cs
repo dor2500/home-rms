@@ -27,19 +27,19 @@ public static class UiParsing
 }
 
 /// <summary>
-/// Console auto-lock after inactivity: Off / 5 / 15 / 30 / 60 minutes.
+/// Console auto-lock after inactivity (no input anywhere on this PC): Off / 5 / 15 / 30 minutes / 1 / 2 / 4 hours.
 /// Persisted on its own in %AppData%\HomeRMS\auto-lock.json (UiSettings lives in Services/, owned elsewhere;
 /// fold <see cref="Minutes"/> into it when convenient).
 /// </summary>
 public static class AutoLockSetting
 {
-    public const int DefaultMinutes = 15;
-    public static IReadOnlyList<int> Choices { get; } = [0, 5, 15, 30, 60];
+    public const int DefaultMinutes = 30;
+    public static IReadOnlyList<int> Choices { get; } = [0, 5, 15, 30, 60, 120, 240];
 
     /// <summary>Any stored value becomes one of <see cref="Choices"/> (unknown values fall back to the default).</summary>
     public static int Normalize(int minutes) => Choices.Contains(minutes) ? minutes : DefaultMinutes;
 
-    public static string Label(int minutes) => minutes <= 0 ? L.T("Off") : minutes == 60 ? L.T("1 hour") : L.T("{0} minutes", minutes);
+    public static string Label(int minutes) => minutes <= 0 ? L.T("Off") : minutes == 60 ? L.T("1 hour") : minutes > 60 ? L.T("{0} hours", minutes / 60) : L.T("{0} minutes", minutes);
 
     private sealed class Stored
     {

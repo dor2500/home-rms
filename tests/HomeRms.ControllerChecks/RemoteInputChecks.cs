@@ -80,11 +80,12 @@ internal static class RemoteInputChecks
               && !UiParsing.TryParseDouble("NaN", out _) && !UiParsing.TryParseDouble("1e400", out _),
             "number fields: ambiguous separators, empty, text, NaN and overflow are rejected");
 
-        check(AutoLockSetting.Choices.SequenceEqual([0, 5, 15, 30, 60]), "auto-lock choices: Off / 5 / 15 / 30 / 60 minutes");
+        check(AutoLockSetting.Choices.SequenceEqual([0, 5, 15, 30, 60, 120, 240]), "auto-lock choices: Off / 5 / 15 / 30 minutes / 1 / 2 / 4 hours");
         check(AutoLockSetting.Normalize(30) == 30 && AutoLockSetting.Normalize(0) == 0 && AutoLockSetting.Normalize(7) == AutoLockSetting.DefaultMinutes
               && AutoLockSetting.Normalize(-1) == AutoLockSetting.DefaultMinutes,
-            "auto-lock: stored values outside the choices fall back to 15 minutes");
-        check(AutoLockSetting.Label(0) == "Off" && AutoLockSetting.Label(60) == "1 hour" && AutoLockSetting.Label(5) == "5 minutes", "auto-lock labels");
+            "auto-lock: stored values outside the choices fall back to the 30-minute default");
+        check(AutoLockSetting.Label(0) == "Off" && AutoLockSetting.Label(60) == "1 hour" && AutoLockSetting.Label(5) == "5 minutes" && AutoLockSetting.Label(240) == "4 hours"
+              && AutoLockSetting.DefaultMinutes == 30 && SystemIdle.GetIdleTime() is not null, "auto-lock labels, 30 min default, system idle readable");
 
         // File manager recursive download guards
         const long gb = 1L << 30;
