@@ -162,7 +162,7 @@ public sealed class MainActivity : Activity, IConsoleHost
     {
         _webView = new WebView(this);
         AppLocale.ReapplyAfterWebView(this);
-        _webView.SetBackgroundColor(Color.ParseColor("#0F0F0D"));
+        _webView.SetBackgroundColor(Color.ParseColor("#0B1020")); // Aurora canvas: no white flash before the page paints
         _webView.OverScrollMode = OverScrollMode.Never;
 
         var s = _webView.Settings;

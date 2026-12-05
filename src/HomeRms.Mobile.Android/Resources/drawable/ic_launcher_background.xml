@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive-icon background: navy canvas with teal and violet aurora glows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <path android:fillColor="#FF0B1020" android:pathData="M0,0h108v108h-108z" />
+  <path android:pathData="M0,0h108v108h-108z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="radial" android:centerX="10" android:centerY="8" android:gradientRadius="80"
+          android:startColor="#552DD4BF" android:endColor="#002DD4BF" />
+    </aapt:attr>
+  </path>
+  <path android:pathData="M0,0h108v108h-108z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="radial" android:centerX="100" android:centerY="104" android:gradientRadius="85"
+          android:startColor="#668B5CF6" android:endColor="#008B5CF6" />
+    </aapt:attr>
+  </path>
+</vector>

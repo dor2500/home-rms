@@ -148,7 +148,7 @@ public static class AlertNotifier
         var channel = new NotificationChannel(ChannelId, context.GetString(Resource.String.notif_channel_name), NotificationImportance.High)
         {
             Description = context.GetString(Resource.String.notif_channel_desc),
-            LightColor = unchecked((int)0xFFC6F432),
+            LightColor = unchecked((int)0xFF2DD4BF),
         };
         channel.EnableLights(true);
         mgr.CreateNotificationChannel(channel); // also refreshes the localized name/description
@@ -195,7 +195,7 @@ public static class AlertNotifier
 #pragma warning disable CA1422 // pre-O constructor / priority are only used below API 26
         var b = NewBuilder(context);
         b.SetSmallIcon(Resource.Drawable.ic_stat_alert)
-         .SetColor(unchecked((int)0xFFC6F432))
+         .SetColor(unchecked((int)0xFF2DD4BF))
          .SetContentTitle(title)
          .SetContentText(body)
          .SetSubText(sub)

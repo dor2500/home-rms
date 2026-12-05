@@ -1,19 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "Obsidian & Lime": same tokens as the Controller and the web console (app.css). -->
+<!-- "Aurora Glass": same tokens as the web console (app.css). Glass = white at 6 % over the navy canvas. -->
 <resources>
-  <color name="canvas">#0F0F0D</color>
-  <color name="surface">#161614</color>
-  <color name="elevated">#1C1C19</color>
-  <color name="hover">#23231F</color>
-  <color name="border">#2A2A25</color>
-  <color name="text">#F2F1EA</color>
-  <color name="text_muted">#B9B7AC</color>
-  <color name="text_faint">#85837A</color>
-  <color name="accent">#C6F432</color>
-  <color name="accent_pressed">#A9D21F</color>
-  <color name="accent_soft">#1FC6F432</color>
-  <color name="on_accent">#0F0F0D</color>
-  <color name="danger">#FF5A5F</color>
-  <color name="danger_soft">#1FFF5A5F</color>
-  <color name="ripple">#26F2F1EA</color>
+  <color name="canvas">#0B1020</color>
+  <color name="surface">#0FFFFFFF</color>
+  <color name="elevated">#17FFFFFF</color>
+  <color name="elevated_solid">#11172D</color>
+  <color name="hover">#1FFFFFFF</color>
+  <color name="field">#73050918</color>
+  <color name="border">#1AFFFFFF</color>
+  <color name="border_strong">#2EFFFFFF</color>
+  <color name="highlight">#14FFFFFF</color>
+  <color name="text">#E6E9F5</color>
+  <color name="text_muted">#A7AFCB</color>
+  <color name="text_faint">#6E7794</color>
+  <color name="accent">#2DD4BF</color>
+  <color name="accent_end">#8B5CF6</color>
+  <color name="accent_mid">#5C98DA</color>
+  <color name="accent_pressed">#26B8A6</color>
+  <color name="accent_soft">#242DD4BF</color>
+  <color name="violet_soft">#298B5CF6</color>
+  <color name="on_accent">#06101F</color>
+  <color name="danger">#FB7185</color>
+  <color name="danger_soft">#24FB7185</color>
+  <color name="warning">#FBBF24</color>
+  <color name="info">#38BDF8</color>
+  <color name="ripple">#26E6E9F5</color>
+  <color name="aurora_teal">#1A2DD4BF</color>
+  <color name="aurora_violet">#1F8B5CF6</color>
+  <color name="aurora_blue">#123B82F6</color>
+  <color name="transparent">#00000000</color>
 </resources>
