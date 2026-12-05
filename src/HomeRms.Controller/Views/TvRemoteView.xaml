@@ -1,0 +1,537 @@
+<UserControl x:Class="HomeRms.Controller.Views.TvRemoteView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="True" FocusVisualStyle="{x:Null}">
+    <!--
+        Smart-TV session: the TV picture (LG: live screenshots + mouse-pointer mode) or a remote-only stage, an apps
+        strip, inputs and a "type on the TV" box, and a glass remote. Controls a driver does not support are hidden.
+        The D-pad, number pad, media and colour keys stay left-to-right in Hebrew: the left arrow always sends LEFT.
+    -->
+    <UserControl.Resources>
+        <!-- Brand tints (fixed hues: they read on both themes) -->
+        <LinearGradientBrush x:Key="TvBrandWebOs" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FF4A0420" Offset="0"/>
+            <GradientStop Color="#FFA50034" Offset="0.55"/>
+            <GradientStop Color="#FFF43F5E" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!-- Round glass key -->
+        <Style x:Key="RemoteKey" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource GlassStrongBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}"/>
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="46"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5" Background="Transparent">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="999"/>
+                            <Border CornerRadius="999" Background="{DynamicResource GlassSheenBrush}" Opacity="0.7" IsHitTestVisible="False"/>
+                            <Border x:Name="Hover" CornerRadius="999" Background="{DynamicResource HoverLayerBrush}" Opacity="0" IsHitTestVisible="False"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource GlassBorderHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root" Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="0.93" ScaleY="0.93"/></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Transparent arrow zone of the D-pad ring -->
+        <Style x:Key="DPadArrow" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="Root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                            <Border x:Name="Hover" CornerRadius="22" Background="{DynamicResource HoverLayerBrush}" Opacity="0" Margin="4"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root" Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="0.9" ScaleY="0.9"/></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Rocker half (volume / channel) -->
+        <Style x:Key="RockerKey" TargetType="Button" BasedOn="{StaticResource DPadArrow}">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+
+        <Style x:Key="KeyCaption" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+
+        <!-- App tile in the apps strip -->
+        <DataTemplate x:Key="TvAppTemplate">
+            <Button Style="{StaticResource DPadArrow}" Width="86" Margin="0,0,6,0" Click="OnAppClick" ToolTip="{Binding Title}">
+                <StackPanel Margin="4,6">
+                    <Grid Width="54" Height="54" HorizontalAlignment="Center">
+                        <Border CornerRadius="16" Background="{Binding Tint}" BorderBrush="#33FFFFFF" BorderThickness="1"/>
+                        <TextBlock Text="{Binding Monogram}" Foreground="White" FontWeight="Bold" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border CornerRadius="16" Visibility="{Binding IconVisibility}">
+                            <Border.Background>
+                                <ImageBrush ImageSource="{Binding Icon}" Stretch="UniformToFill"/>
+                            </Border.Background>
+                        </Border>
+                        <Border x:Name="RunningDot" Width="8" Height="8" CornerRadius="4" Background="{DynamicResource OkBrush}" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Margin="0,-2,-2,0" Visibility="{Binding RunningVisibility}" BorderBrush="{DynamicResource CanvasBrush}" BorderThickness="1.5"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Title}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,7,0,0"
+                               TextTrimming="CharacterEllipsis" MaxWidth="80"/>
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="20"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ==================== Left: toolbar, screen, apps / inputs / text ==================== -->
+        <Grid Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Session bar -->
+            <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="10,8" Margin="0,0,0,14" Background="{DynamicResource GlassHeaderBrush}">
+                <DockPanel>
+                    <Border x:Name="BrandTile" DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="14" Background="{StaticResource TvBrandWebOs}" Margin="0,0,12,0">
+                        <Path Data="{StaticResource GeoTv}" Stroke="White" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ToggleButton x:Name="LiveToggle" Height="34" Margin="0,0,6,0" Click="OnLiveToggleClick" ToolTip="Show the TV picture (screenshots in a loop)">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoDesktop}" Width="13" Height="13" Margin="0,0,7,0"/>
+                                <TextBlock Text="Live screen" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ToggleButton>
+                        <ComboBox x:Name="RateCombo" Width="118" Height="34" Margin="0,0,6,0" SelectedIndex="1" ToolTip="How often the picture is refreshed">
+                            <ComboBoxItem Content="Fast" Tag="250"/>
+                            <ComboBoxItem Content="Normal" Tag="500"/>
+                            <ComboBoxItem Content="Economy" Tag="1500"/>
+                        </ComboBox>
+                        <ToggleButton x:Name="PointerToggle" Height="34" Margin="0,0,6,0" Click="OnPointerToggleClick"
+                                      ToolTip="Use your mouse as the TV's pointer (Esc releases it)">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPointer}" Width="12" Height="12" Margin="0,0,7,0"/>
+                                <TextBlock Text="Pointer" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="ScreenOffToggle" Height="34" Margin="0,0,6,0" Click="OnScreenOffClick"
+                                      ToolTip="Turn the TV's screen off while the sound keeps playing">
+                            <TextBlock x:Name="ScreenOffText" Text="Screen off"/>
+                        </ToggleButton>
+                        <Border Style="{StaticResource VDivider}" Margin="4,0,10,0" Height="22"/>
+                        <Button x:Name="ReconnectBtn" Content="Connect" Style="{StaticResource PrimaryButton}" Height="34" MinHeight="34" Padding="16,0" Margin="0,0,6,0"
+                                Click="OnReconnectClick" Visibility="Collapsed"/>
+                        <Button x:Name="DisconnectBtn" Style="{StaticResource DangerButton}" Height="34" MinHeight="34" Padding="12,0" Click="OnDisconnectClick"
+                                ToolTip="Disconnect from this TV">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoClose}" Width="10" Height="10" Margin="0,0,7,0"/>
+                                <TextBlock Text="Disconnect" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center" MinWidth="0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="TitleText" Text="TV" FontWeight="Bold" FontSize="15" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                            <Border x:Name="StatePill" Style="{StaticResource Pill}" Margin="10,0,0,0" Padding="9,1" VerticalAlignment="Center"
+                                    Background="{DynamicResource NeutralSoftBrush}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse x:Name="StateDot" Width="7" Height="7" Fill="{DynamicResource NeutralBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="StateText" Text="Not connected" Style="{StaticResource PillText}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock x:Name="SubtitleText" Style="{StaticResource MonoMeta}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight"
+                                   HorizontalAlignment="Left" Text="—"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- TV stage: live picture or the remote-only placeholder; pairing and connecting overlays -->
+            <Border x:Name="StageBorder" Grid.Row="1" Background="{DynamicResource StreamCanvasBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusCard}" ClipToBounds="True">
+                <Grid x:Name="StageGrid">
+                    <Grid x:Name="ScreenHost" FlowDirection="LeftToRight" Margin="14">
+                        <Image x:Name="TvScreenImage" Stretch="Uniform" Visibility="Collapsed" MouseLeftButtonDown="OnScreenMouseDown"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Canvas x:Name="PointerLayer" IsHitTestVisible="False" Visibility="Collapsed">
+                            <Path x:Name="PointerGlyph" Data="{StaticResource GeoPointer}" Fill="White" Stroke="#CC0B1020" StrokeThickness="1.2" Width="18" Height="18" Stretch="Uniform"/>
+                        </Canvas>
+                    </Grid>
+
+                    <!-- Remote-only stage (TVs that cannot share their picture, or the picture is off) -->
+                    <StackPanel x:Name="PlaceholderPanel" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520">
+                        <Grid Width="250" Height="150" HorizontalAlignment="Center">
+                            <Border x:Name="PlaceholderTv" CornerRadius="18" Background="{StaticResource TvBrandWebOs}" BorderBrush="#40FFFFFF" BorderThickness="1"
+                                    Effect="{DynamicResource ShadowCard}">
+                                <Grid>
+                                    <Border CornerRadius="18" Opacity="0.4">
+                                        <Border.Background>
+                                            <RadialGradientBrush GradientOrigin="0.25,0.15" Center="0.25,0.15" RadiusX="0.9" RadiusY="0.9">
+                                                <GradientStop Color="#90FFFFFF" Offset="0"/>
+                                                <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                            </RadialGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <TextBlock x:Name="PlaceholderBrandText" Text="LG" Foreground="White" FontFamily="{StaticResource DisplayFont}" FontSize="34" FontWeight="Bold"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                        <Border Width="70" Height="8" CornerRadius="0,0,6,6" Background="{DynamicResource GlassStrongBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="PlaceholderTitle" Text="Remote control" Style="{StaticResource SectionTitle}" HorizontalAlignment="Center" Margin="0,22,0,0"/>
+                        <TextBlock x:Name="PlaceholderText" Foreground="{DynamicResource TextMutedBrush}" FontSize="{StaticResource FontSizeSmall}" TextAlignment="Center" TextWrapping="Wrap"
+                                   HorizontalAlignment="Center" Margin="0,8,0,0"
+                                   Text="This TV cannot share its picture. Use the remote, or the keyboard: arrows, Enter, Backspace or Esc (Back), + and − (volume), M (mute), H (Home)."/>
+                        <Button x:Name="PlaceholderLiveBtn" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Margin="0,18,0,0" Padding="22,0" Height="40"
+                                Content="Show the TV picture" Click="OnPlaceholderLiveClick" Visibility="Collapsed"/>
+                    </StackPanel>
+
+                    <!-- Pairing: what to do on the TV, and the code box -->
+                    <Border x:Name="PairingCard" Style="{StaticResource OverlayCard}" HorizontalAlignment="Center" VerticalAlignment="Center" Width="440" Visibility="Collapsed">
+                        <StackPanel>
+                            <Border Width="56" Height="56" CornerRadius="18" Background="{DynamicResource AccentGradientSoftBrush}" BorderBrush="{DynamicResource AccentLineBrush}"
+                                    BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,16">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoTv}" Stroke="{DynamicResource AccentBrush}" Width="24" Height="24"/>
+                            </Border>
+                            <TextBlock x:Name="PairingTitle" Text="Accept on the TV" Style="{StaticResource SectionTitle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="PairingText" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"
+                                       Text="The TV shows a request from Home RMS. Use the TV's own remote to accept it."/>
+                            <StackPanel x:Name="PairingCodeRow" Margin="0,18,0,0" Visibility="Collapsed">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="PairingCodeBox" Style="{StaticResource HintBox}" Height="44" FontFamily="{StaticResource MonoFont}" FontSize="20"
+                                             VerticalContentAlignment="Center" FlowDirection="LeftToRight" CharacterCasing="Upper"
+                                             Tag="Code" KeyDown="OnPairingCodeKeyDown"/>
+                                    <Button x:Name="PairingSubmitBtn" Grid.Column="1" Content="Pair" Style="{StaticResource PrimaryButton}" Height="44" Padding="22,0" Margin="10,0,0,0"
+                                            Click="OnPairingSubmitClick"/>
+                                </Grid>
+                                <TextBlock x:Name="PairingError" Foreground="{DynamicResource DangerBrush}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap"
+                                           HorizontalAlignment="Center" TextAlignment="Center" Margin="0,10,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
+                            <TextBlock x:Name="PairingWaitText" Style="{StaticResource MetaText}" HorizontalAlignment="Center" Margin="0,16,0,0" Text="Waiting for the TV…"/>
+                            <Button Content="Cancel" Style="{StaticResource GhostButton}" HorizontalAlignment="Center" Margin="0,14,0,0" Padding="20,0" Click="OnDisconnectClick"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Connecting / connection lost -->
+                    <Border x:Name="BusyCard" Style="{StaticResource OverlayCard}" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Visibility="Collapsed">
+                        <StackPanel>
+                            <ProgressBar x:Name="BusyBar" Style="{StaticResource ThinProgressBar}" IsIndeterminate="True" Width="200" Margin="0,0,0,14"/>
+                            <TextBlock x:Name="BusyText" Text="Connecting…" Style="{StaticResource SectionTitle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="BusyDetail" Foreground="{DynamicResource TextMutedBrush}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap"
+                                       TextAlignment="Center" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                            <StackPanel x:Name="BusyActions" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0" Visibility="Collapsed">
+                                <Button Content="Try again" Style="{StaticResource PrimaryButton}" Padding="18,0" Height="36" Margin="0,0,8,0" Click="OnReconnectClick"/>
+                                <Button x:Name="BusyWakeBtn" Content="Wake the TV" Style="{StaticResource GhostButton}" Padding="18,0" Height="36" Click="OnWakeClick"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Live picture stats and the pointer-mode hint -->
+                    <Border x:Name="StatsChip" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,24,24,0" Padding="9,2" CornerRadius="{StaticResource RadiusPill}"
+                            Background="#B30B1020" Visibility="Collapsed">
+                        <TextBlock x:Name="StatsText" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="#FFE6E9F5" FlowDirection="LeftToRight"/>
+                    </Border>
+                    <Border x:Name="PointerHint" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,24" Padding="14,6" CornerRadius="{StaticResource RadiusPill}"
+                            Background="#D90B1020" Visibility="Collapsed">
+                        <TextBlock Text="Pointer mode: move the mouse · click to select · wheel to scroll · Esc to release" Foreground="#FFE6E9F5" FontSize="{StaticResource FontSizeSmall}"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Apps, inputs, typing -->
+            <Border x:Name="BottomPanel" Grid.Row="2" Style="{StaticResource GlassPanel}" Margin="0,14,0,0" Padding="14,10">
+                <StackPanel>
+                    <DockPanel x:Name="AppsSection">
+                        <DockPanel DockPanel.Dock="Top" Margin="2,0,0,6">
+                            <TextBlock x:Name="AppsHint" DockPanel.Dock="Right" Style="{StaticResource MetaText}" VerticalAlignment="Center" Visibility="Collapsed"
+                                       Text="Common apps: this TV cannot list what is installed"/>
+                            <TextBlock Text="Apps" Style="{StaticResource SectionLabel}" Margin="0" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="OnAppsWheel">
+                            <ItemsControl x:Name="AppsList" ItemTemplate="{StaticResource TvAppTemplate}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="InputsSection" Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoInput}" Stroke="{DynamicResource TextMutedBrush}" Width="15" Height="15" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="InputsCombo" Width="170" Height="36" DisplayMemberPath="Label" ToolTip="Switch the TV's input" SelectionChanged="OnInputChanged"/>
+                        </StackPanel>
+                        <DockPanel x:Name="TextSection" Grid.Column="1" VerticalAlignment="Center">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                                <Button Content="Send" Style="{StaticResource PrimaryButton}" Height="36" MinHeight="36" Padding="16,0" Click="OnSendTextClick"
+                                        ToolTip="Type this text into the TV's focused text field"/>
+                                <Button x:Name="DeleteCharBtn" Style="{StaticResource IconButton}" Width="36" Height="36" Margin="6,0,0,0" Click="OnDeleteCharClick"
+                                        ToolTip="Delete one character on the TV">
+                                    <TextBlock Text="⌫" FontSize="14" FlowDirection="LeftToRight"/>
+                                </Button>
+                                <Button x:Name="TextEnterBtn" Style="{StaticResource IconButton}" Width="36" Height="36" Margin="6,0,0,0" Click="OnTextEnterClick"
+                                        ToolTip="Confirm the text on the TV (Enter)">
+                                    <TextBlock Text="↵" FontSize="15" FlowDirection="LeftToRight"/>
+                                </Button>
+                            </StackPanel>
+                            <Grid>
+                                <TextBox x:Name="TypeBox" Style="{StaticResource HintBox}" Height="36" Padding="34,0,10,0" VerticalContentAlignment="Center"
+                                         Tag="Type on the TV (search boxes, sign-in fields)…" KeyDown="OnTypeBoxKeyDown"/>
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoKeyboard}" Stroke="{DynamicResource TextMutedBrush}" Width="15" Height="15"
+                                      HorizontalAlignment="Left" Margin="11,0,0,0" IsHitTestVisible="False"/>
+                            </Grid>
+                        </DockPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ==================== Right: the glass remote ==================== -->
+        <Border x:Name="RemoteBody" Grid.Column="2" Width="300" CornerRadius="44" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                Effect="{DynamicResource ShadowCard}" Padding="0,8">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#26FFFFFF" Offset="0"/>
+                    <GradientStop Color="#0DFFFFFF" Offset="0.5"/>
+                    <GradientStop Color="#1AFFFFFF" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <StackPanel Margin="20,8,20,12">
+                    <!-- Top row: power, mute, settings, number pad -->
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <Button x:Name="PowerBtn" Style="{StaticResource RemoteKey}" Width="46" Height="46" Click="OnPowerClick" ToolTip="Turn the TV off (or wake it with Wake-on-LAN)"
+                                    Background="{DynamicResource DangerSoftBrush}" BorderBrush="{DynamicResource DangerLineBrush}" Foreground="{DynamicResource DangerBrush}">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoPower}" Width="17" Height="17" StrokeThickness="2"/>
+                            </Button>
+                            <TextBlock Text="Power" Style="{StaticResource KeyCaption}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <Button x:Name="MuteBtn" Style="{StaticResource RemoteKey}" Width="46" Height="46" Click="OnMuteClick" ToolTip="Mute (M)">
+                                <Path x:Name="MuteIcon" Style="{StaticResource VectorIcon}" Data="{StaticResource GeoVolume}" Width="17" Height="17"/>
+                            </Button>
+                            <TextBlock Text="Mute" Style="{StaticResource KeyCaption}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" x:Name="SettingsKeyPanel">
+                            <Button Style="{StaticResource RemoteKey}" Width="46" Height="46" Tag="QMENU" Click="OnKeyClick" ToolTip="Quick settings">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoSettings}" Width="17" Height="17"/>
+                            </Button>
+                            <TextBlock Text="Settings" Style="{StaticResource KeyCaption}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" x:Name="NumpadTogglePanel">
+                            <ToggleButton x:Name="NumpadToggle" Width="46" Height="46" Padding="0" Click="OnNumpadToggleClick" ToolTip="Number pad" Focusable="False">
+                                <TextBlock Text="123" FontWeight="Bold" FontSize="12" FlowDirection="LeftToRight"/>
+                            </ToggleButton>
+                            <TextBlock Text="Numbers" Style="{StaticResource KeyCaption}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Number pad (toggle) -->
+                    <UniformGrid x:Name="NumpadGrid" Columns="3" Margin="10,8,10,4" FlowDirection="LeftToRight" Visibility="Collapsed">
+                        <Button Style="{StaticResource RemoteKey}" Margin="0,4" Width="48" Height="40" Content="1" Tag="1" Click="OnKeyClick"/>
+                        <Button Style="{StaticResource RemoteKey}" Margin="0,4" Width="48" Height="40" Content="2" Tag="2" Click="OnKeyClick"/>
+                        <Button Style="{StaticResource RemoteKey}" Margin="0,4" Width="48" Height="40" Content="3" Tag="3" Click="OnKeyClick"/>
+                        <Button Style="{StaticResource RemoteKey}" Margin="0,4" Width="48" Height="40" Content="4" Tag="4" Click="OnKeyClick"/>
+                        <Button Style="{StaticResource RemoteKey}" Margin="0,4" Width="48" Height="40" Content="5" Tag="5" Click="OnKeyClick"/>
+                        <Button Style="{StaticResource RemoteKey}" Margin="0,4" Width="48" Height="40" Content="6" Tag="6" Click="OnKeyClick"/>
+                        <Button Style="{StaticResource RemoteKey}" Margin="0,4" Width="48" Height="40" Content="7" Tag="7" Click="OnKeyClick"/>
+                        <Button Style="{StaticResource RemoteKey}" Margin="0,4" Width="48" Height="40" Content="8" Tag="8" Click="OnKeyClick"/>
+                        <Button Style="{StaticResource RemoteKey}" Margin="0,4" Width="48" Height="40" Content="9" Tag="9" Click="OnKeyClick"/>
+                        <Border/>
+                        <Button Style="{StaticResource RemoteKey}" Margin="0,4" Width="48" Height="40" Content="0" Tag="0" Click="OnKeyClick"/>
+                        <Border/>
+                    </UniformGrid>
+
+                    <!-- D-pad ring (physical directions: never mirrored) -->
+                    <Grid x:Name="DPad" Width="196" Height="196" Margin="0,8,0,6" FlowDirection="LeftToRight">
+                        <Ellipse Fill="{DynamicResource GlassStrongBrush}" Stroke="{DynamicResource GlassBorderBrush}" StrokeThickness="1"/>
+                        <Ellipse Margin="1">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush GradientOrigin="0.3,0.2" Center="0.3,0.2" RadiusX="0.8" RadiusY="0.8">
+                                    <GradientStop Color="#22FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <Button Style="{StaticResource DPadArrow}" Tag="UP" Click="OnKeyClick" Width="84" Height="56" VerticalAlignment="Top" HorizontalAlignment="Center" ToolTip="Up (↑)">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronDown}" Width="16" Height="16" StrokeThickness="2.4" RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform><RotateTransform Angle="180"/></Path.RenderTransform>
+                            </Path>
+                        </Button>
+                        <Button Style="{StaticResource DPadArrow}" Tag="DOWN" Click="OnKeyClick" Width="84" Height="56" VerticalAlignment="Bottom" HorizontalAlignment="Center" ToolTip="Down (↓)">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronDown}" Width="16" Height="16" StrokeThickness="2.4"/>
+                        </Button>
+                        <Button Style="{StaticResource DPadArrow}" Tag="LEFT" Click="OnKeyClick" Width="56" Height="84" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="Left (←)">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronRight}" Width="16" Height="16" StrokeThickness="2.4" RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform><RotateTransform Angle="180"/></Path.RenderTransform>
+                            </Path>
+                        </Button>
+                        <Button Style="{StaticResource DPadArrow}" Tag="RIGHT" Click="OnKeyClick" Width="56" Height="84" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Right (→)">
+                            <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronRight}" Width="16" Height="16" StrokeThickness="2.4"/>
+                        </Button>
+                        <Button Style="{StaticResource RemoteKey}" Tag="ENTER" Click="OnKeyClick" Width="86" Height="86" ToolTip="OK (Enter)"
+                                Background="{DynamicResource AccentGradientBrush}" BorderBrush="Transparent" Foreground="{DynamicResource TextOnAccentBrush}"
+                                Effect="{DynamicResource AccentGlow}" FontSize="18" FontWeight="Bold" Content="OK"/>
+                    </Grid>
+
+                    <!-- Back / Home / Menu -->
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" x:Name="BackKeyPanel">
+                            <Button Style="{StaticResource RemoteKey}" Tag="BACK" Click="OnKeyClick" ToolTip="Back (Backspace / Esc)">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoBack}" Width="18" Height="18" FlowDirection="LeftToRight"/>
+                            </Button>
+                            <TextBlock Text="Back" Style="{StaticResource KeyCaption}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" x:Name="HomeKeyPanel">
+                            <Button Style="{StaticResource RemoteKey}" Tag="HOME" Click="OnKeyClick" ToolTip="Home (H)">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoHome}" Width="18" Height="18"/>
+                            </Button>
+                            <TextBlock Text="Home" Style="{StaticResource KeyCaption}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" x:Name="MenuKeyPanel">
+                            <Button x:Name="MenuKeyBtn" Style="{StaticResource RemoteKey}" Tag="MENU" Click="OnKeyClick" ToolTip="Menu">
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoMenu}" Width="17" Height="17"/>
+                            </Button>
+                            <TextBlock Text="Menu" Style="{StaticResource KeyCaption}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Volume and channel rockers -->
+                    <Grid Margin="0,6,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="VolumeRocker" Grid.Column="0" Width="64" CornerRadius="32" Background="{DynamicResource GlassStrongBrush}" BorderBrush="{DynamicResource GlassBorderBrush}"
+                                BorderThickness="1" HorizontalAlignment="Center">
+                            <StackPanel>
+                                <Button Style="{StaticResource RockerKey}" Tag="VOLUMEUP" Click="OnKeyClick" Content="+" ToolTip="Volume up (+)"/>
+                                <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoVolume}" Stroke="{DynamicResource TextMutedBrush}" Width="15" Height="15" Margin="0,2"/>
+                                <Button Style="{StaticResource RockerKey}" Tag="VOLUMEDOWN" Click="OnKeyClick" Content="−" ToolTip="Volume down (−)"/>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0">
+                            <TextBlock x:Name="VolumeValueText" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                       FlowDirection="LeftToRight"/>
+                            <TextBlock Text="Volume" Style="{StaticResource KeyCaption}" Margin="0,0,0,6"/>
+                            <Button x:Name="GuideBtn" Style="{StaticResource SmallPillButton}" Tag="GUIDE" Click="OnKeyClick" Content="Guide" Margin="0,0,0,6" ToolTip="Programme guide"/>
+                            <Button x:Name="InfoBtn" Style="{StaticResource SmallPillButton}" Tag="INFO" Click="OnKeyClick" Content="Info" ToolTip="Information"/>
+                        </StackPanel>
+                        <Border x:Name="ChannelRocker" Grid.Column="2" Width="64" CornerRadius="32" Background="{DynamicResource GlassStrongBrush}" BorderBrush="{DynamicResource GlassBorderBrush}"
+                                BorderThickness="1" HorizontalAlignment="Center">
+                            <StackPanel>
+                                <Button Style="{StaticResource RockerKey}" Tag="CHANNELUP" Click="OnKeyClick" ToolTip="Channel up (Page Up)">
+                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronDown}" Width="14" Height="14" StrokeThickness="2.2" RenderTransformOrigin="0.5,0.5">
+                                        <Path.RenderTransform><RotateTransform Angle="180"/></Path.RenderTransform>
+                                    </Path>
+                                </Button>
+                                <TextBlock Text="CH" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,2" FlowDirection="LeftToRight"/>
+                                <Button Style="{StaticResource RockerKey}" Tag="CHANNELDOWN" Click="OnKeyClick" ToolTip="Channel down (Page Down)">
+                                    <Path Style="{StaticResource VectorIcon}" Data="{StaticResource GeoChevronDown}" Width="14" Height="14" StrokeThickness="2.2"/>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Margin="8,6,8,0" ToolTip="Volume" ValueChanged="OnVolumeSliderChanged" Focusable="False"
+                            IsMoveToPointEnabled="True" FlowDirection="LeftToRight"/>
+
+                    <!-- Media keys -->
+                    <StackPanel x:Name="MediaRow" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0" FlowDirection="LeftToRight">
+                        <Button Style="{StaticResource RemoteKey}" Width="44" Height="34" Margin="3,0" Tag="REWIND" Click="OnKeyClick" ToolTip="Rewind">
+                            <TextBlock Text="⏪︎" FontSize="13"/>
+                        </Button>
+                        <Button Style="{StaticResource RemoteKey}" Width="44" Height="34" Margin="3,0" Tag="PLAY" Click="OnKeyClick" ToolTip="Play">
+                            <TextBlock Text="▶︎" FontSize="13"/>
+                        </Button>
+                        <Button Style="{StaticResource RemoteKey}" Width="44" Height="34" Margin="3,0" Tag="PAUSE" Click="OnKeyClick" ToolTip="Pause">
+                            <TextBlock Text="⏸︎" FontSize="13"/>
+                        </Button>
+                        <Button Style="{StaticResource RemoteKey}" Width="44" Height="34" Margin="3,0" Tag="STOP" Click="OnKeyClick" ToolTip="Stop">
+                            <TextBlock Text="⏹︎" FontSize="13"/>
+                        </Button>
+                        <Button Style="{StaticResource RemoteKey}" Width="44" Height="34" Margin="3,0" Tag="FASTFORWARD" Click="OnKeyClick" ToolTip="Fast forward">
+                            <TextBlock Text="⏩︎" FontSize="13"/>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Colour keys -->
+                    <UniformGrid x:Name="ColorRow" Columns="4" Margin="6,10,6,0" FlowDirection="LeftToRight">
+                        <Button Style="{StaticResource RemoteKey}" Width="50" Height="16" Tag="RED" Click="OnKeyClick" Background="#FFE5484D" BorderBrush="#40FFFFFF" ToolTip="Red"/>
+                        <Button Style="{StaticResource RemoteKey}" Width="50" Height="16" Tag="GREEN" Click="OnKeyClick" Background="#FF30A46C" BorderBrush="#40FFFFFF" ToolTip="Green"/>
+                        <Button Style="{StaticResource RemoteKey}" Width="50" Height="16" Tag="YELLOW" Click="OnKeyClick" Background="#FFF5D90A" BorderBrush="#40FFFFFF" ToolTip="Yellow"/>
+                        <Button Style="{StaticResource RemoteKey}" Width="50" Height="16" Tag="BLUE" Click="OnKeyClick" Background="#FF3E63DD" BorderBrush="#40FFFFFF" ToolTip="Blue"/>
+                    </UniformGrid>
+
+                    <TextBlock x:Name="BrandFooter" Text="LG webOS" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"
+                               HorizontalAlignment="Center" Margin="0,8,0,0" Opacity="0.8" FlowDirection="LeftToRight"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

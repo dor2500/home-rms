@@ -66,6 +66,17 @@ Every app follows the Windows / device language (English or Hebrew) and can be s
 
 <img src="docs/screenshots/aurora/he/controller-home.png" width="900" alt="Controller — Home in Hebrew (RTL)">
 
+### 8. Smart TVs (LG, Android TV / Google TV, Samsung, Roku, Sony, Vizio)
+TVs are a device kind of their own: tiles on Home, an **Add TV** drawer (network scan, IP address, brand or auto-detect)
+and a TV session tab with a glass remote. An LG webOS TV also shows its picture, and the mouse can drive its pointer.
+Screenshots use sample TVs and a generated TV picture.
+
+<img src="docs/screenshots/aurora/tv/tv-home-en.png" width="900" alt="Home with Smart TV tiles">
+
+<img src="docs/screenshots/aurora/tv/tv-lg-session-en.png" width="900" alt="LG webOS session: live picture, apps, inputs, typing and the glass remote">
+
+<img src="docs/screenshots/aurora/tv/tv-android-remote-en.png" width="440" alt="Android TV / Google TV: remote only"> <img src="docs/screenshots/aurora/tv/tv-add-en.png" width="440" alt="Add TV drawer with scan results">
+
 ---
 
 ## Supported platforms
@@ -83,7 +94,35 @@ code requires. **Tested** = exercised end to end for this release; everything el
 | **Controller** (Avalonia) | macOS | macOS 15 or later | arm64 (Apple Silicon), x64 (Intel) | Builds, untested. `.app` bundle via `tools/Package-MacController.ps1` / `install-mac.sh`. |
 | **Controller** (Avalonia) | Linux | same distributions as the Linux agent, desktop with X11 (or XWayland) | x64, arm64 | Builds, untested. |
 | **Android app** (WebView shell for the web console) | Android | Android 7.0 (API 24) or later; targets API 37 (.NET 11 supports Android 14 – 17) | arm64, arm32, x64 | Builds, untested on devices. Same features as the web console. |
+| **Smart TVs** (controlled from the Windows Controller) | LG webOS, Android TV / Google TV, Samsung Tizen, Roku, Sony BRAVIA, Vizio SmartCast | see [Smart TVs](#smart-tvs) | — | **Not yet tested on a real TV from this app.** Drivers are checked against local fake TVs (webOS, Android TV, Roku) and message-format tests. Same LAN as the Controller. |
 | **Web console** (served by the Windows Controller on port 7480) | Any OS | Current Chrome / Edge / Firefox / Safari, desktop and mobile | — | Builds, untested across browsers. Fleet, telemetry, shell, files, services, deploy; **remote screen is view only** (snapshots, no input). |
+
+---
+
+## Smart TVs
+
+The Windows Controller is also a remote for Smart TVs on the same network. Choose **Home › Smart TVs › Add TV**, scan
+the network (SSDP and mDNS, read-only) or type the TV's IP address, pick the brand or let Home RMS detect it, then
+**Add & connect**. Double-click a TV tile to open its remote in a session tab.
+
+| Brand | Protocol and ports | Pairing | What works |
+|---|---|---|---|
+| **LG webOS** | SSAP over WebSocket, `wss 3001` (falls back to `ws 3000`) | Accept the prompt on the TV, or type the PIN it shows ("Pair with a PIN") | Full remote, apps with icons, inputs, typing and delete, volume and mute, screen off / on, power off, **live picture** (screenshots in a loop) and **pointer mode** (the mouse drives the TV's pointer; Esc releases it) |
+| **Android TV / Google TV** | Android TV Remote v2: TLS with a client certificate, `6467` (pairing) and `6466` (remote) | Type the 6-character code the TV shows | Full remote, common apps (the protocol cannot list installed apps), HDMI inputs, typing and delete, power |
+| **Samsung Tizen** (2016+) | `ms.remote.control` over WebSocket, `wss 8002` (falls back to `ws 8001`) | Choose **Allow** on the TV | Remote keys, installed apps, typing, power |
+| **Roku** (players and Roku TVs) | External Control Protocol (ECP), HTTP `8060` | None. Turn on *Settings › System › Advanced system settings › Control by mobile apps* | Remote keys, apps with icons, typing and delete; inputs and power on Roku TVs |
+| **Sony BRAVIA** | JSON-RPC and IRCC over HTTP `80`, header `X-Auth-PSK` | A pre-shared key set on the TV (*Network › Home network › IP control*) | Remote keys, apps, inputs, typing, volume and mute, screen off, power |
+| **Vizio SmartCast** | HTTPS `7345` (older models `9000`) | Type the PIN the TV shows | Remote keys, inputs, volume, power |
+
+- Keyboard shortcuts in a TV session: arrows, Enter (OK), Backspace or Esc (Back), + and − (volume), M (mute), H (Home),
+  Page Up / Page Down (channel), digits. In Hebrew the D-pad and arrow keys keep their physical directions.
+- Controls a TV does not support are hidden. Wake-on-LAN works once the TV has reported its MAC address (or you typed it).
+- TV keys, tokens, certificates and pre-shared keys are stored in `%AppData%\HomeRMS\tvs.json`, **encrypted with DPAPI**
+  for your Windows account (never as plain text).
+- **Testing status:** nothing has been tested on a real TV from this app yet. The drivers are ports of a working
+  reference remote and pass checks against local fake TVs (LG webOS WebSocket, Android TV TLS pairing and remote, Roku
+  HTTP) plus message-format tests for Samsung, Sony and Vizio (`dotnet run --project tests/HomeRms.ControllerChecks -c Release -- --tv`).
+  Smart TVs are not available in the Avalonia (macOS / Linux) Controller yet.
 
 ---
 
@@ -382,6 +421,7 @@ Example output:
 | **Controller** (Avalonia) | macOS | macOS 15 ומעלה | arm64, x64 | נבנה, לא נבדק. |
 | **Controller** (Avalonia) | Linux | כמו ה-Agent ל-Linux, שולחן עבודה X11 (או XWayland) | x64, arm64 | נבנה, לא נבדק. |
 | **אפליקציית Android** | Android | Android 7.0 (API 24) ומעלה; מטרה API 37 | arm64, arm32, x64 | נבנה, לא נבדק במכשירים. |
+| **טלוויזיות חכמות** (שליטה מה-Controller ל-Windows) | LG webOS, Android TV / Google TV, Samsung Tizen, Roku, Sony BRAVIA, Vizio SmartCast | ראו "טלוויזיות חכמות" למטה | — | **עדיין לא נבדק מול טלוויזיה אמיתית מהאפליקציה.** הדרייברים נבדקו מול טלוויזיות מדומות מקומיות ובבדיקות פורמט הודעות. באותה רשת של ה-Controller. |
 | **קונסולת Web** (פורט 7480 ב-Controller) | כל מערכת | Chrome / Edge / Firefox / Safari עדכניים, מחשב ונייד | — | נבנה, לא נבדק בכל הדפדפנים. **מסך מרוחק לצפייה בלבד** (תמונות, בלי שליטה). |
 
 ---
@@ -474,6 +514,28 @@ Example output:
 | **System settings** | System info · Hotfixes · Local users · Defender (status / update / quick scan) · Enable/Disable RDP · Rename computer · Set time zone |
 
 **אבטחה:** כל פעולה היא סקריפט קבוע מראש (Allowlist) – ערכים שאתה מזין עוברים אימות קפדני ומועברים כמשתני סביבה ולא משורשרים לקוד, כך שאי אפשר להזריק פקודות. גישה ל-SAM/SECURITY חסומה, וכל פעולה נרשמת ביומן הפעילות הגלוי של ה-Agent.
+
+---
+
+### 5. טלוויזיות חכמות (שלט רחוק)
+ה-Controller ל-Windows משמש גם כשלט לטלוויזיות חכמות באותה רשת: **בית › טלוויזיות חכמות › הוסף טלוויזיה**. אפשר לסרוק
+את הרשת (SSDP ו-mDNS, קריאה בלבד) או להקליד את כתובת ה-IP, לבחור יצרן או "זיהוי אוטומטי", וללחוץ **הוסף והתחבר**. לחיצה
+כפולה על אריח טלוויזיה פותחת את השלט בלשונית משלה.
+
+<img src="docs/screenshots/aurora/tv/tv-lg-session-he.png" width="900" alt="שלט לטלוויזיית LG בעברית">
+
+| יצרן | צימוד | יכולות |
+|---|---|---|
+| **LG webOS** | אישור בטלוויזיה, או קוד PIN | שלט מלא, אפליקציות, כניסות, הקלדה, עוצמה והשתקה, כיבוי מסך, כיבוי, **תמונה חיה** ו**מצב סמן** (העכבר מזיז את הסמן; Esc משחרר) |
+| **Android TV / Google TV** | קוד בן 6 תווים שמוצג בטלוויזיה | שלט מלא, אפליקציות נפוצות, כניסות HDMI, הקלדה, כיבוי |
+| **Samsung Tizen** | "אפשר" בטלוויזיה | מקשי שלט, אפליקציות, הקלדה, כיבוי |
+| **Roku** | ללא צימוד (יש להפעיל "שליטה באמצעות אפליקציות לנייד") | מקשי שלט, אפליקציות, הקלדה; כניסות וכיבוי ב-Roku TV |
+| **Sony BRAVIA** | מפתח משותף (Pre-Shared Key) שמוגדר בבקרת IP בטלוויזיה | מקשי שלט, אפליקציות, כניסות, הקלדה, עוצמה, כיבוי מסך, כיבוי |
+| **Vizio SmartCast** | קוד PIN שמוצג בטלוויזיה | מקשי שלט, כניסות, עוצמה, כיבוי |
+
+- קיצורי מקלדת: חצים, Enter (אישור), Backspace או Esc (חזרה), + ו-− (עוצמה), M (השתקה), H (בית). כיווני החצים נשארים פיזיים גם בעברית.
+- מפתחות הצימוד נשמרים ב-`%AppData%\HomeRMS\tvs.json` **מוצפנים ב-DPAPI** עבור חשבון ה-Windows שלך, אף פעם לא כטקסט גלוי.
+- **מצב בדיקות:** עדיין לא נבדק מול טלוויזיה אמיתית מהאפליקציה; הדרייברים עוברים בדיקות מול טלוויזיות מדומות מקומיות.
 
 ---
 

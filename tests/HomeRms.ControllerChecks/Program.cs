@@ -31,6 +31,17 @@ void Check(bool ok, string what)
     if (!ok) failures.Add(what);
 }
 
+// --tv: only the Smart-TV driver checks (fast iteration on the TV layer).
+if (args.Contains("--tv"))
+{
+    Console.WriteLine("[checks] Smart TVs: message formats, Android TV pairing secret, protobuf, discovery, secret storage");
+    TvChecks.Run(Check);
+    Console.WriteLine("[checks] Smart TVs: local fake TVs (webOS WebSocket, Android TV TLS, Roku HTTP)");
+    await TvChecks.RunAsync(Check);
+    Console.WriteLine(failures.Count == 0 ? "==== TV CHECKS PASSED ====" : "==== TV CHECKS FAILED ====");
+    return failures.Count == 0 ? 0 : 1;
+}
+
 var work = Path.Combine(Path.GetTempPath(), $"homerms-ctrlchecks-{Guid.NewGuid():N}");
 Directory.CreateDirectory(work);
 
@@ -278,6 +289,12 @@ try
     // ---------------- 9b. English / Hebrew localization ----------------
     Console.WriteLine("[checks] localization: Hebrew catalog, placeholders, source coverage, WPF he -> en switch");
     LocalizationChecks.Run(Check);
+
+    // ---------------- 9c. Smart TVs ----------------
+    Console.WriteLine("[checks] Smart TVs: message formats, Android TV pairing secret, protobuf, discovery, secret storage");
+    TvChecks.Run(Check);
+    Console.WriteLine("[checks] Smart TVs: local fake TVs (webOS WebSocket, Android TV TLS, Roku HTTP)");
+    await TvChecks.RunAsync(Check);
 
     // ---------------- 10. Hosts file editor & website blocker ----------------
     Console.WriteLine("[checks] Hosts file editor & website blocker");
