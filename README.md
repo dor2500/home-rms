@@ -2,10 +2,10 @@
   <img src="docs/logo.svg" width="108" height="108" alt="Home RMS Logo" />
 </p>
 
-<h1 align="center">Home RMS — Consent-Based LAN Remote Management System (.NET 9)</h1>
+<h1 align="center">Home RMS — Consent-Based LAN Remote Management System (.NET 11)</h1>
 
 <p align="center">
-  A modern, self-hosted <b>Remote Management System (RMS)</b> built in <b>.NET 9 / C#</b> for administering computers on your home LAN with <b>Mutual TLS (Zero-Prompt PKI)</b> authentication, <b>explicit on-device user consent</b>, and <b>full audit logging</b>.
+  A modern, self-hosted <b>Remote Management System (RMS)</b> built in <b>.NET 11 / C#</b> for administering computers on your home LAN with <b>Mutual TLS (Zero-Prompt PKI)</b> authentication, <b>explicit on-device user consent</b>, and <b>full audit logging</b>.
 </p>
 
 ![Architecture](docs/architecture.svg)
@@ -14,30 +14,76 @@
 
 ## Visual Tour & Screenshots
 
-### 1. Fleet Command Center — Multi-PC Dashboard
-Top Global Command Bar with instant target switching, live ping, GitHub Auto-Updater pill, and a slim 76px icon rail giving 93% of the screen to your workspace.
+All screenshots show the 3.0 "Aurora Glass" design with demo data. More (light theme, every page, Hebrew) are in
+[`docs/screenshots/aurora`](docs/screenshots/aurora).
 
-![Controller — Fleet Overview](docs/screenshots/controller-fleet.png)
+### 1. Controller — Home: connect to a computer
+Type a saved name, computer name, IP or Controller ID and press **Connect** (Enter = full control,
+Shift+Enter = view only); recent sessions and the address book sit underneath.
 
-### 2. Monitor & System Inventory — Hardware, Apps & Processes
-Displays hardware summary cards (CPU, RAM, GPU, Storage), real-time search filtering, installed applications, and active processes with one-click termination.
+<img src="docs/screenshots/aurora/en/controller-home.png" width="900" alt="Controller — Home">
 
-![Controller — System Inventory](docs/screenshots/controller-inventory.png)
+### 2. Remote session with the floating toolbar
+Live remote desktop with input control, curtain (privacy) mode, monitor selection, quality presets, keys,
+clipboard / file transfer, shell and full screen (F11).
 
-### 3. Live Remote Desktop & Input Control
-Streams the remote desktop over gRPC/HTTP2 with GPU Sharp+ upscaling, remote cursor overlay, `1080p/720p/Native` scaling, `F11` Full Screen mode, and bidirectional Copy-Paste.
+<img src="docs/screenshots/aurora/en/controller-session.png" width="900" alt="Controller — remote session toolbar">
 
-![Controller — Remote Desktop](docs/screenshots/controller-desktop.png)
+### 3. Manage — fleet overview
+Every endpoint with status, OS, telemetry and bulk actions (inventory, services, scripts, deploy, updates).
 
-### 4. Interactive Remote PowerShell
-Full bidirectional PowerShell session over Mutual TLS with one-click diagnostic quick-commands and command history (`Up`/`Down` arrows).
+<img src="docs/screenshots/aurora/en/controller-fleet.png" width="900" alt="Controller — Manage / fleet">
 
-![Controller — Remote PowerShell](docs/screenshots/controller-shell.png)
+### 4. Agent — "This device" window, connection prompts and the red banner
+The agent runs in the signed-in user's session with a tray icon. Nothing is shown or controlled until the person at
+the computer clicks **Allow**; the first connection of a new Controller is a pairing request; during a session a red
+banner with **Stop** stays on top of the screen.
 
-### 5. Client Agent — Endpoint Monitor & Live Activity Audit Log
-Runs in the signed-in user's interactive session with a system tray icon, status cards, active session indicator, one-click **Stop Session** revocation button, and a live timestamped audit log of every remote action.
+<p>
+  <img src="docs/screenshots/aurora/agent-main-en.png" width="420" alt="Agent — This device window">
+  <img src="docs/screenshots/aurora/agent-consent-en.png" width="330" alt="Agent — connection request (Allow / Deny)">
+</p>
+<p>
+  <img src="docs/screenshots/aurora/agent-pairing-en.png" width="330" alt="Agent — pairing request from a new Controller">
+  <img src="docs/screenshots/aurora/agent-banner-en.png" width="420" alt="Agent — red session banner with Stop">
+</p>
 
-![Agent — Endpoint Monitor](docs/screenshots/agent-status.png)
+### 5. Web console (Central Hub, any browser) — desktop and phone
+The Controller serves a web console on port `7480` (sign-in with access key + 2FA): fleet, telemetry, shell,
+files, services, deploy and a view-only remote screen.
+
+<p>
+  <img src="docs/screenshots/aurora/web/desktop-home-en.png" width="640" alt="Web console — home (desktop)">
+  <img src="docs/screenshots/aurora/web/phone-home-en.png" width="200" alt="Web console — home (phone)">
+</p>
+
+### 6. macOS / Linux Controller (Avalonia)
+
+<img src="docs/screenshots/aurora/mac-home-en.png" width="760" alt="macOS / Linux Controller — Home">
+
+### 7. Hebrew (right to left)
+Every app follows the Windows / device language (English or Hebrew) and can be switched in-app.
+
+<img src="docs/screenshots/aurora/he/controller-home.png" width="900" alt="Controller — Home in Hebrew (RTL)">
+
+---
+
+## Supported platforms
+
+Home RMS targets **.NET 11** (`net11.0`, `net11.0-windows`, `net11.0-windows10.0.19041.0`, `net11.0-android`) and
+ships self-contained builds, so no .NET runtime has to be installed. OS versions below are the intersection of the
+[.NET 11 supported-OS list](https://github.com/dotnet/core/blob/main/release-notes/11.0/supported-os.md) and what the
+code requires. **Tested** = exercised end to end for this release; everything else **builds, untested**.
+
+| Component | OS | Versions | Architectures | Notes |
+|---|---|---|---|---|
+| **Controller** (WPF, `HomeRmsController-Setup-<ver>.exe`) | Windows | Windows 11 24H2 or later; Windows 10 21H2 LTSC / IoT; Windows Server 2022 / 2025 (the app targets Windows 10 build 19041+) | x64 | **Tested** on Windows 11 x64. Runs as administrator. On Windows 11 Arm64 the x64 build runs under emulation (builds, untested). |
+| **Agent** (WinForms, `HomeRmsAgent-Setup-<ver>.exe`) | Windows | Windows 11 24H2 or later; Windows 10 LTSC / IoT 1607, 1809, 21H2; Windows Server 2016 – 2025 | x64 | **Tested** on Windows 11 x64. Full feature set: view / control, curtain (privacy) mode, Windows Update, services, registry, deploy. Runs as administrator. |
+| **Agent** (Linux, systemd service) | Linux with **systemd** and glibc ≥ 2.27 (arm32: ≥ 2.35) — e.g. Ubuntu 22.04 / 24.04 / 26.04, Debian 13, Fedora 44 / 45, RHEL 8 – 10, openSUSE Leap 16, SLES 15.7 / 16 | see .NET 11 list | x64, arm64, arm32 (`linux-arm`); musl builds (`linux-musl-x64`, `linux-musl-arm64`) exist but the installer does not use them and needs systemd | Builds, untested. `install-linux-agent.sh` installs helper tools with **apt, dnf, pacman or zypper** and opens **ufw / firewalld**. Screen view + control need an **X11** session (`ffmpeg` x11grab or `scrot` / `import`, `xdotool` for input, `xrandr` for resolution matching). **Wayland: view only** (snapshots via `grim`, wlroots compositors), no remote input or resolution change. Prompts via `zenity` / `kdialog`, notices via `notify-send`; headless servers pair with 2FA. No curtain mode. |
+| **Controller** (Avalonia) | macOS | macOS 15 or later | arm64 (Apple Silicon), x64 (Intel) | Builds, untested. `.app` bundle via `tools/Package-MacController.ps1` / `install-mac.sh`. |
+| **Controller** (Avalonia) | Linux | same distributions as the Linux agent, desktop with X11 (or XWayland) | x64, arm64 | Builds, untested. |
+| **Android app** (WebView shell for the web console) | Android | Android 7.0 (API 24) or later; targets API 37 (.NET 11 supports Android 14 – 17) | arm64, arm32, x64 | Builds, untested on devices. Same features as the web console. |
+| **Web console** (served by the Windows Controller on port 7480) | Any OS | Current Chrome / Edge / Firefox / Safari, desktop and mobile | — | Builds, untested across browsers. Fleet, telemetry, shell, files, services, deploy; **remote screen is view only** (snapshots, no input). |
 
 ---
 
@@ -50,6 +96,11 @@ HomeRms.sln
 ├── src/HomeRms.Agent.Linux     # Linux endpoint agent (systemd/apt/bash/X11/Wayland) hosting Kestrel gRPC over mTLS
 ├── src/HomeRms.Controller      # Windows dark-themed WPF console with multi-device sidebar & 5 modules
 ├── src/HomeRms.Controller.Mac  # Cross-platform macOS & Linux Controller app (Avalonia UI, arm64 & x64)
+├── src/HomeRms.Controller.Setup # HomeRmsController-Setup.exe (WPF setup wizard, embeds HomeRmsController.exe)
+├── src/HomeRms.Agent.Setup     # HomeRmsAgent-Setup.exe (WPF setup wizard, runs the embedded agent's --install)
+├── src/HomeRms.Setup.Common    # Aurora styles, dialog and helpers shared by both setups (linked files)
+├── src/HomeRms.Mobile.Android  # Android app (WebView shell for the Central Hub web console)
+├── tools/Build-Installers.ps1  # Publishes both Windows exes + both setups into dist/installers
 ├── tools/New-DevCerts.ps1      # One-time deployment PKI certificate generator (CA + Agent + Controller)
 ├── tools/Package-MacController.ps1 # Packages HomeRmsController.app bundles (.icns + Info.plist) for macOS
 ├── tools/Package-Linux.ps1     # Packages self-contained Linux Agent (+ systemd installer) & Linux Controller (.tar.gz) for x64 & arm64
@@ -100,19 +151,42 @@ Unlike covert surveillance tools, **Home RMS** is designed around transparency a
 
 ---
 
-## One-Line Platform Installation (No Portable Exes Needed)
+## Installation
 
-### Windows Controller (Setup Wizard + GitHub Auto-Update)
+### Windows: setup programs (recommended)
+Download from [Releases](https://github.com/dor2500/home-rms/releases/latest), run, and delete the setup file
+afterwards — the installed apps never need it again.
+
+| Download | Installs | Where | Silent install | Uninstall |
+|---|---|---|---|---|
+| `HomeRmsController-Setup-<version>.exe` | `HomeRmsController.exe`, `Uninstall.exe`, Desktop + Start Menu shortcuts, Apps & features entry (per user, no admin needed to install) | `%LocalAppData%\Programs\HomeRMS\Controller` (or the folder you pick) | `--silent [--dir <folder>] [--no-desktop-shortcut] [--no-start-menu] [--launch]` | Apps & features, or `Uninstall.exe --uninstall [--silent]` |
+| `HomeRmsAgent-Setup-<version>.exe` | `HomeRmsAgent.exe`, start with Windows (elevated logon task), firewall rules for TCP 7443 / UDP discovery, Apps & features entry. Runs as administrator, like the agent itself | `%ProgramFiles%\HomeRMS\Agent` (or the folder you pick) | `--silent [--dir <folder>] [--no-autostart] [--no-launch]` (starts the agent unless `--no-launch`) | Apps & features, or `HomeRmsAgent.exe --uninstall [--silent]` |
+
+- Both setups have a Hebrew / English wizard (`--lang he|en` to force one) and log unattended runs to
+  `%TEMP%\HomeRmsController-Setup.log` / `%TEMP%\HomeRmsAgent-Setup.log`; exit code 0 = success.
+- Re-running a setup updates in place (same folder); if the app is running it asks to close it first.
+- The Agent setup does not have its own install logic: it runs the embedded agent's `HomeRmsAgent.exe --install`
+  (same folder rules, tasks and firewall rules as a manual install).
+- Uninstalling removes the program files, shortcuts, startup entries and the Apps & features entry. Settings,
+  pinned Controllers and certificates (`%AppData%\HomeRMS`, `%LocalAppData%\HomeRMS`, `%ProgramData%\HomeRMS`) are
+  kept for a reinstall; delete those folders by hand for a full clean-up.
+
+### Pairing: first connection
+1. Install the **Agent** on the computer you want to reach and the **Controller** on yours (same LAN or VPN).
+2. In the Controller, type the computer's name or IP (or pick it from *Scan LAN*) and click **Connect**.
+3. On the remote computer a **pairing request** shows the Controller's name and certificate fingerprint: click
+   **Allow within 60 seconds** (it is denied automatically after that). The Controller is now pinned; later
+   sessions only ask for consent to view / control the screen, and a red banner with **Stop** is always visible
+   while a session runs.
+4. Headless Linux servers (no one to click Allow): pair with a 2FA code instead — see [Step 2](#step-2-run-the-agent-on-target-pcs-windows-or-linux).
+
+### One-line installers
 ```powershell
+# Windows Controller: downloads the latest setup, verifies checksums.sha256, starts the wizard
 irm https://raw.githubusercontent.com/dor2500/home-rms/master/tools/install-controller.ps1 | iex
-```
-*(Installs to `%LocalAppData%\Programs\HomeRMS\Controller`, creates Start Menu + Desktop shortcuts, registers in Apps & Features, and checks GitHub Releases for updates automatically.)*
-
-### Windows Endpoint Agent (Installs + Windows Startup + Auto-Update)
-```powershell
+# Windows Agent: downloads HomeRmsAgent.exe, verifies it, runs HomeRmsAgent.exe --install --silent
 irm https://raw.githubusercontent.com/dor2500/home-rms/master/tools/install-agent.ps1 | iex
 ```
-*(Installs to `%LocalAppData%\Programs\HomeRMS\Agent`, configures Windows Startup, opens Firewall port `7443`, and auto-updates from GitHub Releases.)*
 
 ### Linux Endpoint Agent (systemd service, x64 / arm64 / arm)
 ```bash
@@ -131,16 +205,19 @@ curl -fsSL https://raw.githubusercontent.com/dor2500/home-rms/master/tools/insta
 
 ## Building from Source
 
-Requires the **.NET 9 SDK** on Windows 10/11.
+Requires the **.NET 11 SDK** on Windows 10/11.
 
 ```powershell
 # Compile the entire solution in Release mode
 dotnet build HomeRms.sln -c Release
 
-# Publish standalone self-contained single-file Windows Release executables (includes .NET 9 runtime) into ./dist
+# Both Windows setup programs (publishes the exes into ./dist first, then the setups that embed them):
+#   dist/installers/HomeRmsController-Setup-<version>.exe, dist/installers/HomeRmsAgent-Setup-<version>.exe
+./tools/Build-Installers.ps1
+
+# Or publish the standalone self-contained single-file Windows executables only (includes the .NET runtime) into ./dist
 dotnet publish src/HomeRms.Agent/HomeRms.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist
 dotnet publish src/HomeRms.Controller/HomeRms.Controller.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist
-dotnet publish src/HomeRms.Controller.Setup/HomeRms.Controller.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist
 
 # Package self-contained macOS Controller .app bundles (Apple Silicon arm64 & Intel x64) into ./dist
 ./tools/Package-MacController.ps1
@@ -204,7 +281,7 @@ Run the included PowerShell script to generate `homerms-ca.pfx`, `homerms-agent.
 Copy `%ProgramData%\HomeRMS\certs` to each target PC on your home network and set `HOMERMS_CERT_PASSWORD` to match. *(For local single-machine testing, both the Agent and Controller automatically generate dev certificates on first launch if none exist.)*
 
 ### Step 2: Run the Agent on Target PCs (Windows or Linux)
-**On Windows:**
+**On Windows:** run `HomeRmsAgent-Setup-<version>.exe` (see [Installation](#installation)), or start the portable exe directly:
 ```powershell
 ./dist/HomeRmsAgent.exe --port 7443
 ```
@@ -235,7 +312,7 @@ State lives in root's home: pins in `/root/.local/share/HomeRMS/trusted-controll
 `--auto-consent` only skips the on-screen prompt for screen/control sessions of the **already paired** controller; it never pairs a new one.
 
 ### Step 3: Launch the Controller Console (Windows, macOS, or Linux)
-**On Windows:**
+**On Windows:** run `HomeRmsController-Setup-<version>.exe` (see [Installation](#installation)), or start the portable exe directly:
 ```powershell
 ./dist/HomeRmsController.exe
 ```
@@ -292,8 +369,27 @@ Example output:
 
 ---
 
-### 2. שלב א' — הפעלת ה-Agent במחשבי הקצה (Windows)
-1. הורד מה-[Releases](https://github.com/dor2500/home-rms/releases/latest) את הקובץ **`HomeRmsAgent.exe`** והפעל אותו במחשב הקצה.
+<img src="docs/screenshots/aurora/he/controller-home.png" width="900" alt="מסך הבית של ה-Controller בעברית">
+
+#### פלטפורמות נתמכות
+כל הרכיבים בנויים על **.NET 11** ונארזים עם סביבת ההרצה (אין צורך להתקין .NET). "נבדק" = נבדק מקצה לקצה בגרסה הזו; כל השאר **נבנה, לא נבדק**.
+
+| רכיב | מערכת הפעלה | גרסאות | ארכיטקטורות | הערות |
+|---|---|---|---|---|
+| **Controller** (WPF) | Windows | Windows 11 24H2 ומעלה; Windows 10 21H2 LTSC / IoT; Windows Server 2022 / 2025 | x64 | **נבדק** ב-Windows 11 x64. רץ כמנהל. ב-Windows 11 Arm64 רץ באמולציה (לא נבדק). |
+| **Agent** (Windows) | Windows | Windows 11 24H2 ומעלה; Windows 10 LTSC / IoT 1607, 1809, 21H2; Windows Server 2016 – 2025 | x64 | **נבדק** ב-Windows 11 x64. כל היכולות, כולל מצב וילון (פרטיות). רץ כמנהל. |
+| **Agent** (Linux, שירות systemd) | Linux עם systemd ו-glibc 2.27 ומעלה (arm32: 2.35) — למשל Ubuntu 22.04 / 24.04 / 26.04, Debian 13, Fedora 44 / 45, RHEL 8 – 10, openSUSE Leap 16, SLES 15.7 / 16 | לפי רשימת .NET 11 | x64, arm64, arm32; גרסאות musl קיימות אך המתקין לא משתמש בהן | נבנה, לא נבדק. המתקין משתמש ב-apt / dnf / pacman / zypper ופותח ufw / firewalld. צפייה ושליטה דורשות **X11** (ffmpeg / scrot / import, xdotool, xrandr). ב-**Wayland: צפייה בלבד** (grim, מנהלי חלונות wlroots), בלי שליטה. אין מצב וילון. |
+| **Controller** (Avalonia) | macOS | macOS 15 ומעלה | arm64, x64 | נבנה, לא נבדק. |
+| **Controller** (Avalonia) | Linux | כמו ה-Agent ל-Linux, שולחן עבודה X11 (או XWayland) | x64, arm64 | נבנה, לא נבדק. |
+| **אפליקציית Android** | Android | Android 7.0 (API 24) ומעלה; מטרה API 37 | arm64, arm32, x64 | נבנה, לא נבדק במכשירים. |
+| **קונסולת Web** (פורט 7480 ב-Controller) | כל מערכת | Chrome / Edge / Firefox / Safari עדכניים, מחשב ונייד | — | נבנה, לא נבדק בכל הדפדפנים. **מסך מרוחק לצפייה בלבד** (תמונות, בלי שליטה). |
+
+---
+
+### 2. שלב א' — התקנת ה-Agent במחשבי הקצה (Windows)
+1. הורד מה-[Releases](https://github.com/dor2500/home-rms/releases/latest) את **`HomeRmsAgent-Setup-<גרסה>.exe`** והפעל אותו במחשב הקצה (הוא מבקש הרשאות מנהל). האשף מסביר מה הסוכן עושה, מאפשר לבחור תיקייה (ברירת מחדל `%ProgramFiles%\HomeRMS\Agent`) ו"הפעל עם Windows", ובסוף "הפעל את הסוכן עכשיו". אחרי ההתקנה אפשר למחוק את קובץ ההתקנה.
+   - התקנה שקטה: `HomeRmsAgent-Setup-<גרסה>.exe --silent [--dir <תיקייה>] [--no-autostart] [--no-launch]`.
+   - הסרה: "אפליקציות מותקנות" ב-Windows, או `HomeRmsAgent.exe --uninstall [--silent]`.
 2. **הגדרה אוטומטית בהפעלה ראשונה (Zero-Setup):**
    - ברגע ההפעלה הראשונה, ה-Agent מחלץ אוטומטית את תעודות ה-PKI המשותפות לתיקייה `C:\ProgramData\HomeRMS\certs`.
    - הוא מוסיף אוטומטית חוקים בחומת האש של Windows (Windows Firewall) לפורט `7443` (TCP לתקשורת gRPC ו-UDP לגילוי אוטומטי ברשת).
@@ -302,7 +398,8 @@ Example output:
 ---
 
 ### 3. שלב ב' — הפעלת תוכנת הניהול (Controller) ב-Windows או ב-Mac
-- **במחשב Windows:** הורד והפעל את **`HomeRmsController.exe`**.
+- **במחשב Windows:** הורד והפעל את **`HomeRmsController-Setup-<גרסה>.exe`** (ללא הרשאות מנהל; מתקין ל-`%LocalAppData%\Programs\HomeRMS\Controller` עם קיצורי דרך ורישום ב"אפליקציות מותקנות"). התקנה שקטה: `--silent [--dir <תיקייה>]`; הסרה: "אפליקציות מותקנות" או `Uninstall.exe --uninstall [--silent]`. אחרי ההתקנה אפשר למחוק את קובץ ההתקנה.
+- **צימוד (חיבור ראשון):** ב-Controller הקלד את שם המחשב או כתובת ה-IP ולחץ **Connect**. במחשב המרוחק תופיע בקשת צימוד עם שם ה-Controller וטביעת האצבע של התעודה — לחץ **אפשר (Allow) תוך 60 שניות** (אחרת הבקשה נדחית אוטומטית). מעתה ה-Controller מוצמד, וכל חיבור למסך עדיין מבקש אישור ומציג פס אדום עם כפתור עצירה.
 - **במחשב Mac:**
   1. הורד את **`HomeRmsController-macOS-osx-arm64.zip`** (למעבדי Apple Silicon M1/M2/M3/M4) או **`HomeRmsController-macOS-osx-x64.zip`** (למעבדי Intel).
   2. חלץ את קובץ ה-ZIP ולחץ לחיצה כפולה על **`Launch-HomeRMS-Mac.command`** (שמסיר אוטומטית את חסימת ה-Gatekeeper ופותח את האפליקציה `HomeRmsController.app`).
