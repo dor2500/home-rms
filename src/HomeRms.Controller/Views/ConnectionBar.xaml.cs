@@ -62,10 +62,10 @@ public partial class ConnectionBar : UserControl
         StatusText.Text = status;
         QualityDot.Fill = quality switch
         {
-            1 => new SolidColorBrush(Color.FromRgb(0xC6, 0xF4, 0x32)),
-            2 => new SolidColorBrush(Color.FromRgb(0xF4, 0xC4, 0x32)),
-            3 => new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x5E)),
-            _ => new SolidColorBrush(Color.FromRgb(0xA3, 0xA3, 0x9A)),
+            1 => new SolidColorBrush(Color.FromRgb(0x2D, 0xD4, 0xBF)),
+            2 => new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24)),
+            3 => new SolidColorBrush(Color.FromRgb(0xFB, 0x71, 0x85)),
+            _ => new SolidColorBrush(Color.FromRgb(0x6E, 0x77, 0x94)),
         };
         QualityDot.ToolTip = quality switch { 1 => L.T("Connection: good"), 2 => L.T("Connection: fair"), 3 => L.T("Connection: poor"), _ => null };
     }
