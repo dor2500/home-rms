@@ -317,3 +317,7 @@ Example output:
 ## License
 
 For personal/home administration on machines you own or administer with explicit user consent.
+
+## תנאי שימוש ופרטיות | Terms and Privacy
+
+[תנאי שימוש | Terms of Use](TERMS.md) · [מדיניות פרטיות | Privacy Policy](PRIVACY.md)
